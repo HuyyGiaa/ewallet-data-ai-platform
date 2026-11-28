@@ -84,6 +84,14 @@ def test_tfvars_keep_the_vault_kms_resources_of_the_state():
     assert "enable_vault_kms = false" in tfvars(state(kms=False))
 
 
+def test_tfvars_keep_the_cicd_resources_of_the_state():
+    assert "enable_in_cluster_cd = false" in tfvars(state())
+    imported = state()
+    imported["resources"].append({"mode": "managed", "module": "module.cicd_build[0]",
+                                  "type": "google_service_account", "instances": [{"attributes": {}}]})
+    assert "enable_in_cluster_cd = true" in tfvars(imported)
+
+
 def test_tfvars_file_is_private_and_the_cidr_is_not_printed(tmp_path, capsys):
     source = tmp_path / "state.json"
     source.write_text(json.dumps(state()))

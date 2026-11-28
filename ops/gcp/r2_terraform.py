@@ -58,10 +58,12 @@ def tfvars(state: dict[str, Any]) -> str:
     ]
     scaling = (pool.get("autoscaling") or [{}])[0]
     kms = any(r.get("type") == "google_kms_key_ring" and r.get("mode") == "managed" for r in state.get("resources", []))
+    cicd = any(r.get("module", "").startswith("module.cicd_build") for r in state.get("resources", []))
     return "\n".join([
         "enable_gke = true",
         "enable_jenkins_vm = false",
-        "enable_in_cluster_cd = false",
+        # Follows the state, like enable_vault_kms: after the TF-3B import false would plan deleting CI/CD.
+        f"enable_in_cluster_cd = {str(cicd).lower()}",
         # The state's own KMS resources: a false here would plan their destruction.
         f"enable_vault_kms = {str(kms).lower()}",
         # The live pool has a fixed size set by cloud_lab.py; the recorded bounds stay unused.

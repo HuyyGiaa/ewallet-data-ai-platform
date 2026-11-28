@@ -133,3 +133,13 @@ resource "google_artifact_registry_repository_iam_member" "runner_pushes_images"
   role       = "roles/artifactregistry.writer"
   member     = "serviceAccount:${google_service_account.cloudbuild.email}"
 }
+
+# Jenkins reads the pushed image's digest back from the repository (scripts/ci/cloud_build.py).
+# Read-only and scoped to the same single repository.
+resource "google_artifact_registry_repository_iam_member" "jenkins_reads_images" {
+  project    = var.project_id
+  location   = var.region
+  repository = var.artifact_repository_id
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${google_service_account.jenkins.email}"
+}

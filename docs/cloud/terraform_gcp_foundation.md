@@ -11,7 +11,8 @@ IAM nền đã tồn tại; GKE/Jenkins vẫn tắt.
 > **Plan trên dev state hiện tại (cập nhật TF-1B, 2026-11-28).** State dùng chung đã chứa GKE
 > cluster, `cpu-pool`, các binding Workload Identity và tài nguyên Vault KMS. Vì vậy
 > `enable_gke`, `enable_vault_kms` và `enable_in_cluster_cd` **không còn giá trị mặc định**:
-> phải đặt rõ trong `terraform.tfvars` local (`true`, `true`, `false`; xem
+> phải đặt rõ trong `terraform.tfvars` local (`true`, `true`, `true`; các tài nguyên CI/CD đã được
+> import vào state ở TF-3B, 2026-11-28, nên `false` sẽ plan xoá chúng; xem
 > [`terraform.tfvars.example`](../../infra/terraform/gcp/environments/dev/terraform.tfvars.example)),
 > nếu không Terraform dừng với lỗi thiếu biến. `gke_master_authorized_cidrs` phải chép đúng danh sách
 > hiện có của cluster. Mọi plan được đọc bằng `terraform show -json` trước khi apply; plan có

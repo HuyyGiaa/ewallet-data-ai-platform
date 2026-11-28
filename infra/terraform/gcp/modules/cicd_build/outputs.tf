@@ -9,7 +9,7 @@ output "cloudbuild_service_account_email" {
 }
 
 output "build_bucket" {
-  description = "Bucket for staged sources and build logs."
+  description = "Bucket for staged build sources (logs go to build_logs_bucket)."
   value       = google_storage_bucket.builds.name
 }
 

@@ -20,9 +20,11 @@ dataproc_submitter_members = []
 # Sleep and wake are ops/gcp/cloud_lab.py (node count only); Calico stays enabled either way.
 enable_gke       = true # cluster ewallet-dev, cpu-pool, Workload Identity bindings
 enable_vault_kms = true # key ring ewallet-vault, key vault-unseal, its service account and IAM
-# Exist in the project but are NOT in the state yet (created outside Terraform). Keep false until
-# they are imported; true would try to create them again:
-enable_in_cluster_cd = false # ewallet-jenkins / ewallet-cloudbuild identities, CI/CD buckets, custom role
+# The CI/CD resources (ewallet-jenkins / ewallet-cloudbuild identities, CI/CD buckets, custom role,
+# their IAM) were created outside Terraform and imported into this state in TF-3B (2026-11-28).
+# Never switch it back to false: that plans their deletion. In another project where they exist but
+# are not in the state, import them first; true without an import tries to create them again.
+enable_in_cluster_cd = true
 # Not used:
 enable_jenkins_vm = false
 

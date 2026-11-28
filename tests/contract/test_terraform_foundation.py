@@ -116,8 +116,8 @@ class TerraformSafetyContractTest(unittest.TestCase):
         existing = example.split("Planning against the existing dev state")[1].split("A fresh foundation")[0]
         self.assertRegex(existing, r"(?m)^enable_gke\s*=\s*true\b")
         self.assertRegex(existing, r"(?m)^enable_vault_kms\s*=\s*true\b")
-        # CI/CD resources exist but are not imported: enabling the module would create them again.
-        self.assertRegex(existing, r"(?m)^enable_in_cluster_cd\s*=\s*false\b")
+        # CI/CD resources exist in dev and are owned by module.cicd_build after the TF-3B import.
+        self.assertRegex(existing, r"(?m)^enable_in_cluster_cd\s*=\s*true\b")
         self.assertRegex(existing, r"(?m)^enable_jenkins_vm\s*=\s*false\b")
         self.assertRegex(example, r"(?m)^gke_autoscaling_enabled\s*=\s*false\b")
         self.assertRegex(example, r"(?m)^gke_master_authorized_cidrs\s*=\s*\[\]")
