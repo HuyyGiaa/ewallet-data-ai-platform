@@ -180,7 +180,12 @@ leave the cluster awake for the owner. Never report `SLEEP_VERIFIED` unless
   override a hold-down. kagent was observed not to for 3 minutes on 2026-11-06.
 - **No disk backups.** There are zero snapshots and every PV has reclaim policy
   `Delete`. Never delete a PVC or namespace while relying on these disks.
-- **Do not run `terraform apply` while asleep.** The module declares autoscaling
-  and the live pool has none, so an apply could add nodes and cost.
+- **Terraform and Cloud Lab own different parts of GKE.** Terraform owns the
+  stable cluster and node-pool configuration; Cloud Lab owns the node count
+  (sleep and wake). Since TF-1B the module keeps the cluster autoscaler off and
+  ignores `initial_node_count` drift, so an apply does not resize the pool.
+  An apply still needs the explicit environment variables, a reviewed plan and
+  owner approval. Never set `enable_gke = false` to sleep the cluster: that
+  plans its destruction.
 - **The control plane keeps upgrading.** It is on the REGULAR channel, so the
   version may have moved at wake.
