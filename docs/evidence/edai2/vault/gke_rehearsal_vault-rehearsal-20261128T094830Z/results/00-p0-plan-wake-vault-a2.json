@@ -1,0 +1,11 @@
+{
+  "nodes": 2,
+  "cpu_m": 2607,
+  "mem_mi": 4498,
+  "largest_pod_cpu_m": 500,
+  "unholdable": [
+    "ewallet-sandbox/business-agents-deployment",
+    "kagent-pilot/kagent-pilot-deployment"
+  ],
+  "node_hourly_usd": 0.3307
+}

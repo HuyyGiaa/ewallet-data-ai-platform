@@ -1,0 +1,3 @@
+added: ['ewallet-vault/vault', 'external-secrets/external-secrets', 'external-secrets/external-secrets-cert-controller', 'external-secrets/external-secrets-webhook', 'vault-rehearsal/feature-api', 'vault-rehearsal/redis']
+removed: []
+replicas changed: []

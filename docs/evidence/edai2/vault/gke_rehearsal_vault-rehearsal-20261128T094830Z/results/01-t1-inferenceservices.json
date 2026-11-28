@@ -1,0 +1,302 @@
+{
+    "apiVersion": "v1",
+    "items": [
+        {
+            "apiVersion": "serving.kserve.io/v1beta1",
+            "kind": "InferenceService",
+            "metadata": {
+                "annotations": {
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"serving.kserve.io/v1beta1\",\"kind\":\"InferenceService\",\"metadata\":{\"annotations\":{\"serving.kserve.io/autoscalerClass\":\"none\",\"serving.kserve.io/deploymentMode\":\"Standard\"},\"labels\":{\"app.kubernetes.io/part-of\":\"ewallet-mlops\",\"ewallet.io/environment\":\"staging\",\"ewallet.io/model-version\":\"1\"},\"name\":\"fraud-detector\",\"namespace\":\"ewallet-agents-staging\"},\"spec\":{\"predictor\":{\"containers\":[{\"args\":[\"--model_name\",\"fraud-detector\",\"--http_port\",\"8080\",\"--enable_grpc\",\"false\"],\"image\":\"asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/fraud-detector-predictor@sha256:cba90c22787c672559ceaeba26ad9f23faa6eae3fbbdb83cb7c2e48f10b5b896\",\"livenessProbe\":{\"httpGet\":{\"path\":\"/v2/health/live\",\"port\":8080},\"initialDelaySeconds\":30,\"periodSeconds\":10},\"name\":\"kserve-container\",\"ports\":[{\"containerPort\":8080,\"protocol\":\"TCP\"}],\"readinessProbe\":{\"failureThreshold\":3,\"httpGet\":{\"path\":\"/v2/models/fraud-detector/ready\",\"port\":8080},\"periodSeconds\":5},\"resources\":{\"limits\":{\"cpu\":\"1\",\"memory\":\"1536Mi\"},\"requests\":{\"cpu\":\"250m\",\"memory\":\"768Mi\"}},\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]}},\"startupProbe\":{\"failureThreshold\":60,\"httpGet\":{\"path\":\"/v2/health/live\",\"port\":8080},\"periodSeconds\":3}}],\"maxReplicas\":1,\"minReplicas\":1,\"securityContext\":{\"runAsNonRoot\":true,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}},\"serviceAccountName\":\"fraud-detector\"}}}\n",
+                    "serving.kserve.io/autoscalerClass": "none",
+                    "serving.kserve.io/deploymentMode": "Standard"
+                },
+                "creationTimestamp": "2026-11-20T21:19:08Z",
+                "finalizers": [
+                    "inferenceservice.finalizers"
+                ],
+                "generation": 1,
+                "labels": {
+                    "app.kubernetes.io/part-of": "ewallet-mlops",
+                    "ewallet.io/environment": "staging",
+                    "ewallet.io/model-version": "1"
+                },
+                "name": "fraud-detector",
+                "namespace": "ewallet-agents-staging",
+                "resourceVersion": "1795542236747551013",
+                "uid": "56d8d659-7cb0-40d5-a4c1-7af3dcc0343d"
+            },
+            "spec": {
+                "predictor": {
+                    "containers": [
+                        {
+                            "args": [
+                                "--model_name",
+                                "fraud-detector",
+                                "--http_port",
+                                "8080",
+                                "--enable_grpc",
+                                "false"
+                            ],
+                            "image": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/fraud-detector-predictor@sha256:cba90c22787c672559ceaeba26ad9f23faa6eae3fbbdb83cb7c2e48f10b5b896",
+                            "livenessProbe": {
+                                "httpGet": {
+                                    "path": "/v2/health/live",
+                                    "port": 8080
+                                },
+                                "initialDelaySeconds": 30,
+                                "periodSeconds": 10
+                            },
+                            "name": "kserve-container",
+                            "ports": [
+                                {
+                                    "containerPort": 8080,
+                                    "protocol": "TCP"
+                                }
+                            ],
+                            "readinessProbe": {
+                                "failureThreshold": 3,
+                                "httpGet": {
+                                    "path": "/v2/models/fraud-detector/ready",
+                                    "port": 8080
+                                },
+                                "periodSeconds": 5
+                            },
+                            "resources": {
+                                "limits": {
+                                    "cpu": "1",
+                                    "memory": "1536Mi"
+                                },
+                                "requests": {
+                                    "cpu": "250m",
+                                    "memory": "768Mi"
+                                }
+                            },
+                            "securityContext": {
+                                "allowPrivilegeEscalation": false,
+                                "capabilities": {
+                                    "drop": [
+                                        "ALL"
+                                    ]
+                                }
+                            },
+                            "startupProbe": {
+                                "failureThreshold": 60,
+                                "httpGet": {
+                                    "path": "/v2/health/live",
+                                    "port": 8080
+                                },
+                                "periodSeconds": 3
+                            }
+                        }
+                    ],
+                    "maxReplicas": 1,
+                    "minReplicas": 1,
+                    "securityContext": {
+                        "runAsNonRoot": true,
+                        "seccompProfile": {
+                            "type": "RuntimeDefault"
+                        }
+                    },
+                    "serviceAccountName": "fraud-detector"
+                }
+            },
+            "status": {
+                "address": {
+                    "url": "http://fraud-detector-predictor.ewallet-agents-staging.svc.cluster.local"
+                },
+                "components": {
+                    "predictor": {
+                        "url": "http://fraud-detector-predictor-ewallet-agents-staging.example.com"
+                    }
+                },
+                "conditions": [
+                    {
+                        "lastTransitionTime": "2026-11-20T21:19:09Z",
+                        "status": "True",
+                        "type": "IngressReady"
+                    },
+                    {
+                        "lastTransitionTime": "2026-11-24T17:43:56Z",
+                        "status": "True",
+                        "type": "PredictorReady"
+                    },
+                    {
+                        "lastTransitionTime": "2026-11-24T17:43:56Z",
+                        "status": "True",
+                        "type": "Ready"
+                    },
+                    {
+                        "lastTransitionTime": "2026-11-20T21:19:09Z",
+                        "severity": "Info",
+                        "status": "False",
+                        "type": "Stopped"
+                    }
+                ],
+                "deploymentMode": "Standard",
+                "modelStatus": {
+                    "copies": {
+                        "failedCopies": 0,
+                        "totalCopies": 1
+                    },
+                    "states": {
+                        "activeModelState": "Loaded",
+                        "targetModelState": "Loaded"
+                    },
+                    "transitionStatus": "UpToDate"
+                },
+                "observedGeneration": 1,
+                "url": "http://fraud-detector-ewallet-agents-staging.example.com"
+            }
+        },
+        {
+            "apiVersion": "serving.kserve.io/v1beta1",
+            "kind": "InferenceService",
+            "metadata": {
+                "annotations": {
+                    "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"serving.kserve.io/v1beta1\",\"kind\":\"InferenceService\",\"metadata\":{\"annotations\":{\"serving.kserve.io/autoscalerClass\":\"none\",\"serving.kserve.io/deploymentMode\":\"Standard\"},\"labels\":{\"app.kubernetes.io/part-of\":\"ewallet-mlops\",\"ewallet.io/model-version\":\"1\"},\"name\":\"fraud-detector\",\"namespace\":\"fraud-serving\"},\"spec\":{\"predictor\":{\"containers\":[{\"args\":[\"--model_name\",\"fraud-detector\",\"--http_port\",\"8080\",\"--enable_grpc\",\"false\"],\"image\":\"asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/fraud-detector-predictor@sha256:cba90c22787c672559ceaeba26ad9f23faa6eae3fbbdb83cb7c2e48f10b5b896\",\"livenessProbe\":{\"httpGet\":{\"path\":\"/v2/health/live\",\"port\":8080},\"initialDelaySeconds\":30,\"periodSeconds\":10},\"name\":\"kserve-container\",\"ports\":[{\"containerPort\":8080,\"protocol\":\"TCP\"}],\"readinessProbe\":{\"failureThreshold\":3,\"httpGet\":{\"path\":\"/v2/models/fraud-detector/ready\",\"port\":8080},\"periodSeconds\":5},\"resources\":{\"limits\":{\"cpu\":\"1\",\"memory\":\"1536Mi\"},\"requests\":{\"cpu\":\"250m\",\"memory\":\"768Mi\"}},\"securityContext\":{\"allowPrivilegeEscalation\":false,\"capabilities\":{\"drop\":[\"ALL\"]}},\"startupProbe\":{\"failureThreshold\":60,\"httpGet\":{\"path\":\"/v2/health/live\",\"port\":8080},\"periodSeconds\":3}}],\"maxReplicas\":1,\"minReplicas\":1,\"securityContext\":{\"runAsNonRoot\":true,\"seccompProfile\":{\"type\":\"RuntimeDefault\"}},\"serviceAccountName\":\"fraud-detector\"}}}\n",
+                    "serving.kserve.io/autoscalerClass": "none",
+                    "serving.kserve.io/deploymentMode": "Standard"
+                },
+                "creationTimestamp": "2026-10-31T17:37:38Z",
+                "finalizers": [
+                    "inferenceservice.finalizers"
+                ],
+                "generation": 1,
+                "labels": {
+                    "app.kubernetes.io/part-of": "ewallet-mlops",
+                    "ewallet.io/model-version": "1"
+                },
+                "name": "fraud-detector",
+                "namespace": "fraud-serving",
+                "resourceVersion": "1795542104600287011",
+                "uid": "31caa56e-dda9-42b2-a286-5cb97be8ba24"
+            },
+            "spec": {
+                "predictor": {
+                    "containers": [
+                        {
+                            "args": [
+                                "--model_name",
+                                "fraud-detector",
+                                "--http_port",
+                                "8080",
+                                "--enable_grpc",
+                                "false"
+                            ],
+                            "image": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/fraud-detector-predictor@sha256:cba90c22787c672559ceaeba26ad9f23faa6eae3fbbdb83cb7c2e48f10b5b896",
+                            "livenessProbe": {
+                                "httpGet": {
+                                    "path": "/v2/health/live",
+                                    "port": 8080
+                                },
+                                "initialDelaySeconds": 30,
+                                "periodSeconds": 10
+                            },
+                            "name": "kserve-container",
+                            "ports": [
+                                {
+                                    "containerPort": 8080,
+                                    "protocol": "TCP"
+                                }
+                            ],
+                            "readinessProbe": {
+                                "failureThreshold": 3,
+                                "httpGet": {
+                                    "path": "/v2/models/fraud-detector/ready",
+                                    "port": 8080
+                                },
+                                "periodSeconds": 5
+                            },
+                            "resources": {
+                                "limits": {
+                                    "cpu": "1",
+                                    "memory": "1536Mi"
+                                },
+                                "requests": {
+                                    "cpu": "250m",
+                                    "memory": "768Mi"
+                                }
+                            },
+                            "securityContext": {
+                                "allowPrivilegeEscalation": false,
+                                "capabilities": {
+                                    "drop": [
+                                        "ALL"
+                                    ]
+                                }
+                            },
+                            "startupProbe": {
+                                "failureThreshold": 60,
+                                "httpGet": {
+                                    "path": "/v2/health/live",
+                                    "port": 8080
+                                },
+                                "periodSeconds": 3
+                            }
+                        }
+                    ],
+                    "maxReplicas": 1,
+                    "minReplicas": 1,
+                    "securityContext": {
+                        "runAsNonRoot": true,
+                        "seccompProfile": {
+                            "type": "RuntimeDefault"
+                        }
+                    },
+                    "serviceAccountName": "fraud-detector"
+                }
+            },
+            "status": {
+                "address": {
+                    "url": "http://fraud-detector-predictor.fraud-serving.svc.cluster.local"
+                },
+                "components": {
+                    "predictor": {
+                        "url": "http://fraud-detector-predictor-fraud-serving.example.com"
+                    }
+                },
+                "conditions": [
+                    {
+                        "lastTransitionTime": "2026-10-31T17:37:39Z",
+                        "status": "True",
+                        "type": "IngressReady"
+                    },
+                    {
+                        "lastTransitionTime": "2026-11-24T17:41:44Z",
+                        "status": "True",
+                        "type": "PredictorReady"
+                    },
+                    {
+                        "lastTransitionTime": "2026-11-24T17:41:44Z",
+                        "status": "True",
+                        "type": "Ready"
+                    },
+                    {
+                        "lastTransitionTime": "2026-10-31T17:37:39Z",
+                        "severity": "Info",
+                        "status": "False",
+                        "type": "Stopped"
+                    }
+                ],
+                "deploymentMode": "Standard",
+                "modelStatus": {
+                    "copies": {
+                        "failedCopies": 0,
+                        "totalCopies": 1
+                    },
+                    "states": {
+                        "activeModelState": "Loaded",
+                        "targetModelState": "Loaded"
+                    },
+                    "transitionStatus": "UpToDate"
+                },
+                "observedGeneration": 3,
+                "url": "http://fraud-detector-fraud-serving.example.com"
+            }
+        }
+    ],
+    "kind": "List",
+    "metadata": {
+        "resourceVersion": ""
+    }
+}

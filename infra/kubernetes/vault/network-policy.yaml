@@ -1,5 +1,7 @@
-# Default deny, then only the integrated serving workloads may reach Vault. Egress
-# stays open to the API server for TokenReview; its address differs per cluster.
+# Default deny, then only the External Secrets controller may reach port 8200 (Vault V2: the
+# direct-loader serving pods are no longer Vault clients). Egress stays open: the API server
+# for TokenReview (its address differs per cluster) and, on GKE, the metadata server and
+# cloudkms.googleapis.com for the gcpckms seal.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -12,17 +14,12 @@ spec:
   policyTypes: ["Ingress"]
   ingress:
     - from:
+        # ESO controller only; its webhook and cert-controller never call Vault.
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: ml-platform
+              kubernetes.io/metadata.name: external-secrets
           podSelector:
             matchLabels:
-              app.kubernetes.io/name: fraud-api
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: ml-platform
-          podSelector:
-            matchLabels:
-              app.kubernetes.io/name: feature-api
+              app.kubernetes.io/name: external-secrets
       ports:
         - {port: 8200, protocol: TCP}

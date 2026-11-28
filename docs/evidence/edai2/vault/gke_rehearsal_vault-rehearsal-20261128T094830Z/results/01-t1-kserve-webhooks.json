@@ -1,0 +1,47 @@
+[
+  {
+    "cfg": "inferenceservice.serving.kserve.io",
+    "hooks": [
+      {
+        "name": "inferenceservice.kserve-webhook-server.defaulter",
+        "failurePolicy": "Fail",
+        "namespaceSelector": {},
+        "objectSelector": {},
+        "rules": [
+          {
+            "resources": [
+              "inferenceservices"
+            ],
+            "operations": [
+              "CREATE",
+              "UPDATE"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "inferenceservice.kserve-webhook-server.pod-mutator",
+        "failurePolicy": "Fail",
+        "namespaceSelector": {},
+        "objectSelector": {
+          "matchExpressions": [
+            {
+              "key": "serving.kserve.io/inferenceservice",
+              "operator": "Exists"
+            }
+          ]
+        },
+        "rules": [
+          {
+            "resources": [
+              "pods"
+            ],
+            "operations": [
+              "CREATE"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

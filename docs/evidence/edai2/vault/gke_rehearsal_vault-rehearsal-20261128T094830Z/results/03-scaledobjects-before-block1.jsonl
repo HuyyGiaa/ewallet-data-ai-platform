@@ -1,0 +1,4 @@
+{"so":"ewallet-agents/fraud-coordinator","target":"fraud-coordinator","paused_by":"vault-rehearsal-20261124T173156Z","paused_replicas":"0"}
+{"so":"ewallet-sandbox/business-agents-workerpool","target":"business-agents","paused_by":"vault-rehearsal-20261124T173156Z","paused_replicas":"2"}
+{"so":"ml-platform/feature-api","target":"feature-api","paused_by":null,"paused_replicas":null}
+{"so":"ml-platform/fraud-api","target":"fraud-api","paused_by":null,"paused_replicas":null}

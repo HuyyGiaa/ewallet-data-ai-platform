@@ -1,0 +1,33 @@
+{
+  "campaign": "vault-rehearsal-20261128T094830Z",
+  "kind": "Vault V2 GKE Campaign A2 (synthetic secrets)",
+  "derived_from": "~/ewallet-evidence/vault/vault-rehearsal-20261128T094830Z/ (owner's local raw evidence, unchanged; SHA256SUMS there)",
+  "source_commit": "4f29315bbcb09f1774c7f70f3575fed53e0772c9 (branch experiment/edai2-vault-clustersecretstore); only documentation files were modified locally during the campaign",
+  "environment": {"project": "ewallet-data-ai-platform-hg26", "cluster": "ewallet-dev", "zone": "asia-southeast1-b", "pool": "cpu-pool (e2-standard-4)", "gke": "1.36.4-gke.2377000"},
+  "verdict": "VAULT_V2_A2_LIVE_GKE_PASS (5-node procedure, blocks 1-6), after T1 (2-node partial wake) LIVE GKE FAIL and T-F2 LIVE GKE PASS",
+  "timeline_utc": [
+    {"step": "P0 read-only preflight", "result": "PASS", "at": "2026-11-28T09:48:30Z"},
+    {"step": "T1 2-node partial wake (profile vault-a2)", "result": "LIVE GKE FAIL", "start": "10:10:11Z", "end": "10:23:15Z", "nodes": 2, "approval": "A2_APPROVAL=T1:<id>"},
+    {"step": "T1 recovery option 1 (add kserve-controller-manager)", "result": "STOPPED_BEFORE_MUTATION", "reason": "controller would reconcile two held-down production InferenceService predictors"},
+    {"step": "T-F2 plain sleep", "result": "LIVE GKE PASS", "start": "10:28:40Z", "end": "10:32:10Z", "approval": "A2_APPROVAL=T-F2:<id>"},
+    {"step": "read-only readiness of the 5-node procedure", "result": "PASS"},
+    {"step": "Block 1 wake-full 5 nodes + verify + preflight", "result": "LIVE GKE PASS", "start": "10:39:58Z", "end": "10:43:12Z", "approval": "owner message"},
+    {"step": "Block 2 R3-R8 and A+ phases", "result": "LIVE GKE PASS", "start": "10:54:33Z", "end": "11:05:44Z", "approval": "VAULT_REHEARSAL_APPROVED=<id>"},
+    {"step": "Block 3 guarded sleep with Vault installed", "result": "LIVE GKE PASS", "start": "11:17:55Z", "end": "11:22:04Z", "approval": "guarded sleep + KEDA pause + --also-approve ewallet-mcp/feature-rag-mcp"},
+    {"step": "Block 4 wake-full 5 nodes + after-wake", "result": "LIVE GKE PASS", "start": "11:42:05Z", "end": "11:47:46Z", "approval": "owner message"},
+    {"step": "Block 5 cleanup + verify-clean", "result": "LIVE GKE PASS", "start": "12:01:29Z", "end": "12:04:55Z", "approval": "VAULT_REHEARSAL_CLEANUP_APPROVED=<id>"},
+    {"step": "Block 6 final guarded sleep", "result": "LIVE GKE PASS", "start": "12:07:36Z", "end": "12:12:04Z", "approval": "guarded sleep + KEDA pause + --also-approve ewallet-mcp/feature-rag-mcp"}
+  ],
+  "driver_records": {"file": "results/results.jsonl", "records": 112, "fail": 0},
+  "final_state": {"nodes": 0, "instance_group": "0/0", "vms": 0, "forwarding_rules": 0, "static_addresses": 0, "loadbalancer_services": 0, "pvc_disks": 16, "pvc_disks_identical_to_p0": true, "vault_disks": "HTTP 404 for both recorded ids", "rehearsal_namespaces": 0, "eso_crds": 0, "recovery_manifest": "vault-rehearsal-20261128T094830Z/recovery-manifest (83 workloads, identical replicas to the 2026-11-24 manifest)"},
+  "cost_estimate_usd": {
+    "label": "ESTIMATE from cloud_lab list prices (Cloud Billing Catalog read 2026-11-06); NOT billing data",
+    "node_hours": {"T1 window 2 nodes ~0.35 h": 0.7, "blocks 1-3 window 5 nodes ~0.7 h": 3.5, "blocks 4-6 window 5 nodes ~0.5 h": 2.5, "total": 6.7},
+    "per_node_hour": 0.1779,
+    "nodes_usd": 1.19,
+    "cluster_fee_awake_usd_before_free_tier": 0.16,
+    "campaign_total_range": [1.2, 1.4],
+    "asleep_per_hour_excluding_cluster_fee": 0.1097,
+    "actual_billing": "NOT VERIFIED (the Billing report lags up to a day; not read)"
+  }
+}
