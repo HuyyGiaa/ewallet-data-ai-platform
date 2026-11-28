@@ -32,7 +32,8 @@ fi
 terraform -chdir="$dev" init -input=false -no-color -reconfigure > "$out/init.log"
 blackhole=(env HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 http_proxy=http://127.0.0.1:9 NO_PROXY= no_proxy=)
 "${blackhole[@]}" terraform -chdir="$dev" plan -input=false -no-color -lock=false -target=module.vault_kms \
-  -var enable_vault_kms=true -var project_id=ewallet-data-ai-platform-hg26 -out="$work/p4.tfplan" > "$out/plan.log"
+  -var enable_vault_kms=true -var enable_gke=false -var enable_in_cluster_cd=false \
+  -var project_id=ewallet-data-ai-platform-hg26 -out="$work/p4.tfplan" > "$out/plan.log"   # empty local state: the other flags are false
 "${blackhole[@]}" terraform -chdir="$dev" show -json "$work/p4.tfplan" | python3 -c '
 import json, sys
 plan = json.load(sys.stdin)

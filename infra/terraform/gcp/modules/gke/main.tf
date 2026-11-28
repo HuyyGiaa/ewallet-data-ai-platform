@@ -38,6 +38,19 @@ resource "google_container_cluster" "platform" {
     stack_type = "IPV4"
   }
 
+  # Calico NetworkPolicy enforcement, as on the live cluster. Without these blocks a plan
+  # removes it and every Kubernetes NetworkPolicy (Vault's included) stops being enforced.
+  network_policy {
+    enabled  = true
+    provider = "CALICO"
+  }
+
+  addons_config {
+    network_policy_config {
+      disabled = false
+    }
+  }
+
   resource_labels = {
     environment = "dev"
     project     = "ewallet"
@@ -65,9 +78,14 @@ resource "google_container_node_pool" "cpu" {
   cluster            = google_container_cluster.platform[0].name
   initial_node_count = var.initial_node_count
 
-  autoscaling {
-    min_node_count = var.min_node_count
-    max_node_count = var.max_node_count
+  # Off by default: the pool has a fixed size that ops/gcp/cloud_lab.py sets on every
+  # approved wake and sleep (0 <-> N nodes). Enabling this would cap those wakes at max_node_count.
+  dynamic "autoscaling" {
+    for_each = var.autoscaling_enabled ? [1] : []
+    content {
+      min_node_count = var.min_node_count
+      max_node_count = var.max_node_count
+    }
   }
 
   management {
@@ -95,5 +113,12 @@ resource "google_container_node_pool" "cpu" {
     labels = {
       workload = "cpu"
     }
+  }
+
+  # Cloud Lab owns the operational node count. initial_node_count only matters at creation and
+  # forces a new pool when it differs, so the live value (0 after a sleep) must not replace the pool.
+  # node_count is not set here, so it needs no entry.
+  lifecycle {
+    ignore_changes = [initial_node_count]
   }
 }

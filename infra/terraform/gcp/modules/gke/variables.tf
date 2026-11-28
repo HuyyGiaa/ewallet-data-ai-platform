@@ -63,6 +63,12 @@ variable "initial_node_count" {
   default     = 1
 }
 
+variable "autoscaling_enabled" {
+  description = "Enable the cluster autoscaler on the CPU pool. Off: Cloud Lab sets the node count."
+  type        = bool
+  default     = false
+}
+
 variable "min_node_count" {
   description = "Autoscaler minimum nodes per zone."
   type        = number

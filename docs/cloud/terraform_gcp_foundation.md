@@ -8,6 +8,18 @@ remote backend. No-compute foundation đã apply và plan sau recovery báo `No
 changes`: canonical/temp bucket, VPC, Artifact Registry, service accounts và
 IAM nền đã tồn tại; GKE/Jenkins vẫn tắt.
 
+> **Plan trên dev state hiện tại (cập nhật TF-1B, 2026-11-28).** State dùng chung đã chứa GKE
+> cluster, `cpu-pool`, các binding Workload Identity và tài nguyên Vault KMS. Vì vậy
+> `enable_gke`, `enable_vault_kms` và `enable_in_cluster_cd` **không còn giá trị mặc định**:
+> phải đặt rõ trong `terraform.tfvars` local (`true`, `true`, `false`; xem
+> [`terraform.tfvars.example`](../../infra/terraform/gcp/environments/dev/terraform.tfvars.example)),
+> nếu không Terraform dừng với lỗi thiếu biến. `gke_master_authorized_cidrs` phải chép đúng danh sách
+> hiện có của cluster. Mọi plan được đọc bằng `terraform show -json` trước khi apply; plan có
+> `delete` hoặc replace thì không apply khi chưa có phê duyệt của owner. Không bao giờ dùng
+> `enable_gke = false` để cho cluster ngủ: sleep/wake là `ops/gcp/cloud_lab.py`; `false` sẽ plan xoá
+> cluster, node pool và các binding Workload Identity. Kết quả audit:
+> [TERRAFORM_TF1A_AUDIT.md](../workplans/edai2/TERRAFORM_TF1A_AUDIT.md).
+
 Project và vị trí đã khóa:
 
 ```text
@@ -176,7 +188,8 @@ gke_master_authorized_cidrs = ["YOUR_PUBLIC_IP/32"]
 ```
 
 Sau đó phải chạy một `terraform plan` mới. GKE mặc định là zonal, CPU-only,
-`e2-standard-4`, autoscale 0..3; Jenkins mặc định `e2-standard-2`. Jenkins dùng
+`e2-standard-4`, node pool kích thước cố định (autoscaler tắt, `gke_autoscaling_enabled = false`;
+`ops/gcp/cloud_lab.py` đặt số node khi wake/sleep); Jenkins mặc định `e2-standard-2`. Jenkins dùng
 OS Login và SSH qua IAP range, không commit private key.
 
 GKE từ chối `enable_gke=true` nếu chưa có ít nhất một CIDR quản trị và cấm

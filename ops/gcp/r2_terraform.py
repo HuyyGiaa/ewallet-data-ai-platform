@@ -57,10 +57,15 @@ def tfvars(state: dict[str, Any]) -> str:
         for block in config.get("cidr_blocks", [])
     ]
     scaling = (pool.get("autoscaling") or [{}])[0]
+    kms = any(r.get("type") == "google_kms_key_ring" and r.get("mode") == "managed" for r in state.get("resources", []))
     return "\n".join([
         "enable_gke = true",
         "enable_jenkins_vm = false",
         "enable_in_cluster_cd = false",
+        # The state's own KMS resources: a false here would plan their destruction.
+        f"enable_vault_kms = {str(kms).lower()}",
+        # The live pool has a fixed size set by cloud_lab.py; the recorded bounds stay unused.
+        "gke_autoscaling_enabled = false",
         f"gke_deletion_protection = {str(bool(cluster.get('deletion_protection'))).lower()}",
         f"gke_master_authorized_cidrs = {json.dumps(cidrs)}",
         f"gke_min_nodes = {int(scaling.get('min_node_count', 0))}",

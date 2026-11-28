@@ -47,10 +47,12 @@ variable "dataproc_submitter_members" {
   default     = []
 }
 
+# enable_gke, enable_vault_kms and enable_in_cluster_cd have no default on purpose. The shared
+# dev state already holds GKE and Vault KMS resources; a silent false would plan their
+# destruction. Set all three explicitly (terraform.tfvars.example explains the values).
 variable "enable_gke" {
-  description = "Explicitly allow creation of billable GKE resources."
+  description = "Manage the GKE cluster, CPU node pool and Workload Identity bindings. Required: true for the existing dev state."
   type        = bool
-  default     = false
 }
 
 variable "enable_jenkins_vm" {
@@ -83,6 +85,12 @@ variable "gke_master_authorized_cidrs" {
   default     = []
 }
 
+variable "gke_autoscaling_enabled" {
+  description = "Enable the GKE cluster autoscaler. Keep false: Cloud Lab resizes the fixed-size pool."
+  type        = bool
+  default     = false
+}
+
 variable "gke_min_nodes" {
   description = "Minimum CPU node count when GKE is enabled."
   type        = number
@@ -107,13 +115,11 @@ variable "jenkins_machine_type" {
 }
 
 variable "enable_in_cluster_cd" {
-  description = "Create the least-privilege Cloud Build identities for the in-cluster Jenkins controller."
+  description = "Manage the Cloud Build identities for the in-cluster Jenkins controller. Required: false for the existing dev state (those resources exist but are not imported yet)."
   type        = bool
-  default     = false
 }
 
 variable "enable_vault_kms" {
-  description = "Create the Vault auto-unseal key ring, key, GSA and IAM members (P4-B, owner approval)."
+  description = "Manage the Vault auto-unseal key ring, key, GSA and IAM members. Required: true for the existing dev state."
   type        = bool
-  default     = false
 }

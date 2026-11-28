@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -90,16 +91,72 @@ class TerraformSafetyContractTest(unittest.TestCase):
             r'condition\s*=\s*var\.project_id\s*==\s*"ewallet-data-ai-platform-hg26"',
         )
 
-    def test_billable_compute_is_disabled_by_default(self) -> None:
+    def _variable_body(self, name: str) -> str:
         variables = read("infra/terraform/gcp/environments/dev/variables.tf")
-        for variable_name in ("enable_gke", "enable_jenkins_vm"):
-            block = re.search(
-                rf'variable\s+"{variable_name}"\s*\{{(?P<body>.*?)\n\}}',
-                variables,
-                re.DOTALL,
-            )
-            self.assertIsNotNone(block, variable_name)
-            self.assertRegex(block.group("body"), r"default\s*=\s*false")
+        block = re.search(
+            rf'variable\s+"{name}"\s*\{{(?P<body>.*?)\n\}}',
+            variables,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(block, name)
+        return block.group("body")
+
+    def test_state_sensitive_flags_must_be_set_explicitly(self) -> None:
+        # The shared dev state holds GKE and Vault KMS resources: a silent default of false
+        # would plan their destruction, so these flags have no default at all.
+        for variable_name in ("enable_gke", "enable_vault_kms", "enable_in_cluster_cd"):
+            self.assertNotRegex(self._variable_body(variable_name), r"\bdefault\s*=", variable_name)
+
+    def test_unused_jenkins_vm_and_autoscaler_stay_off_by_default(self) -> None:
+        for variable_name in ("enable_jenkins_vm", "gke_autoscaling_enabled"):
+            self.assertRegex(self._variable_body(variable_name), r"default\s*=\s*false", variable_name)
+
+    def test_example_keeps_gke_and_vault_kms_for_the_existing_state(self) -> None:
+        example = read("infra/terraform/gcp/environments/dev/terraform.tfvars.example")
+        existing = example.split("Planning against the existing dev state")[1].split("A fresh foundation")[0]
+        self.assertRegex(existing, r"(?m)^enable_gke\s*=\s*true\b")
+        self.assertRegex(existing, r"(?m)^enable_vault_kms\s*=\s*true\b")
+        # CI/CD resources exist but are not imported: enabling the module would create them again.
+        self.assertRegex(existing, r"(?m)^enable_in_cluster_cd\s*=\s*false\b")
+        self.assertRegex(existing, r"(?m)^enable_jenkins_vm\s*=\s*false\b")
+        self.assertRegex(example, r"(?m)^gke_autoscaling_enabled\s*=\s*false\b")
+        self.assertRegex(example, r"(?m)^gke_master_authorized_cidrs\s*=\s*\[\]")
+
+    def test_node_pool_count_belongs_to_cloud_lab(self) -> None:
+        gke = read("infra/terraform/gcp/modules/gke/main.tf")
+        pool = gke.split('resource "google_container_node_pool" "cpu"')[1]
+        # initial_node_count forces a new pool; the live value follows Cloud Lab's resizes.
+        self.assertRegex(pool, r"ignore_changes\s*=\s*\[initial_node_count\]")
+        self.assertNotRegex(pool, r"ignore_changes\s*=\s*all")
+        self.assertNotRegex(pool, r"\n\s*node_count\s*=")
+        # The autoscaler is only rendered when explicitly enabled.
+        self.assertRegex(pool, r'dynamic\s+"autoscaling"\s*\{\s*for_each\s*=\s*var\.autoscaling_enabled\s*\?\s*\[1\]\s*:\s*\[\]')
+        self.assertNotRegex(pool, r"\n\s*autoscaling\s*\{")
+        self.assertRegex(
+            read("infra/terraform/gcp/environments/dev/main.tf"),
+            r"autoscaling_enabled\s*=\s*var\.gke_autoscaling_enabled",
+        )
+
+    def test_cluster_declares_calico_network_policy(self) -> None:
+        cluster = read("infra/terraform/gcp/modules/gke/main.tf").split('resource "google_container_node_pool"')[0]
+        self.assertRegex(
+            cluster,
+            r'network_policy\s*\{\s*enabled\s*=\s*true\s*provider\s*=\s*"CALICO"\s*\}',
+        )
+        self.assertRegex(cluster, r"network_policy_config\s*\{\s*disabled\s*=\s*false\s*\}")
+
+    def test_no_private_tfvars_state_or_plan_is_tracked(self) -> None:
+        tracked = subprocess.run(
+            ["git", "ls-files", "infra/terraform"],
+            cwd=REPOSITORY_ROOT, capture_output=True, text=True, check=True,
+        ).stdout.split()
+        for path in tracked:
+            self.assertFalse(path.endswith((".tfvars", ".tfstate", ".tfplan", ".tfstate.backup")), path)
+        ignored = subprocess.run(
+            ["git", "check-ignore", "-q", "infra/terraform/gcp/environments/dev/terraform.tfvars"],
+            cwd=REPOSITORY_ROOT,
+        )
+        self.assertEqual(ignored.returncode, 0, "terraform.tfvars must be git-ignored")
 
     def test_canonical_and_state_buckets_prevent_destroy(self) -> None:
         bootstrap = read("infra/terraform/gcp/bootstrap/main.tf")

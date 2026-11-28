@@ -95,6 +95,7 @@ module "gke" {
   node_service_account_email = module.iam.gke_node_service_account_email
   master_authorized_cidrs    = var.gke_master_authorized_cidrs
   machine_type               = var.gke_machine_type
+  autoscaling_enabled        = var.gke_autoscaling_enabled
   min_node_count             = var.gke_min_nodes
   max_node_count             = var.gke_max_nodes
 

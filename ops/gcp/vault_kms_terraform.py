@@ -4,7 +4,7 @@ The dev state has drifted from the live GKE cluster (see ops/gcp/r2_terraform.py
 apply replaces the node pool. ``module.vault_kms`` therefore has no dependency on the GKE or
 Workload Identity modules, and P4-B applies only a saved plan that this guard has passed:
 
-    terraform plan -target=module.vault_kms -var enable_vault_kms=true -out=p4.tfplan
+    terraform plan -target=module.vault_kms -var-file=<private dev tfvars, enable_vault_kms = true> -out=p4.tfplan
     terraform show -json p4.tfplan > p4.plan.json
     python3 -m ops.gcp.vault_kms_terraform guard --plan p4.plan.json
 

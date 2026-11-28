@@ -1,3 +1,11 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. Never commit the copy: it holds operator IPs.
+#
+# The dev backend (bucket ewallet-data-ai-platform-hg26-tfstate, prefix terraform/dev) is SHARED and
+# already holds the GKE cluster, its node pool, the Workload Identity bindings and the Vault KMS
+# resources. The three enable_* flags below have no default: a wrong value here plans the
+# destruction of existing infrastructure. Read every plan (terraform show -json) before any apply;
+# a plan that deletes or replaces anything is never applied without the owner's approval.
+
 project_id = "ewallet-data-ai-platform-hg26"
 region     = "asia-southeast1"
 zone       = "asia-southeast1-b"
@@ -6,20 +14,37 @@ zone       = "asia-southeast1-b"
 # dataproc_submitter_members = ["user:your-email@example.com"]
 dataproc_submitter_members = []
 
-# Cost gates: keep false for the first foundation apply.
-enable_gke        = false
+# --- Planning against the existing dev state (the normal case) -------------------------------
+# Terraform-managed and present in the state:
+# Never set enable_gke = false to put the cluster to sleep: that plans its destruction.
+# Sleep and wake are ops/gcp/cloud_lab.py (node count only); Calico stays enabled either way.
+enable_gke       = true # cluster ewallet-dev, cpu-pool, Workload Identity bindings
+enable_vault_kms = true # key ring ewallet-vault, key vault-unseal, its service account and IAM
+# Exist in the project but are NOT in the state yet (created outside Terraform). Keep false until
+# they are imported; true would try to create them again:
+enable_in_cluster_cd = false # ewallet-jenkins / ewallet-cloudbuild identities, CI/CD buckets, custom role
+# Not used:
 enable_jenkins_vm = false
 
-# Vault V2 Cloud KMS (P4-B only, owner approval, plan checked by ops/gcp/vault_kms_terraform.py guard).
-enable_vault_kms = false
+# --- A fresh foundation (a new project or an empty state only) -------------------------------
+# enable_gke = false, enable_vault_kms = false, enable_in_cluster_cd = false for the first apply,
+# then enable each one with its own reviewed plan.
 
 gke_deletion_protection     = true
 jenkins_deletion_protection = true
 
-gke_machine_type     = "e2-standard-4"
-gke_min_nodes        = 0
-gke_max_nodes        = 3
-jenkins_machine_type = "e2-standard-2"
+gke_machine_type = "e2-standard-4"
+# The pool has a fixed size that ops/gcp/cloud_lab.py sets on each approved wake and sleep.
+# Keep the autoscaler off; min/max apply only if it is ever enabled.
+gke_autoscaling_enabled = false
+gke_min_nodes           = 0
+gke_max_nodes           = 3
+jenkins_machine_type    = "e2-standard-2"
 
-# Required before enable_gke=true; use the operator's current public IP as /32.
+# Required with enable_gke = true: the administrator networks as /32. Copy the cluster's current
+# list (gcloud container clusters describe ewallet-dev --zone asia-southeast1-b
+# --format='value(masterAuthorizedNetworksConfig.cidrBlocks)'); a shorter list removes access.
 gke_master_authorized_cidrs = []
+
+# Not managed by Terraform on purpose: the node count (Cloud Lab), 33 auto-enabled APIs, the GKE DNS
+# endpoint setting. See docs/workplans/edai2/TERRAFORM_TF1A_AUDIT.md.

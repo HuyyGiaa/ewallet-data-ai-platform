@@ -646,7 +646,10 @@ def test_root_module_has_no_dependency_on_gke_or_workload_identity():
     assert "depends_on" not in block and "module." not in block
     assert re.findall(r"^\s*(\w+)\s*=", block, re.M) == ["source", "enabled", "project_id"]
     variables = (TF / "environments/dev/variables.tf").read_text()
-    assert re.search(r'variable "enable_vault_kms" \{[^}]*default\s*=\s*false', variables, re.S)
+    # TF-1B: the shared dev state holds the KMS resources, so the flag has no default and must be set
+    # explicitly (a silent false would plan their destruction; a missing value stops the plan).
+    flag = re.search(r'variable "enable_vault_kms" \{([^}]*)\}', variables, re.S)
+    assert flag and "type        = bool" in flag.group(1) and "default" not in flag.group(1)
     module_vars = (TF / "modules/vault_kms/variables.tf").read_text()
     assert re.findall(r'variable "(\w+)"', module_vars) == ["enabled", "project_id"]
     assert re.search(r'variable "enabled" \{[^}]*default\s*=\s*false', module_vars, re.S)

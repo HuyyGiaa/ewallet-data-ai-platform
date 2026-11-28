@@ -55,8 +55,9 @@ def test_a_missing_create_is_reported():
     assert any("missing" in problem for problem in guard(plan))
 
 
-def state(cidrs=("203.0.113.7/32",)):
+def state(cidrs=("203.0.113.7/32",), kms=False):
     return {"resources": [
+        *([{"mode": "managed", "type": "google_kms_key_ring", "instances": [{"attributes": {}}]}] if kms else []),
         {"mode": "managed", "type": "google_container_cluster", "instances": [{"attributes": {
             "deletion_protection": True,
             "master_authorized_networks_config": [{"cidr_blocks": [{"cidr_block": c} for c in cidrs]}],
@@ -74,6 +75,13 @@ def test_tfvars_reproduce_the_applied_settings():
     assert 'gke_master_authorized_cidrs = ["203.0.113.7/32"]' in text
     assert "gke_min_nodes = 0" in text and "gke_max_nodes = 3" in text
     assert 'gke_machine_type = "e2-standard-4"' in text
+    # The fixed-size pool: the recorded autoscaler bounds never switch the autoscaler back on.
+    assert "gke_autoscaling_enabled = false" in text
+
+
+def test_tfvars_keep_the_vault_kms_resources_of_the_state():
+    assert "enable_vault_kms = true" in tfvars(state(kms=True))
+    assert "enable_vault_kms = false" in tfvars(state(kms=False))
 
 
 def test_tfvars_file_is_private_and_the_cidr_is_not_printed(tmp_path, capsys):
