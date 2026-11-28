@@ -7,8 +7,8 @@
   no plan, no apply.
 - `LIVE_TERRAFORM_PLAN_NOT_EXECUTED`.
 
-Design and decisions: [audit §23](../../../../edai2/platform/VAULT_V2_ARCHITECTURE_AUDIT.md). P4-B procedure:
-[VAULT_ESO_RUNBOOK.md step 0](../../../../runbooks/edai2/VAULT_ESO_RUNBOOK.md#0-cloud-kms-p4-b-separate-owner-approval-per-step-not-done).
+Design and decisions: [VAULT.md](../../../../edai2/platform/VAULT.md). P4-B procedure:
+[VAULT_ESO_RUNBOOK.md step 0](../../../../runbooks/edai2/VAULT_ESO_RUNBOOK.md#0-cloud-kms-p4-complete-each-step-had-its-own-owner-approval).
 
 | Check | Verdict | File |
 |---|---|---|

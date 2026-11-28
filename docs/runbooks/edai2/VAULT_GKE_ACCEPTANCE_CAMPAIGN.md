@@ -1,128 +1,91 @@
-# Vault + ESO GKE acceptance campaign (prepared, not executed)
+# Campaign B: production credential migration to Vault (pending)
 
-Gate-by-gate plan for deploying the existing Vault + External Secrets Operator implementation
-([VAULT.md](../../edai2/platform/VAULT.md)) on `ewallet-dev`, and for capturing the owner's evidence.
-Commands come from [VAULT_ESO_RUNBOOK.md](VAULT_ESO_RUNBOOK.md) (cited as *RB step N*) and
-`ops/gcp/cloud_lab.py`.
+**Status: prepared, not executed.** This is the gate-by-gate plan for moving the real credentials of
+`ewallet-dev` into Vault ([VAULT.md](../../edai2/platform/VAULT.md)) and switching the production
+consumers to the ESO-written Secrets. Commands come from
+[VAULT_ESO_RUNBOOK.md](VAULT_ESO_RUNBOOK.md) (cited as *RB step N*) and `ops/gcp/cloud_lab.py`.
 
-> **Vault V2 (branch `experiment/edai2-vault-clustersecretstore`): this plan is only partly revised.**
-> Already V2:
-> - §5 (G10 negative tests, against the shared ClusterSecretStore);
-> - the operating commands it cites ([VAULT_ESO_RUNBOOK.md](VAULT_ESO_RUNBOOK.md) is V2).
->
-> Still V1, revised in roadmap phase P6 after the approved P4 (Cloud KMS) and the GKE Campaign A2
-> ([audit §15, §18](../../edai2/platform/VAULT_V2_ARCHITECTURE_AUDIT.md)):
-> - the gates G3/G4 (Shamir init and manual unseal; V2 uses recovery keys and Cloud KMS auto-unseal);
-> - the namespaced `SecretStore` in G6/G7;
-> - the screenshot list E1–E9.
+Nothing here runs without the owner's explicit approval of the campaign. Every **[OWNER]** step is
+performed by the owner personally. Nothing on this page wakes GKE by itself.
 
-**Status: Stage A (preparation) complete; Stage B (live) not started.** Nothing here runs without
-the owner's explicit approval of the campaign. Every **[OWNER]** step is performed by the owner
-personally. Nothing in this page wakes GKE.
+**What is already proven.** The same files and commands ran on GKE with synthetic credentials in
+Campaign A2 ([report](../../evidence/edai2/vault/gke_rehearsal_vault-rehearsal-20261128T094830Z/README.md)):
 
-**Order:** the technical rehearsal ([VAULT_GKE_REHEARSAL.md](VAULT_GKE_REHEARSAL.md), Campaign A,
-synthetic, removed afterwards) runs first. It ran on 2026-11-24 and passed
-([report](../../evidence/edai2/vault/gke_rehearsal_vault-rehearsal-20261124T173156Z/README.md)); its corrections are applied here.
-Campaign A+ ([§9](VAULT_GKE_REHEARSAL.md#9-campaign-a-the-feature-api-release-storage-and-wake)) adds the real Feature API on an
-ESO Secret through the exact G8/G11 Helm commands, the `Retain` drill and a sleep/wake with Vault installed:
-KIND PASS (with fail-fast gates and cleanup from any point of the `Retain` drill), GKE pending approval. This official campaign (Campaign B) starts after the owner has reviewed
-the rehearsal reports.
+- Cloud KMS auto-unseal, also after a sleep and wake;
+- ESO and the shared-store model;
+- the Feature API overlay switch and its Helm rollback;
+- the negative tests and the volume retention drill.
 
-## 1. Baseline (2026-11-24)
+Campaign B adds only what touches production:
 
-| Item | Value |
+- the real credentials;
+- the committed store `ewallet-vault`;
+- the production Feature API, Fraud API and, optionally, Agent Platform releases.
+
+## 1. Prerequisites
+
+| Item | Requirement |
 |---|---|
-| Source | `feature/edai2-vault-eso`, with `main` 222932c2 merged in (2026-11-24); not on main |
-| Cluster | `ewallet-dev`, `asia-southeast1-b`, GKE 1.36.4-gke.2377000, REGULAR channel, Calico NetworkPolicy enforced, not a private-node cluster |
-| Node pool | `cpu-pool`, e2-standard-4, single zone b, no autoscaling, **0 nodes (asleep)** |
-| Access | `KUBECONFIG=~/.cache/ewallet-cloud-lab/kubeconfig` (DNS endpoint); context `gke_ewallet-data-ai-platform-hg26_asia-southeast1-b_ewallet-dev` |
-| Wake manifest | `~/ewallet-evidence/vault/vault-rehearsal-20261124T173156Z/recovery-manifest`: the newest under `~/ewallet-evidence`, written by `cloud_lab record-manifest` at 2026-11-24T18:04:36Z before the rehearsal's guarded sleep (83 workloads). **Always use the newest** (`$MANIFEST`, §3) |
-| Read-only preflight | `--mode preinstall`, [`gke_preflight_20261124T165422Z`](../../evidence/edai2/vault/gke_preflight_20261124T165422Z/gates-preinstall.jsonl): `VAULT_GKE_PREFLIGHT_READY`, including the new gates for leftover Vault volumes (any phase, also `Released`), leftover chart cluster objects and the rehearsal namespace; `cert-manager-ready` NOT_CHECKED (asleep) |
+| Source | the merged Vault V2 implementation on `main`; clean tree |
+| Cloud KMS | step 0 of the runbook complete; `python3 scripts/vault/kms_preflight.py --mode cloud --project ewallet-data-ai-platform-hg26` READY |
+| Cluster | `ewallet-dev`, `asia-southeast1-b`, `cpu-pool` asleep; context `gke_ewallet-data-ai-platform-hg26_asia-southeast1-b_ewallet-dev`, `KUBECONFIG=~/.cache/ewallet-cloud-lab/kubeconfig` |
+| Wake manifest | the newest `recovery-manifest` (after A2: `~/ewallet-evidence/vault/vault-rehearsal-20261128T094830Z/recovery-manifest`), checked with `cloud_lab.py diff-manifest` before the wake |
+| Read-only preflight | `scripts/vault/gke_preflight.py --mode preinstall` READY (asleep: only `cert-manager-ready` NOT_CHECKED) |
 
-### Preflight modes
-
-`scripts/vault/gke_preflight.py` is read-only (get, list, version, template). It fails closed:
-a failed or unreadable query is FAIL (`QUERY_FAILED` or `DATA_INVALID`), never PASS and never "absent".
+`scripts/vault/gke_preflight.py` is read-only and fails closed: a failed or unreadable query is FAIL,
+never PASS and never "absent".
 
 | Mode | When | Checks |
 |---|---|---|
-| `preinstall` | G1 (and now, asleep; also the rehearsal's R0, R2 and post-cleanup check) | no earlier Vault/ESO namespace (incl. `vault-rehearsal`), CRD, release, PVC, Vault PV in any phase, or chart ClusterRole/binding/webhook; cert-manager CRDs and, when awake, its deployments; `standard-rwo`; `feast-online-redis` present and non-empty; `ewallet-serving` release, drift and overlay scope |
-| `consumer-switch` | G8, before the upgrade | cluster awake; `vault` release deployed; ESO's 3 deployments available; ExternalSecret `SecretSynced`; target Secret owned by the ExternalSecret and non-empty; `SHADOW_MATCH`; Feature API available and still on `feast-online-redis`; release drift and overlay scope. Existing Vault/ESO resources are expected here and never block |
-
-### Preflight gates (now)
-
-| Gate | Expected | Observed | Status | Required action |
-|---|---|---|---|---|
-| Git baseline | Vault branch with `main` 222932c2 merged in; clean tree | as expected | PASS | — |
-| Cluster reachable (live) | API answers on the pinned context | v1.36.4-gke.2377000 | PASS | — |
-| No earlier Vault/ESO (live) | no namespace, ESO CRD, release, Vault PVC or PV, chart cluster object | confirmed absent (2026-11-24 16:54 UTC) | PASS | the rehearsal must leave the same state (its `verify-clean`) |
-| cert-manager installed (live) | Certificate and Issuer CRDs | v1.16.2 release, CRDs present | PASS | — |
-| cert-manager running | 3 deployments available | 0 nodes | NOT_CHECKED | G1 preflight |
-| cert-manager → Vault TLS → ESO chain | `certificate.yaml` issues certificates that name `vault.ewallet-vault.svc.cluster.local`; ESO verifies them | [`eso_local_20261124T055021Z`](../../evidence/edai2/vault/eso_local_20261124T055021Z/results.jsonl): 65/65 on kind with cert-manager v1.16.2 | PASS (kind) | G2 repeats it on GKE |
-| StorageClass (live) | `standard-rwo`, PD CSI, WaitForFirstConsumer | as expected; reclaim **Delete** | PASS | G2: owner-approved `Retain` before G3 |
-| Disk zone vs pool | zonal disks schedulable after a wake | pool and disks in zone b only | PASS | — |
-| Vault drain behaviour | no PDB that blocks a resize to zero | chart default `maxUnavailable: 0` disabled in `values-gke.yaml`; verified on kind | PASS (source) | G2 confirms on GKE |
-| Redis Secret (live) | `feast-online-redis` with non-empty `connection_string` | present; created out of band 2026-10-31; also read by Fraud API; copies exist in `ewallet-agents`, `ewallet-mcp` | PASS | copy only, never rotate |
-| Serving release (live) | one release owns Feature API | `ewallet-serving` rev 3 (`ml-platform`): Feature API Deployment/SA/Services, `fraud-api-metrics`, ScaledObjects `feature-api` and `fraud-api`, 3 NetworkPolicies | PASS | — |
-| Release drift / overlay scope (live) | identical; one-line change | identical; only `feast-online-redis` → `feature-api-redis-vault` | PASS | G8 re-checks in `consumer-switch` mode |
-| Business lookup baseline | the fixture returns features | not callable while asleep (§4) | NOT_CHECKED | G1 decides the G9 verdict class |
+| `preinstall` | G1 | no earlier Vault or ESO namespace, CRD, release, PVC, Vault PV in any phase, or chart cluster object; cert-manager CRDs and, when awake, its Deployments; `standard-rwo`; `feast-online-redis` present and non-empty; `ewallet-serving` release, drift and overlay scope |
+| `consumer-switch` | G8, before the upgrade | cluster awake; `vault` release deployed; ESO's 3 Deployments available; ExternalSecret `SecretSynced`; target owned by the ExternalSecret and non-empty; `SHADOW_MATCH`; Feature API available and still on `feast-online-redis`; release drift and overlay scope |
 
 ## 2. Risks
 
 | Class | Risk | Handling |
 |---|---|---|
-| **Owner-accepted lab risk** (2026-11-24) | The CI identity `ewallet-ci@…` holds `roles/container.developer`, which includes `container.serviceAccounts.createToken`. CI can therefore request ServiceAccount tokens for the Vault identities: `vault-admin`, to start or cancel a root-generation ceremony (never finish it without 2 shares), and `eso-vault-reader`, to read what that reader may read. Cluster-admin, and after G6 the ESO controller, can do the same. **This is not an isolation boundary**; it is accepted for the lab. | Documented; no IAM change in this campaign. Removing it later is a separate owner decision |
-| IMPORTANT | `standard-rwo` deletes a disk with its PVC | G2 `Retain` before G3 (RB step 2); never delete the namespace or PVCs |
-| IMPORTANT | The online store may not hold the fixture entity (§4) | G1 baseline decides the G9 verdict class; no materialization in this campaign |
-| IMPORTANT | GKE may upgrade nodes mid-campaign (REGULAR channel, no maintenance window) | Vault restarts sealed: unseal again. Consumers keep their Secrets |
-| OPTIONAL | Vault keeps its certificate until restart; cert-manager renews at day 75 | Each wake restarts Vault; RB step 12 has the check |
-| OPTIONAL | `cloud_lab.py evaluate_pdbs` ignores `maxUnavailable: 0` budgets | Not triggered (none exist; Vault's is disabled). A tool fix is a separate change |
-| IMPORTANT | `init` succeeds in Vault but the shares never reach disk (lost answer, full disk) | `init` creates and holds the key file before calling Vault and fsyncs it; such a failure is reported as `vault_initialised_keys_not_stored` or `vault_init_outcome_unknown`. Stop: never initialise again (RB *Recovery*). Vault holds no secret yet at G3, so the owner may decide to start over |
-| IMPORTANT | Pod Ready does not mean unsealed (`sealedcode=204`) | Every gate and caption uses `$V status` (`sealed: false`), never the Workloads page alone |
+| **Owner-accepted lab risk** | The CI identity holds `roles/container.developer`, which includes `container.serviceAccounts.createToken`. CI, cluster administrators and the ESO controller can request tokens for `vault-admin` (start or cancel a root-generation ceremony, never finish it without 2 recovery keys) and for `eso-vault-reader` (read what the reader may read). **This is not an isolation boundary** | Documented; no IAM change in this campaign |
+| IMPORTANT | `standard-rwo` deletes a disk with its PVC | `Retain` on both Vault PVs right after G2 (RB step 2); never delete the namespace or the PVCs |
+| IMPORTANT | The online store may not hold the fixture entity (§4) | The G1 baseline decides the G9 verdict class; no materialization in this campaign |
+| IMPORTANT | `init` succeeds in Vault but the recovery keys never reach disk | `init` creates and holds the key file first; such a failure is `vault_initialised_keys_not_stored` or `vault_init_outcome_unknown`. Stop; never initialize again (RB *Recovery*) |
+| IMPORTANT | Cloud KMS or its IAM unavailable at a Vault start | Vault stays NotReady (Ready means unsealed); synced Secrets keep working. Fix step 0; never change the seal type |
+| OPTIONAL | GKE upgrades nodes mid-campaign (REGULAR channel) | Vault restarts and unseals itself through Cloud KMS |
+| OPTIONAL | Vault keeps its certificate until restart; cert-manager renews at day 75 | Each wake restarts Vault |
 
-## 3. Campaign gates (Stage B)
+## 3. Campaign gates
 
 Campaign ID `vault-gke-<UTC timestamp>` (`$CID`). Working directory `~/ewallet-evidence/vault/$CID/`
-(mode 700); recovery material only in `~/ewallet-evidence/vault/private/`. On every command:
+(mode 700); recovery material only on the owner's offline media. On every command:
 `export KUBECONFIG=~/.cache/ewallet-cloud-lab/kubeconfig`, plus `--context $CTX` (`--kube-context` for helm).
 `P="python3 scripts/vault/gke_preflight.py --kubeconfig $KUBECONFIG --context $CTX --out ~/ewallet-evidence/vault/$CID/preflight"`.
-`MANIFEST=<the newest ~/ewallet-evidence/**/recovery-manifest>`, checked at G1 (after the rehearsal, the one its R10 recorded).
 
 | Gate | Owner approval | Actions (RB = runbook step) | Pass when | Stop / rollback |
 |---|---|---|---|---|
-| **G1 Wake and baseline** | **[OWNER] approve the wake** | `CLOUD_LAB_APPROVED=yes python3 ops/gcp/cloud_lab.py wake-full --manifest $MANIFEST --nodes 5 --confirm-cluster ewallet-dev --execute`; `cloud_lab.py verify --expect awake --manifest $MANIFEST`; `$P --mode preinstall`; record the `feast-online-redis` resourceVersion, `helm -n ml-platform history ewallet-serving`, the Feature API `secretKeyRef`, and every live release revision (`helm --kube-context $CTX list -A -a -o json > ~/ewallet-evidence/vault/$CID/helm-g1.json`; no expected numbers: they change between campaigns); baseline lookup and its G1 class (§4). `verify --expect awake` passes before cert-manager is available (≈3 min after the wake, seen in the rehearsal): rerun the preflight until `cert-manager-ready` is PASS | preinstall READY with `cert-manager-ready` PASS; G1 class `BASELINE_OK` or `BASELINE_DATA_UNAVAILABLE`; workloads healthy; baseline lookup recorded | Unhealthy platform or preflight BLOCKED/FAIL: stop, then sleep (§6) |
-| **G2 Vault infrastructure** | **[OWNER] approve Stage B mutations, and the PV `Retain` patch** | RB 2: namespace, certificate (wait Ready), `helm install vault … -f infra/kubernetes/vault/values-gke.yaml` (only that file; it carries the disabled PDB), NetworkPolicy, `vault-admin` SA; PVCs Bound; **`Retain` on both PVs before G3** | pod Running; PVCs Bound; PVs `Retain`; `kubectl -n ewallet-vault get pdb` returns none; Services ClusterIP only; `$V status` over HTTPS with the published CA: `initialized: false` | Certificate or TLS error: `helm uninstall vault` (no data yet), fix, retry |
-| **G3 Initialise** | **[OWNER-ONLY]** | RB 3: `$V init --keys-out $KEYDIR/vault-keys.json`; copy the file to the two offline media | `initialized: true`; key file 0600 outside the repo | Already initialised: **stop**, never initialise again |
-| **G4 Auth and policies** | **[OWNER] unseal** | RB 4: `unseal`, `status`, `configure --keys-file`, **`describe --keys-file` (capture E3 now: it needs the initial root)**, `operator-token`, `retire-root`, then the root probe `configure --keys-file` | `sealed: false`; `configure` lists `audit, kv, kubernetes-auth`, the policies (`eso-ewallet-agents, eso-ml-platform, feature-api, fraud-api, root-generation, secret-operator`) and roles (`eso-*`, `feature-api`, `fraud-api`, `vault-admin`); `operator_token_created: true, orphan: true`; `root_token_revoked: true`; the root probe fails with `returned 403`. No secret is read or written in G4 | Partial `configure`: re-run it (idempotent) before retiring root |
-| **G5 Seed Redis credential** | **[OWNER] approve the copy** | RB 5: pipe `feast-online-redis` → `$V put --token-file $OP --path feature-api/feast-redis --key connection_string --stdin`; `$V versions --token-file $OP --path feature-api/feast-redis`; compare the Secret's resourceVersion with G1 | `put` returns `version: 1`; `versions` (operator token) shows `current_version: 1` and a time, no value; `feast-online-redis` resourceVersion unchanged; Redis untouched | Missing or empty Secret, or `put` refused: stop |
-| **G6 ESO** | included in G2 | RB 6: `vault-ca` ConfigMap (create, never apply over an existing one), ESO namespace, `helm install external-secrets … --wait`; `kubectl get clustersecretstore,clusterexternalsecret,pushsecret -A` | 3 deployments Ready; CRDs installed; none of those cluster-scoped objects | Install failed: `helm uninstall external-secrets` (nothing depends on it yet) |
-| **G7 Shadow sync** | included | RB 7: `kubectl create -f infra/kubernetes/external-secrets/ml-platform.yaml`; wait SecretStore and ExternalSecret Ready; `shadow_compare.sh` | `SHADOW_MATCH`, exit 0; `feast-online-redis` resourceVersion unchanged | Any other status: stop; the consumer is unchanged |
-| **G8 Consumer switch** | **[OWNER] approve the production release change** | `$P --mode consumer-switch` (must be READY); record the release revision; RB 8 `helm upgrade ewallet-serving … --reuse-values -f values-vault-eso.yaml` | rollout complete; Deployment references `feature-api-redis-vault`; no `EWALLET_VAULT_*` | Preflight not READY: do not upgrade. Readiness fails: RB 9 |
-| **G9 Business E2E** | included | the §4 call with `GATE=g9`, same fixture | a §4 G9 class other than `REGRESSION_AFTER_MIGRATION` | 503/504/timeout: one retry after 30 s; then `REGRESSION_AFTER_MIGRATION`: RB 9 rollback, confirm the G1 class, stop |
-| **G10 Negative tests** | **[OWNER] approve the test objects** | §5: precheck, `create` from `negative-tests.yaml`, causes, E8a/E8b, label cleanup | three expected causes; three target Secrets NotFound; nothing left with the label; `feature-api-redis` still `SecretSynced` | A target Secret appears or a cause differs: **stop**, delete the test objects, RB 9, investigate |
-| **G11 Rollback drill** | **[OWNER] approve** | §4 *G11 rollback drill*: RB 9 → `g11-rollback` call → RB 8 → `g11-reupgrade` call; then §4 *Final state after G11* | rollback call in the G1 class, re-upgrade call in the G9 class; every final-state check holds; Vault PVCs untouched | re-upgrade fails: RB 9, confirm the G1 class, **`CAMPAIGN_B_FAILED_AT_G11`**, go to G12 |
-| **G12 Sleep** | **[OWNER] approve the guarded sleep, KEDA pause, and each `--also-approve` target for this `$CID`** | §6 sequence | `verify --expect sleep` passes; 0 VMs; Vault and ESO still installed; both PVCs Bound, PVs `Retain`; no LoadBalancer created | `SLEEP_BLOCKED`: report it; never add flags or targets without approval |
-
-An approved restart test (sealed → manual unseal → sync resumes) is optional evidence (O2). It
-needs its own owner approval and must never be done by rotating the real Redis password.
+| **G1 Wake and baseline** | **[OWNER] approve the wake** | `cloud_lab.py diff-manifest --manifest $MANIFEST`; `CLOUD_LAB_APPROVED=yes python3 ops/gcp/cloud_lab.py wake-full --manifest $MANIFEST --nodes 5 --confirm-cluster ewallet-dev --execute`; `cloud_lab.py verify --expect awake --manifest $MANIFEST`; `$P --mode preinstall` until `cert-manager-ready` passes; `kms_preflight.py --mode cloud`; record the `feast-online-redis` resourceVersion, `helm -n ml-platform history ewallet-serving`, the Feature API `secretKeyRef` and every release revision (`helm --kube-context $CTX list -A -a -o json > ~/ewallet-evidence/vault/$CID/helm-g1.json`); baseline lookup and its G1 class (§4) | both preflights READY; G1 class `BASELINE_OK` or `BASELINE_DATA_UNAVAILABLE`; workloads healthy | Unhealthy platform or preflight not READY: stop, then sleep (§6) |
+| **G2 Vault** | **[OWNER] approve the Kubernetes mutations and the PV `Retain` patch** | RB 2: namespace, certificate, `helm install vault … -f infra/kubernetes/vault/values-gke.yaml`, NetworkPolicy, `vault-admin` ServiceAccount; `Retain` on both PVs | pod Running; PVCs Bound; PVs `Retain`; no PDB; Services ClusterIP only; `$V status`: `initialized: false`, `seal_type: gcpckms` | Vault does not start (`error parsing Seal configuration`): step 0 incomplete; fix it. Certificate error: `helm uninstall vault` (no data yet) |
+| **G3 Initialize** | **[OWNER-ONLY]** | RB 3: `$V init --keys-out $KEYDIR/vault-keys.json`; copy the file to the two offline media | 3 recovery keys, threshold 2; `$V status`: `initialized: true`, `sealed: false`, `seal_type: gcpckms`, with no unseal command | Already initialized: **stop**, never initialize again |
+| **G4 Configure** | included | RB 4: `configure --keys-file`, `describe --keys-file`, `operator-token`, `retire-root`, then the root probe `configure --keys-file` | `configure` lists `audit, kv, kubernetes-auth`, the policies `eso-ewallet-reader, root-generation, secret-operator` and the roles `eso-ewallet-reader, vault-admin`; `operator_token_created: true, orphan: true`; `root_token_revoked: true`; the root probe fails with `returned 403`. No secret is read or written | Partial `configure`: re-run it (idempotent) before retiring root |
+| **G5 Seed** | **[OWNER] approve copying the credential** | RB 5: `feast-online-redis` → `$V put --token-file $OP --path ml-platform/feast-online-redis --key connection_string --stdin`; `$V versions`; the Agent Platform records only with G8b | `version: 1`; `feast-online-redis` resourceVersion equal to G1 | Missing or empty Secret, or `put` refused: stop |
+| **G6 ESO and the store** | included in G2 | RB 6: ESO namespace and `helm install external-secrets`, `publish_ca.sh`, `kubectl create -f infra/kubernetes/external-secrets/cluster-secret-store.yaml` | 3 Deployments Ready; `ewallet-vault` Ready; no ClusterExternalSecret or PushSecret | Install failed: `helm uninstall external-secrets` (nothing depends on it yet) |
+| **G7 Shadow sync** | included | RB 7: `kubectl create -f infra/kubernetes/external-secrets/ml-platform.yaml`; wait `SecretSynced`; `shadow_compare.sh … feast-online-redis feast-online-redis-vault` | `SHADOW_MATCH`, exit 0; `feast-online-redis` unchanged | Any other status: stop; consumers unchanged |
+| **G8 Consumer switch** | **[OWNER] approve the production release change** | `$P --mode consumer-switch` READY; record the revision; RB 8a `helm upgrade ewallet-serving … --reuse-values -f infra/helm/ewallet-serving/values-vault-eso.yaml`; after G9, the Fraud API patch. **G8b** (Agent Platform, optional, separate approval): RB 5, 7 and 8b for both keys, one upgrade | rollout complete; Feature API references `feast-online-redis-vault`; no `EWALLET_VAULT_*` | Preflight not READY: do not upgrade. Readiness fails: RB 9 |
+| **G9 Business lookup** | included | the §4 call with `GATE=g9`, same fixture | a §4 G9 class other than `REGRESSION_AFTER_MIGRATION` | 503, 504 or timeout: one retry after 30 s; then `REGRESSION_AFTER_MIGRATION`: RB 9, confirm the G1 class, stop |
+| **G10 Negative tests** | **[OWNER] approve the test objects** | §5: precheck, `create` from `negative-tests.yaml`, causes, label cleanup | each expected cause; every target Secret NotFound; nothing left with the label; `feast-online-redis` still `SecretSynced` | A target Secret appears or a cause differs: **stop**, delete the test objects, RB 9, investigate |
+| **G11 Rollback drill** | **[OWNER] approve** | §4 *G11 rollback drill*, then §4 *Final state after G11* | rollback call in the G1 class, re-upgrade call in the G9 class; every final-state check holds | re-upgrade fails: RB 9, confirm the G1 class, **`CAMPAIGN_B_FAILED_AT_G11`**, go to G12 |
+| **G12 Sleep** | **[OWNER] approve the guarded sleep, the KEDA pause and each `--also-approve` target for this `$CID`** | §6 | `verify --expect sleep` passes; 0 VMs; Vault and ESO still installed; both PVCs Bound, PVs `Retain`; no LoadBalancer | `SLEEP_BLOCKED`: report it; never add flags or targets without approval |
 
 ### Capture checkpoints
 
 The campaign pauses at these points until the owner has taken the screenshots (§7). Nothing is
 reconstructed afterwards.
 
-| After | Pause for | Then |
+| After | Screenshots | Then |
 |---|---|---|
-| G4 `describe` (root still valid) | E3 | `operator-token`, `retire-root` |
-| G4 complete (unsealed) | E1, E2a, E2b | G5 |
-| G5 | E3b | G6 |
-| G6 | E4 | G7 |
-| G7 `SHADOW_MATCH` | E5a, E5b | G8 (owner approval) |
-| G8 rollout | E6 | G9 |
-| G9 verdict | E7 (Swagger) | G10 |
-| G10 rejections, **before deleting the test objects** | E8a, E8b | G10 cleanup |
-| before G12 | checklist: E1–E8 present, each checked against §7 *Never visible* | owner approves the sleep |
-| G12 verified | E9a, E9b | done |
+| G3 (`$V status`) | B1 | G4 |
+| G7 `SHADOW_MATCH` | B2 | G8 (owner approval) |
+| G8 rollout and G9 verdict | B3, B4 | G10 |
+| G10 rejections, **before deleting the test objects** | B5 | G10 cleanup |
+| G12 verified | B6 | done |
 
 ## 4. Feature API business lookup
 
@@ -193,8 +156,8 @@ Vault and ESO installed, and go to G12. Never retry the switch without a diagnos
 
 | Check | Command | Expected |
 |---|---|---|
-| Consumer | `kubectl --context $CTX -n ml-platform get deploy feature-api -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="EWALLET_REDIS_CONNECTION_STRING")].valueFrom.secretKeyRef.name}'` | `feature-api-redis-vault` |
-| Store and sync | `kubectl --context $CTX -n ml-platform get secretstore/vault externalsecret/feature-api-redis` | `Valid` / `SecretSynced`, Ready `True` |
+| Consumer | `kubectl --context $CTX -n ml-platform get deploy feature-api -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="EWALLET_REDIS_CONNECTION_STRING")].valueFrom.secretKeyRef.name}'` | `feast-online-redis-vault` |
+| Store and sync | `kubectl --context $CTX get clustersecretstore/ewallet-vault; kubectl --context $CTX -n ml-platform get externalsecret/feast-online-redis` | Ready `True` / `SecretSynced` |
 | Readiness and lookup | the §4 call with `GATE=final` | `ready_http 200`; the G9 class |
 | Existing Secret | `kubectl --context $CTX -n ml-platform get secret feast-online-redis -o jsonpath='{.metadata.resourceVersion}'` | equal to G1 |
 | No test objects | `kubectl --context $CTX -n ml-platform get externalsecret,secretstore,serviceaccount -l ewallet.io/vault-campaign=$CID` | `No resources found` |
@@ -209,13 +172,13 @@ jq -n --slurpfile a helm-g1.json --slurpfile b helm-final.json \
 
 Any difference from the expected list or table: stop, record it, and explain it before G12.
 
-## 5. G10 negative tests (Vault V2): five cases, created and removed by label
+## 5. G10 negative tests: five cases, created and removed by label
 
-The V2 trust model (ClusterSecretStore `ewallet-vault`, one reader role `eso-ewallet-reader`,
-[audit §7.4](../../edai2/platform/VAULT_V2_ARCHITECTURE_AUDIT.md)) is tested with the committed template
-[`negative-tests.yaml`](../../../infra/kubernetes/external-secrets/negative-tests.yaml). V1's case "the
-ml-platform reader cannot read agent-platform paths" is retired on purpose: one reader serves both trusted
-namespaces. Objects: ServiceAccounts `vault-neg-intruder` and `eso-vault-reader` (same name as the real
+The trust model (ClusterSecretStore `ewallet-vault`, one reader role `eso-ewallet-reader`;
+[VAULT.md, *Security architecture*](../../edai2/platform/VAULT.md#security-architecture)) is tested with the committed
+template [`negative-tests.yaml`](../../../infra/kubernetes/external-secrets/negative-tests.yaml). A case "the
+ml-platform reader cannot read agent-platform paths" does not exist: one reader serves both trusted
+namespaces by design. Objects: ServiceAccounts `vault-neg-intruder` and `eso-vault-reader` (same name as the real
 reader, in `ml-platform`), SecretStores `vault-neg-wrong-sa` and `vault-neg-wrong-ns`, the cluster-scoped test
 store `vault-neg-wrong-aud`, and ExternalSecrets `vault-neg-out-of-prefix`, `vault-neg-wrong-sa`,
 `vault-neg-wrong-ns`, `vault-neg-wrong-aud` (all in `ml-platform`) and `vault-neg-sandbox` (in
@@ -253,7 +216,7 @@ for pair in "vault-neg-out-of-prefix:permission denied" "vault-neg-wrong-sa:serv
 done
 grep -F '"vault-neg-sandbox"' <<<"$logs" | grep -c 'is not allowed from namespace \\"ewallet-sandbox\\": denied by spec.condition'   # >= 1
 kubectl --context $CTX -n ml-platform get secret $N; kubectl --context $CTX -n ewallet-sandbox get secret vault-neg-sandbox   # NotFound each
-# -> pause: E8a, E8b
+# -> pause: B5
 # 4. Cleanup (MUTATING): only this campaign's objects, then prove nothing is left
 for ns in ml-platform ewallet-sandbox; do
   kubectl --context $CTX -n $ns delete externalsecret,secretstore,serviceaccount -l ewallet.io/vault-campaign=$CID --wait=true
@@ -291,162 +254,35 @@ Each `--also-approve` target needs the owner's authorization for this `$CID`; an
 consumer back if it was switched (RB 9); keep Vault and its PVCs; leave ESO unless it was never
 used (RB *Recovery*); then ask for the sleep above. Never leave the cluster awake because a step failed.
 
-## 7. Visual evidence playbook (owner screenshots)
+## 7. Owner screenshots
 
-The owner takes every screenshot personally; none is generated or reconstructed. Interfaces are
-the ones the project already has: the Google Cloud Console (GKE Workloads, Storage, Object
-Browser, Logs Explorer, Compute Engine Disks), the Feature API's own Swagger UI through a
-port-forward, and sanitized terminal output where no console view exists. No new tool is
-installed: no k9s, no Vault UI (disabled in `values-gke.yaml`; it would need a browser login with
-a privileged token), no public endpoint, no new dashboard. Grafana is not used: no Vault or ESO
-metrics are scraped today.
+The owner takes every screenshot personally; none is generated or reconstructed. They complement
+Campaign A2's V1–V6 and show only what A2 could not: production objects.
 
-Accepted files go to `docs/evidence/edai2/vault/gke_$CID/screenshots/`, then
-`sha256sum *.png > SHA256SUMS.txt`. Console URLs are for project `ewallet-data-ai-platform-hg26`,
-cluster `ewallet-dev`, zone `asia-southeast1-b`.
-
-**Never visible, in any screenshot:** an unseal share or `vault-keys.json`, the root, operator or
-admin token, a ServiceAccount JWT, the Redis password or `connection_string` value, any decoded
-Secret, a Secret's YAML or *Data* tab in the Console (base64 is the value), a full environment
-listing, a private key. Clear the terminal scrollback before each terminal capture. A screenshot
-that shows a credential is rejected and the credential is treated as exposed: rotate it (for
-Redis, the coordinated rotation outside this campaign) before any further evidence.
-
-| ID | File | Required | Capture at | Pause before cleanup |
-|---|---|---|---|---|
-| E1 | `vault_01_gke_workload.png` | yes | G4 complete | no |
-| E2a | `vault_02a_pvc_bound.png` | yes | G4 complete | no |
-| E2b | `vault_02b_persistent_disks.png` | yes | G4 complete | no |
-| E3 | `vault_03_kv_auth_policies.png` | yes | G4, after `describe`, **before `retire-root`** | yes: `describe` needs the initial root |
-| E3b | `vault_03b_kv_metadata.png` | yes | G5 | no |
-| E4 | `vault_04_eso_workloads.png` | yes | G6 | no |
-| E5a | `vault_05a_externalsecret_synced.png` | yes | G7 | no |
-| E5b | `vault_05b_shadow_match.png` | yes | G7 | no |
-| E6 | `vault_06_feature_api_secret_ref.png` | yes | G8 | no |
-| E7 | `vault_07_swagger_lookup.png` | yes | G9 | no |
-| E8a | `vault_08a_denied_logs.png` | yes | G10 | **yes: before deleting the test objects** |
-| E8b | `vault_08b_denied_status.png` | yes | G10 | **yes** |
-| E9a | `vault_09a_nodes_zero.png` | yes | G12 | no |
-| E9b | `vault_09b_disks_retained.png` | yes | G12 | no |
-| O1 | `vault_10_staged_rotation.png` | optional | G10/G11 | no |
-| O2 | `vault_11_seal_unseal.png` | optional | G11, approved restart | no |
-
-**E1 Vault workload on GKE.** Console → Kubernetes Engine → Workloads → filter *Namespace:
-ewallet-vault* → `vault` (StatefulSet) → *Overview*. Expected: status OK, 1/1 pods, `vault-0`
-Running, container image `hashicorp/vault:2.0.4@sha256:5be4…`. PASS: all four visible. The page
-shows Pod readiness only, which is `True` even while sealed; the caption pairs it with the
-`sealed: false` of E3. Hide: nothing secret is on this page; do not open the *YAML* tab of any
-Secret. Doc: VAULT.md *Architecture*.
-
-**E2a PersistentVolumeClaims.** Console → Kubernetes Engine → Storage → *Persistent Volume
-Claims* → filter *Namespace: ewallet-vault*. Expected: `data-vault-0` 5 GiB and `audit-vault-0`
-1 GiB, Bound, storage class `standard-rwo`. PASS: both Bound. Doc: VAULT.md *Architecture*.
-
-**E2b Persistent Disks.** Console → Compute Engine → Storage → *Disks* → filter by the two PV
-names recorded at G2 (`pvc-…`). Expected: two *Balanced persistent disk* in `asia-southeast1-b`,
-5 and 1 GB, *In use by* a `gke-ewallet-dev-cpu-pool-…` node. Add, in the same capture or beside
-it, the terminal line `kubectl --context $CTX get pv -o custom-columns=PV:.metadata.name,RECLAIM:.spec.persistentVolumeReclaimPolicy,CLAIM:.spec.claimRef.name | grep vault-0`
-showing `Retain` twice. PASS: two disks, zone b, reclaim `Retain`. Doc: VAULT.md *Architecture*
-and *Operational limitations*.
-
-**E3 KV v2, auth method, role and policy (live).** Terminal, port-forward open:
-`$V status`, then `$V describe --keys-file $KEYDIR/vault-keys.json | jq '{secret_engines, auth_methods, audit_devices, role: .kubernetes_roles["eso-ml-platform"], policy: .acl_policies["eso-ml-platform"]}'`.
-Expected: `version 2.0.4`, `initialized true`, `sealed false`; `ewallet/` type `kv` version `2`;
-`kubernetes/` auth; `file/` audit; role `eso-ml-platform` bound to `eso-vault-reader` in
-`ml-platform`, audience `vault`, TTL 300 s / 900 s, policy `eso-ml-platform`, no default
-policy; the policy text with its single `read` path. PASS: every value as listed. Hide: these
-commands print no secret; never `cat` the key file; clear the scrollback first (the `init` output
-is safe, but nothing else from G3 may be on screen). Doc: VAULT.md *Kubernetes authentication,
-roles and policies*.
-
-**E3b Centrally stored secret, metadata only.** Terminal after G5:
-`$V versions --token-file $OP --path feature-api/feast-redis`. Expected:
-`{"current_version": 1, "updated_time": …}`, no value. PASS: version 1 and a time from this
-campaign. Hide: never show the `kubectl get secret … | base64 -d | $V put` pipeline's input. Doc:
-VAULT.md *Secret lifecycle*.
-
-**E4 ESO on GKE.** Console → Kubernetes Engine → Workloads → filter *Namespace:
-external-secrets*. Expected: `external-secrets`, `external-secrets-cert-controller`,
-`external-secrets-webhook`, each OK 1/1, image `ghcr.io/external-secrets/external-secrets:v2.14.0@…`.
-PASS: three OK. Doc: VAULT.md *External Secrets Operator*.
-
-**E5a SecretStore and ExternalSecret status.** Console → Kubernetes Engine → *Object Browser* →
-API group `external-secrets.io` → `ExternalSecret` → `ml-platform/feature-api-redis` → *YAML*,
-scrolled to `status`: condition `Ready: True`, reason `SecretSynced`, `refreshTime`,
-`syncedResourceVersion`, and `spec.target.name: feature-api-redis-vault`. Then the same for
-`SecretStore` `ml-platform/vault`: `Ready: True`, reason `Valid`. These objects hold references,
-never values. **Never open the `Secret` kind in the Object Browser.** PASS: both Ready True. Doc:
-VAULT.md *ClusterSecretStore and ExternalSecrets*.
-
-**E5b Shadow equality without values.** Terminal:
-`kubectl --context $CTX -n ml-platform get secretstore,externalsecret`,
-`kubectl --context $CTX -n ml-platform get secret feature-api-redis-vault -o json | jq -c '.data | keys'`,
-`bash scripts/vault/shadow_compare.sh $CTX ml-platform feast-online-redis feature-api-redis-vault; echo exit=$?`.
-Expected: `Valid`/`SecretSynced`, `["connection_string"]`, `SHADOW_MATCH`, `exit=0`. PASS: all
-four. Doc: VAULT.md *ClusterSecretStore and ExternalSecrets*.
-
-**E6 The Feature API reads the ESO-managed Secret.** Console → Kubernetes Engine → Workloads →
-*Namespace: ml-platform* → `feature-api` → *YAML*, scrolled to `env` →
-`EWALLET_REDIS_CONNECTION_STRING` → `valueFrom.secretKeyRef.name: feature-api-redis-vault`; and the
-*Revision history* tab showing the new revision rolled out. Check before capturing that no env
-entry on screen carries a literal credential `value:`. PASS: the reference and a completed
-rollout. Doc: VAULT.md *Feature API and Fraud API integration*.
-
-**E7 Business lookup through Swagger.** `kubectl --context $CTX -n ml-platform port-forward svc/feature-api 18080:80`,
-browser `http://127.0.0.1:18080/docs` (the public edge serves only the lookup and returns 404 for
-`/docs`) → `POST /v1/features/lookup` → *Try it out* → paste the body of
-[`lookup-request.json`](../../evidence/edai2/keda/g5b_20261107T204930Z/validation/smoke/lookup-request.json)
-→ *Execute*. Expected for `BUSINESS_LOOKUP_PASS`: code 200, the 5 feature names with values,
-`oldest_feature_timestamp`, `correlation_id`. PASS: the G9 class from §4. If the class is
-`SECRET_INTEGRATION_PASS_BUSINESS_LOOKUP_UNAVAILABLE`, the screenshot shows the same non-200 code
-as G1 and the caption says so; HTTP 424 is never presented as a business success. Hide: nothing
-secret (entity IDs come from the synthetic dataset). Doc: VAULT.md *Feature API and Fraud API integration*.
-
-**E8a Unauthorized access denied, from the controller log.** Before deleting the G10 objects:
-Console → Logging → *Logs Explorer*, last 30 minutes, query
-`resource.type="k8s_container" resource.labels.cluster_name="ewallet-dev" resource.labels.namespace_name="external-secrets" "vault-neg-"`.
-Expected: ESO error lines for `vault-neg-out-of-prefix` (`permission denied`), `vault-neg-wrong-sa`
-(`service account name not authorized`), `vault-neg-wrong-ns` (`namespace not authorized`) and `vault-neg-wrong-aud`
-(`invalid audience`). The log
-names the path and role, never a token. PASS: each name with its own cause. Doc: VAULT.md
-*Namespace isolation*.
-
-**E8b Denied status and no target Secret.** Terminal:
-`kubectl --context $CTX -n ml-platform get externalsecret vault-neg-out-of-prefix` (Ready `False`,
-`SecretSyncedError`) and `kubectl --context $CTX -n ml-platform get secret vault-neg-out-of-prefix`
-(`NotFound`), and the same pair for `vault-neg-wrong-sa`, `vault-neg-wrong-ns`, `vault-neg-wrong-aud` and
-`ewallet-sandbox/vault-neg-sandbox` (the objects of §5). PASS: five failure statuses and five NotFound. Doc: VAULT.md *Namespace isolation*.
-
-**E9a Back to zero nodes.** After G12: Console → Kubernetes Engine → Clusters → `ewallet-dev` →
-*Nodes*: node pool `cpu-pool`, 0 nodes. Optionally the terminal `cloud_lab.py verify --expect sleep`
-result. PASS: 0 nodes. Doc: VAULT.md *Operational limitations*.
-
-**E9b Vault data kept while asleep.** Console → Compute Engine → *Disks*, the same two `pvc-…`
-disks: present, *In use by* empty; terminal `kubectl --context $CTX -n ewallet-vault get pvc`
-(both Bound) and the `get pv … | grep vault-0` line (`Retain`). PASS: both disks present and
-retained. Doc: VAULT.md *Operational limitations*.
-
-**O1 Versioning and propagation (optional, staged agent path, synthetic).** After seeding a new
-synthetic version of `agent-platform/agentgateway-client-key` (RB 5) and a force-sync of the staged
-`ewallet-agents` ExternalSecret: `$V versions --token-file $OP --path agent-platform/agentgateway-client-key`
-(version 2), and the ExternalSecret's changed `syncedResourceVersion`. Never with the real Redis
-value. Doc: VAULT.md *Rotation and recovery*.
-
-**O2 Seal, manual unseal, recovery (optional, approved restart).** `$V status` (sealed) after
-`kubectl delete pod vault-0`, the Workloads page still showing the pod Ready, then `$V unseal`,
-`$V status` (unsealed) and the ExternalSecret back to `SecretSynced`. Doc: VAULT.md *Rotation and
-recovery*.
-
-## 8. Documentation plan
-
-| Document | After an accepted campaign |
+| # | Content |
 |---|---|
-| [VAULT.md](../../edai2/platform/VAULT.md) | `GKE_DEPLOYED` / `GKE_RUNTIME_VERIFIED` only for gates that passed; GKE environment; E1–E9 figures with captions; the G9 verdict class; limitations |
-| [VAULT_ESO_RUNBOOK.md](VAULT_ESO_RUNBOOK.md) | corrections found during the run |
-| `docs/evidence/edai2/vault/gke_$CID/CAMPAIGN_REPORT.md` | new: campaign ID, commit, environment, approved scope (incl. `--also-approve` targets), resource inventory, gate results, issues, rollback, evidence with SHA-256, final state, limitations. It follows the gateway evidence README ([g3b-owner-evidence-20261124T083106Z](../../evidence/edai2/gateway/g3b-owner-evidence-20261124T083106Z/README.md)) |
-| `docs/edai2/RUBRIC_EVIDENCE_INDEX.md` row 54 | changed only after the owner accepts the evidence |
+| B1 | `$V status` after G3: `initialized: true`, `sealed: false`, `seal_type: gcpckms` |
+| B2 | ClusterSecretStore `ewallet-vault` Ready, ExternalSecret `ml-platform/feast-online-redis` `SecretSynced`, and `SHADOW_MATCH` |
+| B3 | the production Feature API Deployment referencing `feast-online-redis-vault` (Console › Workloads, no *Data* tab) |
+| B4 | the G9 lookup through the Feature API's Swagger UI (port-forward), with its verdict class |
+| B5 | the G10 rejections and the NotFound target Secrets |
+| B6 | after G12: 0 nodes; Vault PVCs Bound with PVs `Retain` |
 
-## 9. Resources and cost
+Save them in `docs/evidence/edai2/vault/gke_$CID/screenshots/` with `SHA256SUMS.txt`, and write the report
+as for Campaign A2.
+
+**Never visible in any screenshot:**
+
+- a recovery key or `vault-keys.json`, or any Vault token;
+- a ServiceAccount JWT;
+- the Redis password or `connection_string`;
+- any decoded Secret, or a Secret's YAML or *Data* tab;
+- a full environment listing or a private key.
+
+Clear the terminal scrollback before each terminal capture. A screenshot that shows a credential is
+rejected, and the credential is treated as exposed and rotated.
+
+## 8. Resources and cost
 
 | Component | Requests | Limits |
 |---|---|---|
@@ -455,25 +291,22 @@ recovery*.
 | ESO webhook | 10m, 32 Mi | 100m, 128 Mi |
 | ESO cert-controller | 10m, 32 Mi | 100m, 128 Mi |
 | **Total** | **140m CPU, 384 Mi** | 900m, 1 Gi |
-| Disks | 5 GiB data + 1 GiB audit, pd-balanced (`standard-rwo`), zone b | — |
+| Disks | 5 GiB data + 1 GiB audit, pd-balanced, zone b | — |
 
 - No new node pool, LoadBalancer, IP address, DNS record, KMS key or IAM binding.
-- The extra requests fit on the usual 5 nodes (≈19.6 vCPU and 64 GiB allocatable, ≈10.3 vCPU requested).
-- The 6 GiB disk costs roughly US$0.6 per month, awake or asleep (published pd-balanced list price
-  about US$0.10–0.12 per GiB-month); with `Retain`, a deleted PVC's disk keeps costing until it is deleted.
-- Awake cost is the usual node cost for the campaign (G1–G12 ≈ 2–3 h).
+- The 6 GiB of disk cost roughly US$0.6 per month, awake or asleep; with `Retain`, a disk keeps costing
+  until it is deleted.
+- Awake cost is the usual 5-node cost for the campaign (G1–G12, about 2–3 h).
 
-## 10. Owner-only actions
+## 9. Owner-only actions
 
 | When | Action |
 |---|---|
-| Before G1 | Approve Stage B and the wake |
+| Before G1 | Approve the campaign and the wake |
 | G2 | Approve the Kubernetes mutations and the PV `Retain` patch |
-| G3 | Run `init` personally; store `vault-keys.json` on two offline encrypted media; never paste shares or tokens into chat or screenshots |
-| G4 and every later wake | Unseal personally |
-| G5 | Approve copying the existing Redis credential into Vault |
-| G8 | Approve the production release change |
-| G10–G11 | Approve the negative-test objects and the rollback drill; optionally the restart test (O2) |
-| G4–G12 | Take screenshots E1–E9 at the capture checkpoints (§3) |
+| G3 | Run `init` personally; store `vault-keys.json` on two offline encrypted media; never paste a recovery key or token into chat or a screenshot |
+| G5 | Approve copying each existing credential into Vault |
+| G8 | Approve each production release change (G8, and G8b separately) |
+| G10–G11 | Approve the negative-test objects and the rollback drill |
+| Checkpoints | Take screenshots B1–B6 (§3) |
 | G12 | Approve the guarded sleep, the KEDA pause and each `--also-approve` target for this campaign |
-| After | Accept the evidence before any rubric row changes |

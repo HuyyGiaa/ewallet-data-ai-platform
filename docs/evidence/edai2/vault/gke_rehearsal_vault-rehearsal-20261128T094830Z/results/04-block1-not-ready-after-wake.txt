@@ -1,0 +1,2 @@
+Deployment kubeflow/ml-pipeline-persistenceagent ready 0/1
+Deployment kubeflow/ml-pipeline-scheduledworkflow ready 0/1

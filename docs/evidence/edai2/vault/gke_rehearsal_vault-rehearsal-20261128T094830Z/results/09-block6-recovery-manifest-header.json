@@ -1,0 +1,10 @@
+{
+  "campaign": "vault-rehearsal-20261128T094830Z",
+  "recorded_at": "2026-11-28T12:07:52Z",
+  "pool_vms": 5,
+  "workloads": 83,
+  "not_ready_at_record": [
+    "kubeflow/ml-pipeline-persistenceagent",
+    "kubeflow/ml-pipeline-scheduledworkflow"
+  ]
+}

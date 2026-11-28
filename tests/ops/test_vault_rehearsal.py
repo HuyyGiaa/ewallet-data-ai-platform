@@ -747,7 +747,7 @@ def test_the_two_node_run_is_fail_fast_approved_per_step_and_restores_the_platfo
         assert row in two
     assert "approved T-F2" in two and "wake-full --manifest $MANIFEST --nodes 5" in two
     rules = two.split("**Rules of this run:**")[1].split("- **The profile**")[0]
-    for phrase in ("No real GKE validation of this run has occurred", "first (T1) and the second (T4)",
+    for phrase in ("LIVE GKE FAIL at T1", "first (T1) and the second (T4)",
                    "separate 5-node procedure, R1/R2", "explicitly **pending**", "needs the owner's explicit approval",
                    "never automatic"):
         assert phrase in rules, phrase

@@ -1,0 +1,7 @@
+{
+  "nodes": 5,
+  "cpu_m": 10291,
+  "mem_mi": 25380,
+  "largest_pod_cpu_m": 2000,
+  "node_hourly_usd": 0.8267
+}

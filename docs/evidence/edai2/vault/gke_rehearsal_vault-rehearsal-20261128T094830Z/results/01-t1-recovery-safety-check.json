@@ -1,0 +1,6 @@
+{"step":"T1 recovery, option 1 safety check (read-only)","recorded_utc":"2026-11-28T10:27:02Z","result":"STOPPED_BEFORE_MUTATION",
+ "serves_failing_webhook":"yes: kserve/kserve-controller-manager is the only server behind kserve-webhook-server-service (0/0 replicas)",
+ "risk":"two InferenceServices fraud-serving/fraud-detector and ewallet-agents-staging/fraud-detector, deploymentMode Standard, minReplicas 1 = maxReplicas 1, no HPA, no serving.kserve.io/stop annotation; their predictor Deployments are held at 0 by cloud_lab and owned by the InferenceService. A running controller reconciles them and can set replicas back to 1 (2 x 250m/768Mi production pods), outside the profile; verify_partial would then fail 'not held down'",
+ "controllable_without_production_change":false,
+ "evidence":["t1r-isvc.json","t1r-predictor-managed-fields.json"],
+ "changes_made":"none (no file edit, no cloud mutation)"}

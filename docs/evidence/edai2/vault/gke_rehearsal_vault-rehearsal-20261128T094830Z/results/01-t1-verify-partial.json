@@ -1,0 +1,7 @@
+{
+  "expect": "awake",
+  "profile": "vault-a2",
+  "failures": [
+    "webhook inferenceservice.kserve-webhook-server.pod-mutator (MutatingWebhookConfiguration) fails closed and kserve/kserve-webhook-server-service has no ready endpoint"
+  ]
+}

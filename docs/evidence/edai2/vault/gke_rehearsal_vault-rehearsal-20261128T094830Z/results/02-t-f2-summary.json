@@ -1,0 +1,36 @@
+{
+  "step": "T-F2 plain sleep after T1 FAIL",
+  "result": "LIVE GKE PASS",
+  "approval": "A2_APPROVAL=T-F2:vault-rehearsal-20261128T094830Z (owner)",
+  "start": "2026-11-28T10:28:40Z",
+  "end": "2026-11-28T10:32:10Z",
+  "plan_sleep": "SAFE_TO_SLEEP",
+  "guarded_or_keda_flags": "none",
+  "verify_sleep": {
+    "failures": []
+  },
+  "final_state": {
+    "nodes": 0,
+    "instance_group": "0/0",
+    "vms": 0,
+    "forwarding_rules": 0,
+    "static_addresses": 0,
+    "loadbalancer_services": 0,
+    "pvc_disks": 16,
+    "pvc_disks_identical_to_p0": true,
+    "disks_in_use": 0,
+    "rehearsal_namespaces": "absent (Vault/ESO never installed)"
+  },
+  "recovery_manifest": "vault-rehearsal-20261124T173156Z unchanged (sha256 of every file equal before/after)",
+  "held_at_zero": {
+    "count": 54,
+    "note": "production Deployments/StatefulSets left at replicas 0 by the partial wake (incl. the 3 guarded since 2026-11-24); diff-manifest: missing [], unrecorded []; restored only by a wake-full from the manifest (R1) or an approved procedure",
+    "list_file": "held-at-zero.txt"
+  },
+  "awake_window_estimate": {
+    "from": "~10:11Z",
+    "to": "~10:32Z",
+    "nodes": 2,
+    "usd_list_price": "~0.12-0.16 incl. cluster fee; not billed data"
+  }
+}

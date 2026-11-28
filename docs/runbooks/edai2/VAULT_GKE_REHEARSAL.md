@@ -1,82 +1,81 @@
-# Vault + ESO GKE technical rehearsal (Campaign A; prepared, not executed)
+# Vault V2 rehearsal on GKE and kind (synthetic credentials)
 
-A temporary, synthetic deployment of the Vault + External Secrets Operator implementation
-([VAULT.md](../../edai2/platform/VAULT.md)) on `ewallet-dev`, run by Claude after the owner
-approves it. Its job is to find GKE-specific problems before the owner's official acceptance
-([VAULT_GKE_ACCEPTANCE_CAMPAIGN.md](VAULT_GKE_ACCEPTANCE_CAMPAIGN.md), Campaign B). It ends with
-everything removed and the cluster asleep.
+This runbook deploys the Vault V2 implementation ([VAULT.md](../../edai2/platform/VAULT.md)) on
+`ewallet-dev` or on kind, exercises it with **synthetic** credentials, and removes it again. Its purpose is
+to find platform-specific problems before the production migration
+([VAULT_GKE_ACCEPTANCE_CAMPAIGN.md](VAULT_GKE_ACCEPTANCE_CAMPAIGN.md), Campaign B). It ends with nothing of
+the rehearsal left and, on GKE, the cluster asleep.
 
-**Status:**
+**Status.**
 
-- **Campaign A (V1):** executed on GKE on 2026-11-24 as `vault-rehearsal-20261124T173156Z`: `VAULT_GKE_REHEARSAL_COMPLETE`.
-- **Campaign A+ (V1, §9):** KIND PASS.
-- **Vault V2:** the driver now deploys the V2 design (§10). It passes on kind with simulated auto-unseal;
-  on GKE (Campaign A2) it waits for P4, the Cloud KMS resources.
-([report](../../evidence/edai2/vault/gke_rehearsal_vault-rehearsal-20261124T173156Z/README.md)). Nothing on this page runs without the owner's
-explicit approval, and the approval names one rehearsal ID.
+- **GKE:** Campaign A2, `vault-rehearsal-20261128T094830Z` (2026-11-28), **LIVE GKE PASS** with blocks 1–6
+  of §9 on 5 nodes and real Cloud KMS auto-unseal
+  ([acceptance report](../../evidence/edai2/vault/gke_rehearsal_vault-rehearsal-20261128T094830Z/README.md)).
+  The 2-node partial wake failed at T1; §9 keeps it as history.
+- **kind:** KIND PASS with the transit stand-in seal (§10).
 
-| | Campaign A: technical rehearsal (this page) | Campaign B: official acceptance |
+Nothing on this page runs on GKE without the owner's explicit approval, and every approval names one
+rehearsal ID.
+
+| | Rehearsal (this page) | Campaign B: production migration |
 |---|---|---|
-| Runs it | Claude, after owner approval | the owner, from the validated runbook |
-| Secrets | synthetic only, destroyed at cleanup | the real Redis credential, copied from `feast-online-redis` |
-| Consumer | a redis-cli Job against a synthetic Redis in namespace `vault-rehearsal` | the production Feature API (`ewallet-serving`) |
-| Vault data | disks deleted at cleanup (reclaim `Delete`) | disks kept (`Retain`), Vault and ESO stay installed |
-| End state | as before the rehearsal; cluster asleep | Vault + ESO live, Feature API on `feature-api-redis-vault`; cluster asleep |
-| Evidence | machine-readable results only | owner screenshots E1–E9 and results |
+| Credentials | synthetic, destroyed at cleanup | the real Feast Redis credential (and optionally the Agent Platform keys), copied from the existing Secrets |
+| Store | `ewallet-vault-rehearsal`, limited to the rehearsal namespaces and three synthetic records | the committed `ewallet-vault` |
+| Consumers | a synthetic Redis, the real Feature API image as release `rehearsal-serving`, on kind also the Agent Platform | the production Feature API, Fraud API and Agent Platform |
+| Vault data | disks deleted at cleanup | disks kept (`Retain`); Vault and ESO stay installed |
 
 ## 1. What it proves, and what it cannot
 
-On real GKE, with the files the official campaign will use: cert-manager issuance, the official
-Vault and ESO charts, Persistent Disk provisioning and deletion, Kubernetes auth through GKE's
-TokenReview, ESO's token requests with audience `vault`, Calico enforcement of the Vault
-NetworkPolicy, image pulls by GKE nodes, the seal/unseal behaviour across a restart, the
-cleanup of every cluster-scoped object, and that the shared platform is unchanged afterwards.
+On real GKE, with the files the production migration will use, the rehearsal proves:
 
-It cannot prove the production consumer switch, the real credential's `SHADOW_MATCH` or the
-business lookup: those touch production and belong to Campaign B (G5–G11).
+- cert-manager issuance and the official Vault and ESO charts;
+- Cloud KMS auto-unseal through Workload Identity;
+- Kubernetes authentication through GKE's TokenReview, and ESO's token requests with audience `vault`;
+- Calico enforcement of the Vault NetworkPolicy;
+- Persistent Disk provisioning, retention, re-attachment after a sleep, and deletion;
+- the exact Helm commands of the consumer switch and its rollback, on the real Feature API image;
+- the removal of every cluster-scoped object, and an unchanged platform afterwards.
 
-## 2. Isolation design (R1)
+It cannot prove the production switch itself (the real credential's `SHADOW_MATCH`, the production
+business lookup), which belongs to Campaign B.
 
-**Decision: Vault and ESO under their official names; the consumer side in a temporary namespace.**
+## 2. Isolation design
 
 | Choice | Why |
 |---|---|
-| Vault in `ewallet-vault`, release `vault`; ESO in `external-secrets`, release `external-secrets` | These are the files under test: the certificate SANs, NetworkPolicy, values and SecretStore address all name `ewallet-vault`. Renaming them would rehearse different manifests. The preflight proves none of these exist on GKE (2026-11-24, [`gke_preflight_20261124T165422Z`](../../evidence/edai2/vault/gke_preflight_20261124T165422Z/gates-preinstall.jsonl)), so everything under these names afterwards belongs to the rehearsal |
-| ESO's CRDs and cluster RBAC are the official ones | Unavoidable: ESO's CRDs are cluster-scoped and there can be only one installation. None exists on GKE, and nothing else uses them |
-| Consumer side only in `vault-rehearsal` | No object is created in `ml-platform`, `ewallet-agents`, `feature-store` or any other existing namespace. The rehearsal's Vault role `eso-vault-rehearsal` is bound to `vault-rehearsal/eso-vault-reader` and reads one synthetic path, `feature-api/rehearsal-redis` ([fixture](../../../scripts/vault/rehearsal/)) |
-| Synthetic Redis, not `feature-store/redis` | The consumer authenticates against a Redis whose password comes from a separate Secret, as the real one does. A wrong value fails (`AUTH_FAILED`), so success is a real authentication, not Pod readiness |
-| Official bootstrap applied too | `configure` is rehearsed exactly as G4. The official roles then exist in the rehearsal Vault but nothing is seeded under their paths |
-| Ownership label | every object the script creates carries `ewallet.io/vault-rehearsal=<ID>`, set at creation with `kubectl create`; cleanup refuses a namespace without it |
+| Vault in `ewallet-vault` (release `vault`), ESO in `external-secrets` (release `external-secrets`) | These are the files under test: the certificate SANs, the NetworkPolicy, the values and the store address all name `ewallet-vault`. The preflight proves that none of these exist, so everything under these names afterwards belongs to the rehearsal |
+| ESO's CRDs and cluster RBAC are the official ones | ESO's CRDs are cluster-scoped and only one installation can exist. The preflight proves none exists |
+| Consumers only in `vault-rehearsal` (and, on kind, `vault-rehearsal-agents`) | No object is created in `ml-platform`, `ewallet-agents`, `feature-store` or any other existing namespace |
+| Store `ewallet-vault-rehearsal` and role `eso-vault-rehearsal` | The same reader identity `external-secrets/eso-vault-reader`, but a role that reads only three synthetic records ([`eso-vault-rehearsal.hcl`](../../../scripts/vault/rehearsal/eso-vault-rehearsal.hcl), [`bootstrap.json`](../../../scripts/vault/rehearsal/bootstrap.json)). The real records are not readable through it |
+| Official bootstrap applied too | `configure` runs exactly as in production, so the official roles exist; nothing is seeded under the real record names |
+| Synthetic Redis | Its password comes from a separate Secret, as for the real one, so a wrong value fails authentication (`AUTH_FAILED`) |
+| Ownership label | Every created object carries `ewallet.io/vault-rehearsal=<ID>`, set at creation with `kubectl create`; cleanup refuses a namespace without it |
 
-The driver is [`gke_rehearsal.sh`](../../../scripts/vault/gke_rehearsal.sh), for kind and GKE alike. V1's separate
-kind-only validator `eso_local_validate.sh` was removed in V2 (it remains in Git history).
+The driver is [`gke_rehearsal.sh`](../../../scripts/vault/gke_rehearsal.sh), for kind and GKE alike.
+Each phase writes one JSON line per step to `$REHEARSAL_DIR/results.jsonl`. Synthetic recovery keys,
+tokens and the CA copy live only in `$REHEARSAL_DIR/private` (mode 700), which cleanup removes.
 
 ### Resource inventory
 
-| Resource | Scope | Stateful | Effect on existing workloads | Removed by cleanup |
-|---|---|---|---|---|
-| Namespaces `ewallet-vault`, `external-secrets`, `vault-rehearsal` | cluster | — | none (new) | yes (label-checked) |
-| cert-manager `Issuer`/`Certificate` ×2 each, Secrets `vault-ca`, `vault-server-tls` | `ewallet-vault` | — | uses the existing cert-manager | with the namespace |
-| Release `vault`: StatefulSet `vault` (1 pod), Services (ClusterIP), ConfigMap, SA | `ewallet-vault` | — | ≈100m CPU, 256 Mi | `helm uninstall` |
-| ClusterRoleBinding `vault-server-binding` (`system:auth-delegator`, for TokenReview) | cluster | — | none | `helm uninstall` |
-| PVCs `data-vault-0` 5 GiB, `audit-vault-0` 1 GiB → 2 pd-balanced disks, zone b | `ewallet-vault` / project | **yes (synthetic)** | ≈ US$0.02/day | PVC delete, reclaim `Delete` deletes the disks; checked with `gcloud compute disks describe` |
-| NetworkPolicy `vault-clients`, SA `vault-admin` | `ewallet-vault` | — | admits `ml-platform` Feature/Fraud API pods to the rehearsal Vault, which they do not use | with the namespace |
-| Release `external-secrets`: 3 Deployments | `external-secrets` | — | ≈40m CPU, 128 Mi | `helm uninstall` |
-| 25 ESO CRDs, 5 ClusterRoles, 2 ClusterRoleBindings, 2 ValidatingWebhookConfigurations | cluster | — | `external-secrets-view`/`-edit` aggregate into the built-in `view`/`edit` roles while installed; the webhooks match only ESO objects | `helm uninstall` (no `keep` annotation); checked by `verify-clean` |
-| ConfigMap `vault-ca`, SA `eso-vault-reader`, `SecretStore`, `ExternalSecret`, Secret `rehearsal-redis-vault` (ESO-owned), Secret `rehearsal-redis-server`, Deployment/Service `redis`, consumer Jobs, negative-test objects | `vault-rehearsal` | in-memory Redis only | none | with the namespace |
-| Synthetic unseal shares, root and operator tokens, CA copy | laptop, `$DIR/private` (mode 700) | — | — | `rm -rf` at cleanup |
+| Resource | Scope | Removed by cleanup |
+|---|---|---|
+| Namespaces `ewallet-vault`, `external-secrets`, `vault-rehearsal` (kind: also `vault-rehearsal-agents`) | cluster | yes, label-checked |
+| cert-manager Issuers and Certificates, Secrets `vault-ca` and `vault-server-tls` | `ewallet-vault` | with the namespace |
+| Release `vault`: StatefulSet `vault` (≈100m CPU, 256 Mi), ClusterIP Services, ClusterRoleBinding `system:auth-delegator` for TokenReview | `ewallet-vault`, cluster | `helm uninstall` |
+| PVCs `data-vault-0` (5 GiB) and `audit-vault-0` (1 GiB) on two pd-balanced disks | `ewallet-vault`, project | by recorded identity; each disk confirmed deleted by an HTTP 404 |
+| Release `external-secrets`: 3 Deployments (≈40m CPU, 128 Mi), 25 CRDs, ClusterRoles, ClusterRoleBindings, webhooks | `external-secrets`, cluster | `helm uninstall`, checked by `verify-clean` |
+| ConfigMap `vault-ca`, the rehearsal store, ExternalSecrets, Secrets, the synthetic Redis, release `rehearsal-serving`, test objects | rehearsal namespaces | with the namespaces |
 
-Existing resources the rehearsal only **reads**: Helm release list, `ml-platform/feast-online-redis`
-(its `resourceVersion`, and the preflight's non-empty check; the value is never extracted,
-printed, stored or copied), `ml-platform/feature-api` (generation and Secret name), Services
-(type), `ewallet-ingress/ewallet-edge-gateway` (type), cert-manager deployments, StorageClasses.
+The rehearsal only **reads** existing resources: the Helm release list, the `resourceVersion` of
+`ml-platform/feast-online-redis` (never its value), the production Feature API's image and Secret name,
+Service types, cert-manager and StorageClasses.
 
 ### Irreversible steps
 
-- `init` on the rehearsal Vault (synthetic data; irreversible only for that Vault, which cleanup deletes).
-- Cleanup's PVC deletion destroys the two synthetic disks (reclaim `Delete`); approved separately.
-- Uninstalling ESO deletes its CRDs, and with them every ExternalSecret in the cluster. The
-  preflight proves there are none besides the rehearsal's.
+- `init` on the rehearsal Vault (synthetic data; cleanup deletes that Vault).
+- Cleanup deletes the two synthetic disks; it needs its own approval.
+- Uninstalling ESO deletes its CRDs, and with them every ExternalSecret in the cluster. The preflight
+  proves there are none besides the rehearsal's.
 
 ## 3. Prerequisites
 
@@ -91,115 +90,88 @@ ID=vault-rehearsal-$(date -u +%Y%m%dT%H%M%SZ)
 export KUBECONFIG=~/.cache/ewallet-cloud-lab/kubeconfig CTX=gke_ewallet-data-ai-platform-hg26_asia-southeast1-b_ewallet-dev
 export REHEARSAL_CONTEXT=$CTX REHEARSAL_ID=$ID REHEARSAL_DIR=~/ewallet-evidence/vault/$ID CHARTS=~/ewallet-evidence/vault/charts
 R="bash scripts/vault/gke_rehearsal.sh"
-MANIFEST=~/ewallet-evidence/vault/vault-rehearsal-20261124T173156Z/recovery-manifest   # newest (recorded 2026-11-24T18:04:36Z)
+MANIFEST=~/ewallet-evidence/vault/vault-rehearsal-20261128T094830Z/recovery-manifest   # newest (recorded 2026-11-28T12:07:52Z)
 ```
 
-That manifest is the newest on the laptop, checked offline on 2026-11-28
-([P5 offline package](../../evidence/edai2/vault/p5_offline_optimization_20261128/README.md)):
-the right cluster identity, 5 VMs, 83 workloads, no Vault or ESO. Before any wake it must be checked
-again against the live cluster, read-only, once Billing is restored:
+That manifest was recorded by Campaign A2's final guarded sleep (block 6) after its cleanup: the right
+cluster identity, 5 VMs, 83 workloads, no Vault or ESO, replica for replica equal to the 2026-11-24
+manifest ([A2 report](../../evidence/edai2/vault/gke_rehearsal_vault-rehearsal-20261128T094830Z/README.md)). Before any wake, check it read-only against the live cluster:
 `python3 ops/gcp/cloud_lab.py diff-manifest --manifest $MANIFEST`. The only differences expected are
 `ewallet-agents/fraud-coordinator`, `ewallet-mcp/drift-mcp` and `ewallet-mcp/feature-rag-mcp` at 0 (the
-2026-11-24 guarded sleep), with nothing `missing`.
+guarded sleep), with nothing `missing`. The previous manifest, `vault-rehearsal-20261124T173156Z`, is kept.
 
 ## 4. Procedure
 
-Each script phase writes one JSON line per step to `$REHEARSAL_DIR/results.jsonl` and stops at
-the first failed assertion. Mutating phases need `VAULT_REHEARSAL_APPROVED=$ID`; cleanup needs
-`VAULT_REHEARSAL_CLEANUP_APPROVED=$ID`.
+Each phase is one call of the driver (`$R <phase>`). It writes its records to
+`$REHEARSAL_DIR/results.jsonl` and stops at the first failed assertion. On GKE, mutating phases need
+`VAULT_REHEARSAL_APPROVED=$ID`, and cleanup needs `VAULT_REHEARSAL_CLEANUP_APPROVED=$ID`. Cluster wake
+and sleep are separate, owner-approved `cloud_lab.py` steps (§9).
 
-| Step | Approval | Command | PASS when | Stop / rollback |
-|---|---|---|---|---|
-| **R0 Read-only preflight (asleep)** | none | `python3 scripts/vault/gke_preflight.py --mode preinstall --kubeconfig $KUBECONFIG --context $CTX --out $REHEARSAL_DIR/preflight-asleep`; `python3 ops/gcp/cloud_lab.py status`; check `$MANIFEST` is the newest `recovery-manifest` | READY (only `cert-manager-ready` NOT_CHECKED); 0 nodes | any FAIL/BLOCKED: stop and report, nothing to undo |
-| **R2 Wake and baseline** | **[OWNER] approve the wake for `$ID`** | `CLOUD_LAB_APPROVED=yes python3 ops/gcp/cloud_lab.py wake-full --manifest $MANIFEST --nodes 5 --confirm-cluster ewallet-dev --execute`; `cloud_lab.py verify --expect awake --manifest $MANIFEST`; then `$R preflight` | verify passes; `preflight`: chart digests, cert-manager available, **no collisions**, `gke_preflight` READY, `baseline.json` recorded | unhealthy platform or any collision: no Vault install; report, then R10 after approval |
-| **R3 Temporary Vault** | **[OWNER] approve R3–R8 for `$ID`** | `VAULT_REHEARSAL_APPROVED=$ID $R vault` | certificates issued (SANs incl. `vault.ewallet-vault.svc.cluster.local`), pinned image, 2 PVCs Bound, no PDB, ClusterIP only, `initialized: false`, HTTPS verifies with the CA | certificate, scheduling or disk error: record it, stop and report (no data yet); R9 only after approval |
-| **R4 Initialise and bootstrap** | included | `… $R init`, then `… $R configure` | `pod_ready True` **while** `sealed true` recorded; unsealed; official and rehearsal bootstrap applied; `vault-describe.json` matches; operator token; root retired (403); operator cannot administer (403); untrusted CA refused | `init` reports `vault_initialised_keys_not_stored` or `vault_init_outcome_unknown`: **stop, never init again**; synthetic: stop and report; R9 deletes it after approval. A partial `configure`: rerun the phase |
-| **R5 ESO and sync** | included | `… $R eso`, then `… $R consumer` | 3 ESO deployments; 25 CRDs; no cluster-scoped stores; SecretStore `Valid`; ExternalSecret `SecretSynced`; target owned by the ExternalSecret, key `connection_string`, hash equal to Vault v1 | sync failure: the cause class is in the result; stop and report |
-| **R6 Consumer E2E** | included | (part of `consumer`) | redis-cli `PING` and `SET`/`GET` round trip succeed with the ESO Secret | `AUTH_FAILED` (password rejected) or `UNREACHABLE` (no connection after 30 s): stop and report |
-| **R7 Negative tests** | included | `… $R negative` | 6 rejections with the expected cause and no target Secret; a non-ESO pod cannot reach Vault (control reaches Redis); Vault Services ClusterIP only; test objects removed | an allowed access or a wrong cause: **stop**, keep objects for diagnosis, report; R9 only after approval |
-| **R8 Lifecycle and recovery** | included | `… $R lifecycle` | v2 propagates (consumer `AUTH_FAILED`, by design), v3 restores (`OK`); restart → sealed while Pod Ready → ESO `vault-sealed`, Secret unchanged, consumer `OK` → unseal → new reconciliation; production snapshot unchanged | any failure, **including production drift** (the phase exits non-zero and writes `snapshot-differs-*.json`): stop and report; R9 only after approval |
-| **R9 Cleanup** | **[OWNER] approve deleting the rehearsal's synthetic disks and ESO's CRDs for `$ID`** | `VAULT_REHEARSAL_CLEANUP_APPROVED=$ID $R cleanup`, then `$R verify-clean` before any deletion: ESO objects only in `vault-rehearsal`, ESO cluster objects as recorded, and the live PVC → PV → disk chain equal to `volumes.json` with reclaim `Delete` and both disks confirmed present. Then only the two recorded PVCs are deleted. Namespaces, releases, PVCs, PVs and **disks** gone: a disk counts as deleted only on a 404 naming that exact disk (`describe`); any other gcloud error is *unknown* and fails. `verify-clean`: no collisions, `gke_preflight` READY, no local material or port-forward, production snapshot equal to R2 | a namespace without the label, or any identity or scope mismatch: **stop before deleting** (not ours). A step fails or a disk state is unknown: report, then rerun `cleanup` (idempotent) |
-| **R10 Guarded sleep** | **[OWNER] approve the guarded sleep, KEDA pause and each `--also-approve` target for `$ID`** | acceptance §6 commands with `$CID=$ID`; then `cloud_lab.py verify --expect sleep`, `kubectl get nodes`, `kubectl get svc -A \| grep LoadBalancer`, `gcloud compute disks list --filter="name~pvc-"` | 0 nodes; no new LoadBalancer; no rehearsal disk; cost recorded | `SLEEP_BLOCKED`: report; never add flags or targets without approval |
+| Phase | What it does | Passes when |
+|---|---|---|
+| `preflight` (read-only) | chart digests, cluster and cert-manager, collisions, [`gke_preflight.py`](../../../scripts/vault/gke_preflight.py) `preinstall`, on GKE [`kms_preflight.py`](../../../scripts/vault/kms_preflight.py) `cloud`; records `baseline.json` | no collision; both preflights READY |
+| `vault` | namespace, certificates, `helm install vault` with the repository values, NetworkPolicy, `vault-admin` ServiceAccount | certificates issued; pinned image; both PVCs Bound; ClusterIP only; `initialized: false` with `seal_type` `gcpckms` (kind: `transit`) |
+| `init` | `cli.py init` with synthetic recovery material | 3 recovery keys, threshold 2; Vault unsealed by itself; manual `unseal` refused |
+| `configure` | official and rehearsal bootstrap, operator token, root retired | `describe` matches; root rejected (403); operator cannot administer (403); an untrusted CA is refused |
+| `ceremony` | authenticated root generation with recovery keys | 1 key insufficient; a forged share rejected (400); 2 keys and the admin login produce a root that is then retired |
+| `seal` (kind only) | the transit unsealer made unreachable | Vault never serves, exits on seal setup and recovers by itself |
+| `eso` | `helm install external-secrets`, the CA ConfigMap, the rehearsal store | 3 Deployments, 25 CRDs, store `True Valid` |
+| `consumer` | three synthetic records → ExternalSecrets → Secrets → synthetic Redis | `SecretSynced`, values equal to Vault, Redis `PING` and `SET`/`GET` |
+| `feature-api`, `switch` | the real Feature API image as `rehearsal-serving`, then the production overlay upgrade | lookups `BASELINE_OK` before and after; the existing Secret unchanged |
+| `negative` | the V2 trust model | each rejection with its expected cause and no target Secret; NetworkPolicy blocks a non-ESO pod |
+| `rollback` | Helm rollback and re-upgrade | lookups `BASELINE_OK`; production unchanged |
+| `agents` (kind only) | the real agentgateway and vLLM with Vault-delivered keys | 200 with the right key, 401 otherwise; coordinated rotation |
+| `lifecycle` | KV versions, a real synthetic Redis rotation, a Vault restart | wrong value propagates, correct value restores, rotation completes, Vault auto-unseals after the restart, production unchanged |
+| `retain` | `Retain` on both PVs, PVC deletion, recovery of the Released PVs | disks kept; Vault auto-unsealed on the same data; ESO, consumer and lookup OK |
+| `after-wake` | after an approved sleep and wake (kind: pod restarts) | auto-unsealed with the expected seal type; data, ESO, consumer and lookup OK; production unchanged |
+| `cleanup`, `verify-clean` | removal by recorded identity | nothing left; disks confirmed deleted; GKE preflight READY; production unchanged |
+| `gate <step>`, `inspect` (read-only) | the decision between cloud steps | `gate` exits 0 only when the previous step passed |
 
-**The rehearsal is not successful because its requests passed.** It passes only when R9 and
-R10 also pass: nothing of it remains, the platform is unchanged, and the cluster is asleep.
-
-Early stop at any point: stop the phases, keep the diagnostic evidence, report the resource state
-and ask for the R9 approval (cleanup is idempotent and label-checked), then for R10. Nothing is
-deleted automatically, but the cluster is not left awake longer than the owner's decision takes.
+**The rehearsal is not successful because its requests passed.** It passes only when cleanup,
+`verify-clean` and the final sleep also pass.
 
 ## 5. Init and recovery material
 
-`init` creates the key file (exclusive, 0600, outside the repository) and keeps it open
-**before** Vault initialises, writes the shares to it and forces them to disk before reporting
-success. If the answer is lost after Vault initialised, or the write fails, it reports
-`vault_initialised_keys_not_stored` instead of a generic error. No client can recover that
-state: the Raft data is initialised without usable shares. In the rehearsal the data is
-synthetic and R9 deletes it; in the official campaign the owner stops (RB *Recovery*).
+`init` creates the key file (exclusive, mode 0600, outside the repository) and holds it open
+**before** Vault initializes. It writes the recovery keys and the initial root token to it and forces
+them to disk before reporting success. If the answer is lost after Vault initialized, or the write
+fails, it reports `vault_initialised_keys_not_stored` or `vault_init_outcome_unknown`. No client can
+repair that state. In the rehearsal the data is synthetic and cleanup deletes it; in production the
+owner stops and never initializes again.
 
 ## 6. Cost and duration
 
-- Awake time ≈ 1.5–2 h: wake 20–30 min, R3–R8 ≈ 10 min on kind (GKE slower: disk attach,
-  image pulls), cleanup ≈ 5 min, guarded sleep 15–30 min.
-- 5 × e2-standard-4 in asia-southeast1 ≈ US$0.8/h on demand, so ≈ US$1.5–2.5, plus the two
-  synthetic disks for the hours they exist (cents). No LoadBalancer, IP, DNS, KMS or IAM change.
+Blocks 1–6 keep 5 nodes awake for about 1.2 h in two stretches. At the `cloud_lab.py` rate of about
+US$0.83 per hour for 5 nodes, plus the US$0.10 per hour cluster fee, that is about US$1.2–1.4,
+including the two synthetic disks. Campaign A2 measured about that (estimate, not billing data; see
+*Resources and cost* in §9). No LoadBalancer, IP address, DNS record, KMS key or IAM change is created.
 
 ## 7. Report after the rehearsal
 
-`docs/evidence/edai2/vault/gke_rehearsal_<ID>/`: `results.jsonl`, `vault-describe.json`,
-`eso-cluster-objects.json`, `volumes.json`, `baseline.json`, the preflight gates, and a README
-(environment, commit, approvals, phase results, issues and fixes, cleanup and sleep proof,
-cost). No screenshots: the owner's evidence comes from Campaign B. Any correction found goes into
-the runbook and acceptance plan before Campaign B.
+Publish a selection under `docs/evidence/edai2/vault/gke_rehearsal_<ID>/`, following the
+[Campaign A2 report](../../evidence/edai2/vault/gke_rehearsal_vault-rehearsal-20261128T094830Z/README.md):
+
+- the driver's `results.jsonl`;
+- the preflight, sleep and verification results;
+- the owner's screenshots with `SHA256SUMS.txt`;
+- a README with the environment, commit, approvals, block results, issues, cleanup and sleep proof, and
+  cost.
+
+Keep the raw directory outside Git. Never publish the private directory, billing identifiers or
+recovery manifests.
 
 ## 8. Local dry run
 
-The complete procedure ran on kind before any GKE use:
-[`rehearsal_kind_20261124T172656Z`](../../evidence/edai2/vault/rehearsal_kind_20261124T172656Z/README.md),
-10 phases, 45 steps, no failure, nothing left. It is not GKE evidence.
+Run the procedure on kind (§10) before any GKE use.
 
-## 9. Campaign A+: the Feature API release, storage and wake
+## 9. Campaign A+ on GKE: the Feature API, storage and sleep/wake blocks
 
-**Status: KIND PASS ([`rehearsal_aplus_kind_20261124T191350Z`](../../evidence/edai2/vault/rehearsal_aplus_kind_20261124T191350Z/README.md),
-67 steps; fail-fast and interrupted-recovery cleanup KIND PASS in
-[`rehearsal_aplus_faults_kind_20261125`](../../evidence/edai2/vault/rehearsal_aplus_faults_kind_20261125/README.md)); not run on GKE.** A GKE run needs the owner's approval for one new rehearsal ID.
+These blocks run the phases of §4 on GKE, together with the approved cluster wake and sleep. Campaign
+A2 ran them on 2026-11-28; every block passed. Synthetic values only.
 
-### Why
+### GKE run: blocks 1–6 (the recommended procedure)
 
-Campaign A proved Vault, ESO and a redis-cli consumer on GKE. Campaign B's riskiest steps were still
-unrehearsed on GKE: the real Feature API reading an ESO-managed Secret, the exact Helm commands of
-G8 and G11 (`helm upgrade --reuse-values -f values-vault-eso.yaml`, `helm rollback`), the PV `Retain`
-patch, and Vault data surviving a guarded sleep and wake. A+ runs them with synthetic values only.
-
-### What is added (and what is not)
-
-| Added | How |
-|---|---|
-| Real Feature API | the serving chart `infra/helm/ewallet-serving`, unchanged, installed as Helm release `rehearsal-serving` in `vault-rehearsal` with [`serving-values.yaml`](../../../scripts/vault/rehearsal/serving-values.yaml) and the production image (by digest). The post-renderer [`serving_post_render.py`](../../../scripts/vault/rehearsal/serving_post_render.py) drops the chart's NetworkPolicy in `feature-store` (owned by the production release), mounts the synthetic Feast registry, labels every object, and refuses any object outside `vault-rehearsal` |
-| Synthetic Feast data | a seed Job on the same image applies and materializes the fixture of `tests/integration/test_feast_online_operator.py` into the rehearsal Redis; the registry (≈9 KB, checked to hold no credential) becomes ConfigMap `feast-registry`. No seed image, no Artifact Registry push |
-| Official overlay | the ESO target in `vault-rehearsal` is named `feature-api-redis-vault`, so `values-vault-eso.yaml` applies unchanged. The "existing" Secret is `rehearsal-feast-online-redis` |
-| Storage | `Retain` on both Vault PVs, a deliberate PVC deletion and the runbook's *Recovery of a Released PV*; on GKE also a guarded sleep and wake with Vault installed |
-| Not added | no chart change, no new image, no extra disk (the registry is a ConfigMap, Redis is in memory), nothing in `ml-platform` or `feature-store` |
-
-### Phases (after Campaign A's `consumer`)
-
-Each needs `FEATURE_IMAGE=<Feature API image@sha256:…>` and, on GKE, `VAULT_REHEARSAL_APPROVED=$ID`.
-Every lookup is classified as in the acceptance plan §4; only `BASELINE_OK` (HTTP 200, all fixture
-features, readiness 200) passes. A 424, 5xx, timeout or no response stops the run.
-
-| Phase | Official gate rehearsed | PASS when |
-|---|---|---|
-| `feature-api` | G1 (and G7's shadow check) | `SHADOW_MATCH` between `rehearsal-feast-online-redis` and `feature-api-redis-vault`; seed Job succeeds; release revision 1 reads `rehearsal-feast-online-redis`; lookup `BASELINE_OK` |
-| `switch` | G8 + G9 | the upgrade (revision 2) reads `feature-api-redis-vault`, no `EWALLET_VAULT_*`; existing Secret unchanged; lookup `BASELINE_OK` |
-| `negative` | G10 classes | Campaign A's six denials (the committed G10 template is proven on kind in `ml-platform`) |
-| `rollback` | G11 + *Final state after G11* | rollback → old Secret, lookup OK; upgrade again → ESO Secret, lookup OK; store `Valid`, `SecretSynced`, existing Secret unchanged, no test objects, production unchanged |
-| `lifecycle` | O2 | Campaign A's checks plus: the Feature API keeps serving while Vault is sealed |
-| `retain` | G2's `Retain`, RB *Recovery* | both PVs `Retain`; PVCs deleted → PVs `Released`, disks present; claimRef cleared, PVCs recreated with `volumeName` → Vault initialised and sealed, unsealed, KV version and operator token intact, ESO re-syncs, lookup OK |
-| GKE only: sleep and wake | G12 and the next G1 | the cloud-lab commands below |
-| `after-wake` | RB 12 | Vault initialised (data survived), unsealed, KV version equal, PVs `Bound/Retain`, ESO new reconciliation, Redis seeded again, lookup OK, production unchanged |
-| `cleanup`, `verify-clean` | — | as R9, plus: cleanup works from the state of each recorded volume (table below) and returns the PVs that still exist to `Delete` first, so the provisioner deletes their disks as in Campaign A; no `gcloud compute disks delete`, no PV deletion |
-
-### GKE run (pending owner approval)
+**LIVE GKE PASS** in Campaign A2 (2026-11-28, [report](../../evidence/edai2/vault/gke_rehearsal_vault-rehearsal-20261128T094830Z/README.md)): every block printed its PASS line.
 
 Fail-fast, enforced in two places:
 
@@ -211,7 +183,7 @@ Fail-fast, enforced in two places:
   at its first failure and ends with `BLOCK n PASS`. The next block starts with a `gate`
   (read-only), which exits 0 only when the previous step passed.
 
-A+ passes on GKE only when blocks 1–6 all print their PASS line.
+The rehearsal passes on GKE only when blocks 1–6 all print their PASS line.
 
 ```bash
 # 0. Session (READ-ONLY): variables and the guarded-sleep helper used by blocks 3 and 6 and by F2
@@ -219,7 +191,7 @@ ID=vault-rehearsal-$(date -u +%Y%m%dT%H%M%SZ)
 export KUBECONFIG=~/.cache/ewallet-cloud-lab/kubeconfig CTX=gke_ewallet-data-ai-platform-hg26_asia-southeast1-b_ewallet-dev
 export REHEARSAL_CONTEXT=$CTX REHEARSAL_ID=$ID REHEARSAL_DIR=~/ewallet-evidence/vault/$ID CHARTS=~/ewallet-evidence/vault/charts
 export R="bash scripts/vault/gke_rehearsal.sh" SLEEPM=docs/evidence/edai2/cloud_lab/sleep_20261106T163042Z
-export MANIFEST=~/ewallet-evidence/vault/vault-rehearsal-20261124T173156Z/recovery-manifest   # the newest recovery-manifest
+export MANIFEST=~/ewallet-evidence/vault/vault-rehearsal-20261128T094830Z/recovery-manifest   # the newest recovery-manifest
 export ALSO='["ewallet-mcp/feature-rag-mcp"]'      # exactly the --also-approve targets the owner approved for $ID
 guarded_sleep() (  # <new manifest dir>: record the manifest, refuse on any unapproved target, sleep, verify
   set -euo pipefail
@@ -273,7 +245,7 @@ export FEATURE_IMAGE=$(helm --kube-context $CTX get values ewallet-serving -n ml
   - the first wake (block 1);
   - R3–R8 and the A+ phases (block 2);
   - the first guarded sleep, with its KEDA pause and each target in `$ALSO` (block 3). So far that is
-    `ewallet-mcp/feature-rag-mcp`; Campaign A's approval does not carry over. `guarded_sleep` refuses
+    `ewallet-mcp/feature-rag-mcp`; an earlier campaign's approval does not carry over. `guarded_sleep` refuses
     any `not_covered` target outside `$ALSO`, so a new target needs a new approval;
   - the second wake (block 4);
   - cleanup (block 5): it deletes the two synthetic disks and ESO's CRDs;
@@ -282,7 +254,7 @@ export FEATURE_IMAGE=$(helm --kube-context $CTX get values ewallet-serving -n ml
   keys that `after-wake` needs (V2 needs no shares to unseal: Vault unseals itself through Cloud KMS). Cleanup removes it.
 - **V2 prerequisite:** on GKE, `preflight` (block 1) also runs `scripts/vault/kms_preflight.py --mode cloud`. The `vault`
   phase proceeds only after this run recorded `kms-preflight` PASS, which requires P4-B to have created the Cloud KMS resources
-  ([runbook step 0](VAULT_ESO_RUNBOOK.md#0-cloud-kms-p4-b-separate-owner-approval-per-step-not-done)). Until then block 1 stops at the preflight.
+  ([runbook step 0](VAULT_ESO_RUNBOOK.md#0-cloud-kms-p4-complete-each-step-had-its-own-owner-approval)). Until then block 1 stops at the preflight.
 - **The mid-campaign manifest includes the rehearsal workloads** (Vault, ESO, `rehearsal-serving`,
   Redis), so the second wake restores them. The final manifest (block 6) is recorded after cleanup;
   Campaign B's G1 uses that one.
@@ -342,16 +314,25 @@ a named point, and the script refuses it on GKE. The points are:
 
 `tests/ops/test_vault_rehearsal.py` covers every state in the table against the real script.
 
-### Two-node run (`vault-a2` partial wake): the P5 recommendation
+### Two-node run (`vault-a2` partial wake): failed at T1, kept as history
 
-Campaign A2 runs on 2 nodes, through the `experiment` profile `vault-a2`
+**Not recommended: LIVE GKE FAIL at T1 on 2026-11-28.** Use blocks 1–6 above. This section was the P5
+recommendation and is kept unchanged below as the record of what ran. The `vault-a2` profile holds
+`kserve/kserve-controller-manager` at 0, so the fail-closed KServe pod webhook has no server and
+`verify_partial` refused the cluster, correctly. Starting the controller would reconcile the two production
+InferenceService predictors that the profile holds at 0, so the profile cannot simply be extended. T-F2 put
+the cluster back to sleep, and the owner approved the 5-node procedure, which passed
+([A2 report](../../evidence/edai2/vault/gke_rehearsal_vault-rehearsal-20261128T094830Z/README.md)). After such a partial wake, production stays at 0 replicas until a `wake-full`, so
+the next wake must be a full one.
+
+As prepared, Campaign A2 ran on 2 nodes, through the `experiment` profile `vault-a2`
 ([P5 offline package](../../evidence/edai2/vault/p5_offline_optimization_20261128/README.md)). Restoring
 the whole platform is a separate wake on 5 nodes (blocks R1 and R2).
 
 **Rules of this run:**
 
-1. **Status: prepared offline, not executed.** No real GKE validation of this run has occurred, and no
-   partial wake has ever run on this cluster. Offline evidence and the kind runs are not GKE evidence.
+1. **Status: LIVE GKE FAIL at T1** (2026-11-28, `vault-rehearsal-20261128T094830Z`). Only T1 and the
+   recovery T-F2 ran; T3–T6 and R1/R2 never ran. Offline evidence and the kind runs are not GKE evidence.
 2. **Both Campaign A2 wakes use 2 nodes:** the first (T1) and the second (T4).
 3. **Restoring the full platform is a separate 5-node procedure, R1/R2.** It is not part of A2's 2-node run.
 4. **R1 may be deferred.** The platform restoration then stays explicitly **pending**: T6's PASS line says
@@ -527,18 +508,19 @@ plain_sleep() (  # <label>: only when SAFE_TO_SLEEP; a plain sleep; then the pro
 
 ### Resources and cost
 
-Additional to Campaign A: Feature API 100m CPU / 384 MiB (one pod), a seed Job, a ConfigMap; no
-disk. Awake time ≈ 70–90 min in two stretches (≈ 35 min for wake, R2–R8 and A+; ≈ 25 min for the
-second wake, `after-wake`, cleanup), plus three cloud-lab transitions. At the `cloud_lab.py` rate of
-≈ US$0.83/h for 5 nodes plus ≈ US$0.10/h cluster fee: ≈ US$1.2–1.5. The two synthetic disks
-(6 GiB) cost cents while asleep. The two-node run (estimates, every wake included; the
+Vault and ESO request about 140m CPU and 384 MiB; the rehearsal Feature API adds 100m CPU and
+384 MiB, a seed Job and a ConfigMap. Awake time is about 70–90 min in two stretches, plus three
+cloud-lab transitions. At the `cloud_lab.py` rate of ≈ US$0.83/h for 5 nodes plus ≈ US$0.10/h
+cluster fee: ≈ US$1.2–1.5. The two synthetic disks (6 GiB) cost cents while asleep. **Observed in Campaign A2** (estimate from the same rates, not billing
+data): blocks 1–6 kept 5 nodes awake about 1.2 h, and the failed T1 kept 2 nodes awake about 0.35 h, so
+≈ US$1.2–1.4 in all ([report](../../evidence/edai2/vault/gke_rehearsal_vault-rehearsal-20261128T094830Z/README.md)). The two-node run (estimates, every wake included; the
 [P5 package](../../evidence/edai2/vault/p5_offline_optimization_20261128/README.md) has the comparison):
 
-- T1–T6 on 2 nodes: ≈ US$0.4–0.7.
+- T1–T6 on 2 nodes: ≈ US$0.4–0.7 (not achieved: T1 failed).
 - With R1/R2 on 5 nodes straight after: ≈ US$1.0–1.7, against ≈ US$1.7–2.7 for blocks 1–6 with the same
   step durations.
 
-### What A+ still cannot show
+### What the rehearsal still cannot show
 
 The production registry in GCS through Workload Identity; `feature-store/redis` and its
 `redis-clients-feature-api` NetworkPolicy; the Feature API's KEDA ScaledObject; the real credential
@@ -550,10 +532,9 @@ risks, each guarded by a stop condition in the acceptance plan.
 **Status: KIND PASS.** Full campaign
 [`rehearsal_v2_kind_vault-rehearsal-20261125T074917Z`](../../evidence/edai2/vault/rehearsal_v2_kind_vault-rehearsal-20261125T074917Z/README.md):
 129 records, 0 FAIL. Fault runs: [`rehearsal_v2_faults_kind_20261125`](../../evidence/edai2/vault/rehearsal_v2_faults_kind_20261125/README.md).
-Auto-unseal there is `SIMULATED_AUTO_UNSEAL`. GKE (Campaign A2) waits for P4.
+Auto-unseal there is `SIMULATED_AUTO_UNSEAL`. On GKE, Campaign A2 passed with Cloud KMS ([report](../../evidence/edai2/vault/gke_rehearsal_vault-rehearsal-20261128T094830Z/README.md)).
 
-`scripts/vault/gke_rehearsal.sh` deploys the Vault V2 design
-([audit](../../edai2/platform/VAULT_V2_ARCHITECTURE_AUDIT.md)):
+`scripts/vault/gke_rehearsal.sh` deploys the Vault V2 design ([VAULT.md](../../edai2/platform/VAULT.md)):
 
 - the `gcpckms` seal on GKE;
 - on kind, a local transit "unsealer" Vault as the stand-in, labelled `SIMULATED_AUTO_UNSEAL`;
@@ -596,9 +577,9 @@ kind_cert_manager.sh remove kind-llm-agent-local    # removes only the cert-mana
 | `seal` (kind) | restart → auto-unsealed, Raft data and operator token intact; unsealer unreachable → never Ready, exits on seal setup; unsealer back → unsealed again by itself |
 | `eso` | controller flags (cluster store on; ClusterExternalSecret, PushSecret, ClusterPushSecret off); CA published once (`CA_PUBLISHED`, then `CA_UNCHANGED`); `ewallet-vault` (kind) and `ewallet-vault-rehearsal` Ready |
 | `consumer` | one store, two namespaces, three ExternalSecrets synced, each target owned by its ExternalSecret, one key, equal to Vault; Redis round trip OK |
-| `feature-api`, `switch`, `rollback` | as A+ (§9), with target `feast-online-redis-vault` and the official overlay unchanged |
+| `feature-api`, `switch`, `rollback` | as in §4, with target `feast-online-redis-vault` and the official overlay unchanged |
 | `negative` | out-of-policy path, missing key, wrong ServiceAccount, same-named reader in a consumer namespace, wrong audience (store NotReady), untrusted CA (store NotReady), unapproved namespace, sandbox (kind, official store): each with its own cause and no target Secret; the reader's own token: read 200 in its prefix, 403 for an out-of-prefix read, metadata, list, write, `sys/` and root generation; NetworkPolicy blocks a non-ESO pod |
 | `agents` (kind) | `SHADOW_MATCH` for both keys; through the gateway with real vLLM: valid 200, wrong, missing and backend key 401; the official overlay moves all three references; client-key rotation (old key until the restart, then 401); a half-rotated backend key fails and the real vLLM refuses it directly; Helm rollback restores 200; re-upgrade on the rotated keys |
 | `lifecycle` | KV v2/v3 propagation; a real Redis rotation (server password, Vault, ESO, consumers; the old credential refused); restart → auto-unsealed, ESO resumes; (kind) seal unreachable → Secrets kept, consumers serve and start; seal back → recovered by itself |
-| `retain`, `after-wake` | as A+, without any unseal: the re-bound and woken Vault unseals itself |
-| `cleanup`, `verify-clean` | as A+, plus: the rehearsal namespaces, every ClusterSecretStore labelled with this id (any other refuses cleanup), the agents release and the model PV (by recorded name); the KMS key is never touched |
+| `retain`, `after-wake` | as in §4, without any unseal: the re-bound and woken Vault unseals itself |
+| `cleanup`, `verify-clean` | as in §4, plus: the rehearsal namespaces, every ClusterSecretStore labelled with this id (any other refuses cleanup), the agents release and the model PV (by recorded name); the KMS key is never touched |

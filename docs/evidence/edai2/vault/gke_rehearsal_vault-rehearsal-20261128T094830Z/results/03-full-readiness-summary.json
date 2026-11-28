@@ -1,0 +1,12 @@
+{"step":"read-only readiness for the 5-node procedure (blocks 1-6) after T1 FAIL + T-F2 PASS","recorded_utc":"2026-11-28","label":"LIVE GKE READ-ONLY (asleep)",
+ "billing":"project billingEnabled True, account open True",
+ "gke_preflight_preinstall":"VAULT_GKE_PREFLIGHT_READY (cert-manager-ready NOT_CHECKED until the wake)",
+ "kms_preflight_cloud":"VAULT_KMS_PREFLIGHT_READY 11/11",
+ "manifest":"vault-rehearsal-20261124T173156Z unchanged (sha256 per file); diff-manifest: 56 differs (54 app workloads held at 0 + 2 kube-system autoscaled), missing [], unrecorded []",
+ "wake_full_restores":"restore_plan over every recorded workload except WorkerPool-owned -> scaled to manifest replicas (incl. the 3 guarded at 2, valkey-cluster 6, kserve controller 1, both KServe predictors 1 = the InferenceServices' minReplicas)",
+ "keda":"2 ScaledObjects paused by cloud-lab (ewallet-agents/fraud-coordinator paused-replicas 0, ewallet-sandbox/business-agents-workerpool paused-replicas 2), both by vault-rehearsal-20261124T173156Z; wake-full unpauses every cloud-lab pause; verify --expect awake fails if one remains",
+ "capacity":"plan-wake full: 5 nodes, 10291m / 25380Mi, largest pod 2000m",
+ "quota":"E2_CPUS 0/24 (5 nodes = 20), SSD_TOTAL_GB 90/500 (5 x 50 boot + 90 + 6 Vault = 346), IN_USE_ADDRESSES 0/8, INSTANCES 0/24",
+ "verify_awake_scope":"declared replicas vs manifest, no cloud-lab pause, pvc disks and buckets present; pod readiness is not a verify gate (manifest itself lists 2 kubeflow workloads not ready at record); $R preflight (collisions, gke_preflight incl. cert-manager) gates the Vault install",
+ "rehearsal_dir":"existing T1/T-F2 files do not collide with the driver's files; no results.jsonl yet",
+ "verdict":"READY_FOR_BLOCK_1_APPROVAL"}

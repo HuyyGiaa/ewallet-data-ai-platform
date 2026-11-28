@@ -1,0 +1,18 @@
+{
+  "id": "vault-rehearsal-20261128T094830Z",
+  "recorded_utc": "2026-11-28T09:51:28Z",
+  "repo_head": "4f29315bbcb09f1774c7f70f3575fed53e0772c9",
+  "branch": "experiment/edai2-vault-clustersecretstore",
+  "project": "ewallet-data-ai-platform-hg26", "cluster": "ewallet-dev", "zone": "asia-southeast1-b",
+  "label": "LIVE GKE READ-ONLY (asleep); nothing mutated",
+  "billing": {"project_billing_enabled": true, "account_open": true, "currency": "VND", "verdict": "PASS"},
+  "gke": {"cluster_status": "RUNNING", "master": "1.36.4-gke.2377000", "pool": "cpu-pool RUNNING, e2-standard-4, 50 GB pd-balanced boot, no autoscaling", "instance_group_size": 0, "nodes": 0, "workload_pool": "ewallet-data-ai-platform-hg26.svc.id.goog", "gke_preflight_preinstall": "VAULT_GKE_PREFLIGHT_READY (cert-manager-ready NOT_CHECKED until a wake)", "verdict": "PASS"},
+  "kms": {"kms_preflight_cloud": "VAULT_KMS_PREFLIGHT_READY", "gates_pass": 11, "verdict": "PASS"},
+  "manifest": {"path": "~/ewallet-evidence/vault/vault-rehearsal-20261124T173156Z/recovery-manifest", "differs_app": ["ewallet-agents/fraud-coordinator", "ewallet-mcp/drift-mcp", "ewallet-mcp/feature-rag-mcp"], "differs_system_excluded_by_T1_filter": ["kube-system/calico-typha 2->1", "kube-system/konnectivity-agent 5->1"], "missing": [], "unrecorded": [], "t1_gate": "PASS", "verdict": "PASS"},
+  "pvc_retention": {"statefulsets_whenScaled_Delete": 0, "pv_count": 16, "pvc_disks": 16, "disks_gb": 90, "disks_in_use": 0, "disks_equal_manifest": true, "pv_reclaim": "Delete (production PVs; unaffected by scale-to-0 because whenScaled=Retain)", "verdict": "PASS"},
+  "billable_compute_now": {"vms": 0, "static_addresses": 0, "forwarding_rules": 0},
+  "quota_asia_southeast1": {"E2_CPUS": "0/24", "CPUS": "0/100", "CPUS_ALL_REGIONS": "0/32", "SSD_TOTAL_GB": "90/500", "IN_USE_ADDRESSES": "0/8", "INSTANCES": "0/24"},
+  "plan_wake_vault_a2": {"nodes": 2, "cpu_m": 2607, "mem_mi": 4498},
+  "plan_sleep_now": "SAFE_TO_SLEEP", "verify_sleep_now": "failures []",
+  "cost_estimate_usd_list_price_not_billing": {"per_node_hour": 0.1779, "a2_T1_T6": [0.44, 0.65], "r1_r2_alone": [0.59, 1.04], "asleep_per_day_excl_cluster_fee": 2.63, "cluster_fee_per_hour_before_free_tier": 0.10}
+}

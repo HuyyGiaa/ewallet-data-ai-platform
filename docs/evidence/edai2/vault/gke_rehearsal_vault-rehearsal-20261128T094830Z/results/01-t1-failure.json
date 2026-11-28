@@ -1,0 +1,7 @@
+{"step":"T1","result":"LIVE GKE FAIL","gate":"verify_partial (10 attempts, 60 s apart)","start":"2026-11-28T10:10:11Z","end":"2026-11-28T10:23:15Z","exit":1,
+ "failure":"webhook inferenceservice.kserve-webhook-server.pod-mutator (MutatingWebhookConfiguration) fails closed and kserve/kserve-webhook-server-service has no ready endpoint",
+ "passed_before_failure":["diff-manifest gate","whenScaled gate","wake-experiment --nodes 2 (2 nodes Ready)"],
+ "not_run":["$R preflight"],
+ "webhook_scope":"failurePolicy Fail; rules pods CREATE; objectSelector serving.kserve.io/inferenceservice Exists (see t1-fail-kserve-webhooks.json)",
+ "cause":"profile vault-a2 holds kserve/kserve-controller-manager (the webhook server) at 0; verify's blocking_webhooks matches the core API group and does not evaluate objectSelector",
+ "vault_installed":false,"state_at_report":"awake, 2 nodes, production held at 0 except the allow-list and the 2 WorkerPool Deployments"}

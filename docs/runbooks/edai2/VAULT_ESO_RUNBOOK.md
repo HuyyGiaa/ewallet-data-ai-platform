@@ -1,4 +1,4 @@
-# Vault and External Secrets Operator: deployment, migration and recovery (Vault V2)
+# Vault and External Secrets Operator: deployment, migration and recovery
 
 Operating procedure for [VAULT.md](../../edai2/platform/VAULT.md). Each step is labelled:
 
@@ -10,15 +10,12 @@ Operating procedure for [VAULT.md](../../edai2/platform/VAULT.md). Each step is 
 
 **Status:**
 
-- Vault V2 is implemented on branch `experiment/edai2-vault-clustersecretstore`. That means one
-  ClusterSecretStore, Cloud KMS auto-unseal, and three credential groups. The design is in
-  [VAULT_V2_ARCHITECTURE_AUDIT.md](../../edai2/platform/VAULT_V2_ARCHITECTURE_AUDIT.md).
-- It is verified end to end on **kind only**, with auto-unseal **simulated** by a local transit seal
-  (VAULT.md *Validation*).
-- **Nothing of V2 is deployed on GKE.** The Cloud KMS infrastructure is **complete** (P4 closed:
-  `VAULT_V2_P4_CLOUD_INFRASTRUCTURE_COMPLETE`, step 0). The key, its IAM and the Workload Identity
-  binding exist, and `kms_preflight.py --mode cloud` is READY. Vault has **not** used the key on GKE yet;
-  that is Campaign A2.
+- The procedure deploys the current design: one ClusterSecretStore, Cloud KMS auto-unseal and three
+  credentials ([VAULT.md](../../edai2/platform/VAULT.md)).
+- **Verified on GKE with synthetic credentials** by Campaign A2, which ran the equivalents of steps 2–9, 11 and 12 through
+  the rehearsal driver ([report](../../evidence/edai2/vault/gke_rehearsal_vault-rehearsal-20261128T094830Z/README.md)). The Cloud KMS infrastructure (step 0) is complete.
+- **Production use has not started.** Vault and ESO are not installed on `ewallet-dev` today, and steps
+  5–8 with real credentials are Campaign B ([plan](VAULT_GKE_ACCEPTANCE_CAMPAIGN.md)).
   Every GKE step needs a separately approved campaign. GKE is woken and put back to sleep only by
   that campaign's approved cloud-lab procedure, never by a command from this page.
 
@@ -139,7 +136,7 @@ state list) and decide deliberately. No step here deletes or disables a key, a k
 | Key IAM | encrypterDecrypter + viewer → the GSA only, on the key, unconditional |
 | Workload Identity binding | `ewallet-vault/vault` → the GSA (configuration only) |
 | Preflight | `VAULT_KMS_PREFLIGHT_READY`, 11/11 |
-| Real auto-unseal by Vault on GKE, the runtime token exchange, Persistent Disk recovery, sleep and wake | **not tested**: Campaign A2 (not started) |
+| Real auto-unseal by Vault on GKE, the runtime token exchange, Persistent Disk recovery, sleep and wake | **LIVE GKE PASS**: Campaign A2, 2026-11-28 ([report](../../evidence/edai2/vault/gke_rehearsal_vault-rehearsal-20261128T094830Z/README.md)) |
 | Production migration | not started |
 | Dev Terraform drift (`cpu-pool`) | unresolved; only targeted, guarded saved plans |
 
@@ -196,8 +193,8 @@ While the node pool is at 0, `cert-manager-ready` stays NOT_CHECKED; rerun the p
 - Approved campaign, GKE awake, laptop on the approved network.
 - cert-manager running: `kubectl --context $CTX get crd certificates.cert-manager.io && kubectl --context $CTX -n cert-manager get pods`.
 - No earlier installation: `kubectl --context $CTX get ns ewallet-vault external-secrets` returns NotFound for both.
-  **No Raft data initialised under Shamir may be reused with the gcpckms configuration.** That would need the
-  official seal migration (audit §8.6); this procedure never does it.
+  **Never reuse Raft data initialised with another seal type.** That would need Vault's official seal
+  migration, which this procedure never performs.
 - The Secrets being shadowed exist (names only): `kubectl --context $CTX -n ml-platform get secret feast-online-redis -o name`,
   `kubectl --context $CTX -n ewallet-agents get secret vllm-api-key agentgateway-client-key -o name`.
 - StorageClass `standard-rwo` exists (Vault data 5 GiB and audit 1 GiB Persistent Disks).
@@ -230,7 +227,7 @@ $V status        # READ-ONLY: {"initialized": false, "sealed": true, ..., "seal_
 ```
 
 `seal_type` must be `gcpckms`. If Vault does not start (`kubectl logs vault-0`: `error parsing Seal
-configuration`), it cannot reach or use the key. Stop and check step 0; never fall back to Shamir.
+configuration`), it cannot reach or use the key. Stop and check step 0; never switch to another seal type.
 
 **PersistentVolume retention (recommended, owner approval, before step 3).** `standard-rwo` has
 `reclaimPolicy: Delete`: deleting a Vault PVC, or the `ewallet-vault` namespace, deletes the
@@ -262,7 +259,6 @@ kubectl --context $CTX get pv -o custom-columns=PV:.metadata.name,RECLAIM:.spec.
 
 **Readiness.** An uninitialised Vault is Ready (`uninitcode=204`), so the bootstrap can proceed.
 After `init`, **Ready means unsealed**: an initialised but sealed Vault answers 503 and is NotReady.
-V1 was different: it treated sealed as Ready because every wake sealed it.
 
 ## 3. Initialise (MUTATING, Vault; OWNER-ONLY)
 
@@ -274,8 +270,7 @@ $V status                                      # within a minute: initialized tr
 `init` reads the seal type first:
 
 - under `gcpckms` it requests `recovery_shares=3, recovery_threshold=2` and stores
-  `recovery_keys_base64` together with the seal type;
-- under Shamir (V1) it would store unseal keys.
+  `recovery_keys_base64` together with the seal type.
 
 Safety rules:
 
@@ -439,7 +434,7 @@ Rollback rules:
 | Store | `kubectl get clustersecretstore ewallet-vault` | Ready `True`, `Valid` |
 | Sync | `kubectl -n ml-platform get externalsecret feast-online-redis` | `SecretSynced`, Ready `True` |
 | Consumers | `secretKeyRef` of `deployment/feature-api` and `deployment/fraud-api`, one lookup | `feast-online-redis-vault`, HTTP 200 |
-| Denied access | create the labelled test objects from [`negative-tests.yaml`](../../../infra/kubernetes/external-secrets/negative-tests.yaml) (`sed "s/__CID__/$CID/g" … \| kubectl create -f -`), then read each cause in `kubectl -n external-secrets logs deploy/external-secrets` (ESO events are generic); procedure in [VAULT_GKE_ACCEPTANCE_CAMPAIGN.md §5](VAULT_GKE_ACCEPTANCE_CAMPAIGN.md#5-g10-negative-tests-vault-v2-five-cases-created-and-removed-by-label) | `vault-neg-out-of-prefix` `permission denied`, `vault-neg-wrong-sa` `service account name not authorized`, `vault-neg-wrong-ns` `namespace not authorized`, `vault-neg-wrong-aud` `invalid audience`, `vault-neg-sandbox` store not allowed in the namespace; Ready `False`; no target Secret; afterwards `delete … -l ewallet.io/vault-campaign=$CID` leaves nothing |
+| Denied access | create the labelled test objects from [`negative-tests.yaml`](../../../infra/kubernetes/external-secrets/negative-tests.yaml) (`sed "s/__CID__/$CID/g" … \| kubectl create -f -`), then read each cause in `kubectl -n external-secrets logs deploy/external-secrets` (ESO events are generic); procedure in [VAULT_GKE_ACCEPTANCE_CAMPAIGN.md §5](VAULT_GKE_ACCEPTANCE_CAMPAIGN.md#5-g10-negative-tests-five-cases-created-and-removed-by-label) | `vault-neg-out-of-prefix` `permission denied`, `vault-neg-wrong-sa` `service account name not authorized`, `vault-neg-wrong-ns` `namespace not authorized`, `vault-neg-wrong-aud` `invalid audience`, `vault-neg-sandbox` store not allowed in the namespace; Ready `False`; no target Secret; afterwards `delete … -l ewallet.io/vault-campaign=$CID` leaves nothing |
 
 ## 11. Rotation (MUTATING, Vault and Kubernetes)
 
@@ -461,8 +456,7 @@ reads its credential at start-up, so each rotation ends with a restart:
 - **vLLM backend key:** `put`, force-sync, then restart vLLM **and** agentgateway together.
   Restarting only one side breaks the pair (rehearsed on kind: the real vLLM refuses the other key).
 
-Production rotation of the Agent Platform keys is deferred: it needs a coordinated restart window
-(audit §13).
+Production rotation of the Agent Platform keys is deferred: it needs a coordinated restart window.
 
 ## Token lifecycle and later administration
 
@@ -502,7 +496,7 @@ All of this is rehearsed on kind (phase `ceremony`).
 then `retire-root --token-file` and the `rm`. Token files are never overwritten.
 
 **Break-glass** (owner approval; only if the admin login cannot work, for example broken Kubernetes
-auth): as in V1, a local uncommitted override with `enable_unauthenticated_access = ["generate-root"]`,
+auth): a local uncommitted override with `enable_unauthenticated_access = ["generate-root"]`,
 the ceremony with the recovery keys through the direct API, repair, then restore the secure
 configuration at once. Not exercised.
 

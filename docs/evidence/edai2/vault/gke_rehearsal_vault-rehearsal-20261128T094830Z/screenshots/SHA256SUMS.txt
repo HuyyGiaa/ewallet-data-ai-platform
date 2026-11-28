@@ -1,0 +1,6 @@
+03b838ed2502c25f0c8733d6dd2b09ed0fd233ebc40a5658ec9b255791920faa  a2-v1-vault-eso-gke.png
+809c6f41ef81b40cf75d740e3bdea688ecc090e2b7497e5191b302c8d3a43bd1  a2-v2-kms-auto-unseal.png
+6c017d575f3238eedf9ae4ba7224b57bce88c4725e0d6bdd16a084ac6659ed9f  a2-v3-eso-sync-feature-api.png
+13a007f65e0a1191000a252f11b2c4feda64c93f7c1a3842d0ec305f7a80ba32  a2-v4-vault-disks-asleep.png
+422e126c7683dd4161b74f7dde2de18ccdfc1ac45630593036940751f5c4175c  a2-v5-recovery-after-wake.png
+a9d76920f96b2065cf8296a25753e04c0ac0ed28c6213075555cf0e6e79deab1  a2-v6-clean-and-asleep.png

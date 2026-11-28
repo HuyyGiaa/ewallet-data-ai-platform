@@ -1,6 +1,13 @@
 # Vault V2 P5: offline optimization of Campaign A2 (2026-11-28)
 
-**OFFLINE ONLY.** Billing is closed ([P5-A](../p5a_gke_a2_readiness_20261128/README.md)), so nothing here
+> **Live outcome (2026-11-28, [Campaign A2 report](../gke_rehearsal_vault-rehearsal-20261128T094830Z/README.md)):** the 2-node run **failed at T1** on GKE
+> (LIVE GKE FAIL). The `vault-a2` profile holds `kserve/kserve-controller-manager` at 0, so a fail-closed
+> KServe pod webhook had no server, and `verify_partial` refused the cluster. That dependency was not
+> found offline. T-F2 put the cluster back to sleep, and Campaign A2 then passed with the existing
+> 5-node procedure (blocks 1–6). The prediction below is kept unchanged as the record of P5; the
+> cloud-lab fixes, the driver fixes and the V1–V6 screenshot list remain in use.
+
+**OFFLINE ONLY.** Billing was closed at the time (the P5-A readiness check, kept in Git history), so nothing here
 touched GKE, Cloud KMS, IAM, Terraform or any disk. The inputs were:
 
 - the repository;
@@ -146,8 +153,9 @@ already used `--nodes 2`. No partial wake was ever executed, so no past campaign
 
 ## 6. Owner screenshots
 
-There are 15, listed in [SCREENSHOT_CHECKLIST.md](SCREENSHOT_CHECKLIST.md). Each one is taken before the
-step that would change what it shows, and every wake, sleep and the cleanup pauses for it. None has been taken.
+There are 6, V1–V6, listed in [SCREENSHOT_CHECKLIST.md](SCREENSHOT_CHECKLIST.md) (owner decision, 2026-11-28).
+Each one is taken while the next step's approval is pending, before the step that would change what it shows.
+They are not a technical gate: a missing one is recorded as `SCREENSHOT_NOT_CAPTURED`. None has been taken.
 
 ## 7. Cost comparison (estimate, every wake included)
 
@@ -235,7 +243,7 @@ Each check runs once Billing is restored, and must pass before the step it gates
 |---|---|
 | `inventory/` | `MANIFEST.json`, `workloads.json`, `workload-requests.json` of `vault-rehearsal-20261124T173156Z` (names, replicas, images, requests; no env, no Secret) |
 | `capacity-cost.json` | capacity per node count, the cost per step and per sequence, and what it excludes |
-| `SCREENSHOT_CHECKLIST.md` | the 15 owner screenshots |
+| `SCREENSHOT_CHECKLIST.md` | the 6 owner screenshots (V1–V6) |
 | `kind-v2-run.md`, `kind/` | the four kind runs: run 4's records, the failure records of runs 1–3, ESO's state at run 3's failure |
 | `test-results.txt` | the final offline test run |
 | `SHA256SUMS` | checksums |

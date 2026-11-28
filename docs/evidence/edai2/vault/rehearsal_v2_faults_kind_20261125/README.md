@@ -2,7 +2,7 @@
 
 `ENVIRONMENT=kind` · `AUTO_UNSEAL=SIMULATED_AUTO_UNSEAL` · **KIND PASS; not GKE evidence.** Every value is synthetic.
 
-These runs repeat the Campaign A+ fault set ([V1 runs](../rehearsal_aplus_faults_kind_20261125/README.md)) against
+These runs repeat the Campaign A+ fault set (the earlier V1 runs are in Git history) against
 the **V2** driver, with the transit seal, the shared ClusterSecretStore and recovery keys. The same
 `scripts/vault/gke_rehearsal.sh` (sha256 `15cf46275dd943f1…`) produced the full campaign
 [`rehearsal_v2_kind_vault-rehearsal-20261125T074917Z`](../rehearsal_v2_kind_vault-rehearsal-20261125T074917Z/README.md).
