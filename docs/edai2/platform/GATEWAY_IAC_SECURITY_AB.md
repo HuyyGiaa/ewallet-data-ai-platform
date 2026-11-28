@@ -89,7 +89,7 @@ See [Testing §3.4](../testing/TESTING.md#34-chart-and-security-contracts).
 ## 5. Limitations and future work
 
 - **External gateway.** Implemented with an Istio gateway and Gateway API, not NGINX, and accepted on GKE on 2026-11-24 ([architecture](../gateway/EXTERNAL_GATEWAY_ARCHITECTURE.md), [evidence](../gateway/EXTERNAL_GATEWAY_EVIDENCE.md)). It is public only during supervised campaigns; the Fraud API is not published.
-- **Centralised secrets.** Vault is implemented and validated locally but not deployed. See [Vault](VAULT.md).
+- **Centralised secrets.** Vault is implemented and was verified on GKE with synthetic credentials (Campaign A2); the production migration has not run, and nothing of it is deployed today. See [Vault](VAULT.md).
 - **Configuration management.** No Ansible playbooks exist. The only VM-oriented module (`jenkins_vm`) is unused, because Jenkins runs on GKE.
 - **A/B experimentation.** Model, agent and LLM A/B are implemented and tested locally. None has run on GKE. See [ML](../mlops/ML_AB_DESIGN.md), Agent and [LLM](LLM_AB_DESIGN.md).
 - **Evidence.** The Terraform run is documented by its recorded plan and apply results. No terminal or console screenshot of it was kept.

@@ -189,8 +189,8 @@ and logs them to MLflow. KServe serves the fraud predictor behind the Fraud API,
 and the Feature API serves online features through the Istio gateway with KEDA
 autoscaling. Jenkins CI/CD with Trivy image gates and OpenTelemetry, Prometheus,
 Grafana, Loki and Tempo observability complete the platform. The Vault
-integration shown in the figure is implemented and locally validated, but not
-deployed on GKE (see [Platform Infrastructure and Security](#platform-infrastructure-and-security)).
+integration shown in the figure was verified on GKE with synthetic credentials
+and is not yet serving production workloads (see [Platform Infrastructure and Security](#platform-infrastructure-and-security)).
 
 Related documentation:
 [Batch Processing and Orchestration](docs/edai1/BATCH_PROCESSING_AND_ORCHESTRATION.md) ·
@@ -221,7 +221,7 @@ Related documentation:
 | RAG | Fraud-policy corpus, `all-MiniLM-L6-v2` embeddings, Feast, Airflow, DataHub |
 | CI/CD | Jenkins on GKE (CasC, Job DSL), Cloud Build, Artifact Registry, Trivy |
 | Observability | Prometheus, Grafana, Loki, Tempo, OpenTelemetry Collector, Grafana Alloy |
-| Networking and security | Istio ambient (ztunnel), Istio gateway with Gateway API, AuthorizationPolicy, NetworkPolicy, Vault (local validation) |
+| Networking and security | Istio ambient (ztunnel), Istio gateway with Gateway API, AuthorizationPolicy, NetworkPolicy, Vault with Cloud KMS auto-unseal and External Secrets Operator (GKE rehearsal) |
 | Infrastructure and reproducibility | GKE, Kubernetes, Helm, Terraform, `uv`, per-component lockfiles, immutable image digests |
 
 ---
@@ -460,9 +460,10 @@ returned offline and GKE returned to zero nodes. See the
 The GCP foundation (network, GKE, IAM and Workload Identity, storage, Artifact
 Registry, Dataproc and CI build identities) is defined in Terraform; see
 [Platform Infrastructure and Security](docs/edai2/platform/GATEWAY_IAC_SECURITY_AB.md).
-**Vault** centralized secrets are implemented and validated on a local
-deployment, but **not deployed on GKE**; workloads on GKE still use Kubernetes
-Secrets. See [Vault](docs/edai2/platform/VAULT.md).
+**Vault** centralized secrets (Cloud KMS auto-unseal, External Secrets Operator)
+were deployed and verified on GKE with synthetic credentials, then removed; the
+production credential migration has not run, so workloads on GKE still use
+Kubernetes Secrets. See [Vault](docs/edai2/platform/VAULT.md).
 
 Observability is a single stack: Prometheus for metrics, Loki for logs
 (forwarded by Grafana Alloy and by OTLP), Tempo for distributed traces from the
