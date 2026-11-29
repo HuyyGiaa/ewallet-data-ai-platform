@@ -249,7 +249,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual((failed.state, failed.reason, failed.propose),
                          (State.REJECTED, TerminalReason.HARD_FAIL, ActionKind.CLEANUP))
         prepare = intent(State.OFFLINE_EVAL, ActionKind.PREPARE, State.PREPARED)
-        half = st.apply_outcome(State.OFFLINE_EVAL, prepare, Outcome.FAILED_APPLIED)
+        half = st.apply_outcome(State.OFFLINE_EVAL, prepare, Outcome.FAILED_APPLIED, exposure=st.Exposure.NOT_EXPOSED)
         self.assertEqual((half.state, half.propose), (State.REJECTED, ActionKind.CLEANUP))
         aborted = st.operator_abort(State.PREPARED)
         self.assertEqual((aborted.state, aborted.reason, aborted.propose),
@@ -260,6 +260,28 @@ class LifecycleTests(unittest.TestCase):
                          ActionKind.ROLLBACK)
         for exposed in (State.CANARY_10, State.AB_50, State.VERIFY_100, State.PROMOTION_PENDING_APPROVAL):
             self.assertEqual(st.apply_decision(exposed, Decision.FAIL).propose, ActionKind.ROLLBACK)
+
+    def test_failed_prepare_follows_the_measured_exposure(self):
+        prepare = intent(State.OFFLINE_EVAL, ActionKind.PREPARE, State.PREPARED)
+        expected = {st.Exposure.NOT_DEPLOYED: (State.REJECTED, None),
+                    st.Exposure.NOT_EXPOSED: (State.REJECTED, ActionKind.CLEANUP),
+                    st.Exposure.EXPOSED: (State.ROLLBACK_PENDING, ActionKind.ROLLBACK),
+                    st.Exposure.UNKNOWN: (State.RECONCILE_REQUIRED, None)}
+        for exposure, (state, propose) in expected.items():
+            effect = st.apply_outcome(State.OFFLINE_EVAL, prepare, Outcome.FAILED_APPLIED, exposure=exposure)
+            self.assertEqual((effect.state, effect.propose, effect.reason), (state, propose, TerminalReason.HARD_FAIL),
+                             exposure.value)
+            st.require_transition(State.OFFLINE_EVAL, effect.state)
+        with self.assertRaisesRegex(TransitionError, "measured candidate exposure"):
+            st.apply_outcome(State.OFFLINE_EVAL, prepare, Outcome.FAILED_APPLIED)   # never guessed
+        # The normal path and an UNKNOWN outcome do not depend on exposure.
+        self.assertIs(st.apply_outcome(State.OFFLINE_EVAL, prepare, Outcome.VERIFIED).state, State.PREPARED)
+        self.assertIs(st.apply_outcome(State.OFFLINE_EVAL, prepare, Outcome.UNKNOWN).state, State.RECONCILE_REQUIRED)
+        reconciled = st.reconcile(State.RECONCILE_REQUIRED, State.OFFLINE_EVAL, prepare, Outcome.FAILED_APPLIED,
+                                  exposure=st.Exposure.EXPOSED)
+        self.assertEqual((reconciled.state, reconciled.propose), (State.ROLLBACK_PENDING, ActionKind.ROLLBACK))
+        self.assertIn((State.OFFLINE_EVAL, State.ROLLBACK_PENDING), st.ALLOWED)
+        self.assertNotIn((State.REJECTED, State.ROLLBACK_PENDING), st.ALLOWED)
 
     def test_cleanup_proposals_are_guarded(self):
         cleanup = intent(State.REJECTED, ActionKind.CLEANUP, State.REJECTED, reason=TerminalReason.HARD_FAIL)

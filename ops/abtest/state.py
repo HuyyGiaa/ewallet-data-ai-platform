@@ -12,7 +12,9 @@ Two kinds of input move an experiment, and they are kept apart:
 Rollback goes straight to the baseline snapshot once traffic may have been exposed; it never walks back
 through the traffic stages. A candidate that was deployed but never served traffic (PREPARED, or a PREPARE
 that went wrong) is instead REJECTED and removed by ``CLEANUP``: no user was affected, so it is not an
-emergency rollback, and cleanup is refused for any candidate that was ever exposed. Restore is a different, owner-approved action from
+emergency rollback, and cleanup is refused for any candidate that was ever exposed. A PREPARE that changed
+the runtime to something unexpected is judged by its measured ``Exposure``: not deployed → REJECTED,
+deployed but never exposed → REJECTED + CLEANUP, exposed → ROLLBACK_PENDING, unknown → RECONCILE_REQUIRED. Restore is a different, owner-approved action from
 PROMOTED_AND_VERIFIED, and its failure is ``RESTORE_FAILED``, not ``ROLLBACK_FAILED``.
 
 ``check_proposal`` is the guard every action must pass (AB-2.2 enforces the same rules in PostgreSQL):
@@ -87,6 +89,15 @@ class Outcome(str, Enum):
     UNKNOWN = "UNKNOWN"                  # cannot be proven either way
 
 
+class Exposure(str, Enum):
+    """What the evidence proves about the candidate's traffic, never inferred from missing data."""
+
+    NOT_DEPLOYED = "NOT_DEPLOYED"    # the candidate is not in the runtime
+    NOT_EXPOSED = "NOT_EXPOSED"      # deployed, and proven never to have received traffic
+    EXPOSED = "EXPOSED"              # evidence that it received traffic (or was given weight)
+    UNKNOWN = "UNKNOWN"              # an unresolved mutation or missing evidence
+
+
 class ApprovalMode(str, Enum):
     OWNER = "owner"
     ENVELOPE = "envelope"                    # owner-approved automatic envelope, accepted executor only
@@ -135,6 +146,7 @@ ALLOWED: frozenset[tuple[State, State]] = frozenset({
     (State.OFFLINE_EVAL, State.PREPARED),
     (State.OFFLINE_EVAL, State.REJECTED),
     (State.OFFLINE_EVAL, State.RECONCILE_REQUIRED),
+    (State.OFFLINE_EVAL, State.ROLLBACK_PENDING),     # a failed PREPARE that exposed the candidate (D1)
     (State.PREPARED, State.REJECTED),                 # deployed at 0 %, never exposed: reject, then CLEANUP
     (State.REJECTED, State.RECONCILE_REQUIRED),       # a cleanup whose outcome is wrong or unknown
     (State.PREPARED, State.CANARY_10),
@@ -393,8 +405,12 @@ def operator_abort(state: State) -> Effect:
     raise TransitionError(f"{state.value} cannot be aborted")
 
 
-def apply_outcome(state: State, intent: ActionIntent, outcome: Outcome) -> Effect:
-    """The state an executor outcome leads to (AB-2.2 FINALIZE commits it atomically)."""
+def apply_outcome(state: State, intent: ActionIntent, outcome: Outcome, *, exposure: Exposure | None = None) -> Effect:
+    """The state an executor outcome leads to (AB-2.2 FINALIZE commits it atomically).
+
+    ``exposure`` is required, and only used, for a PREPARE that was FAILED_APPLIED: the measured exposure
+    decides between rejection, cleanup, rollback and reconciliation.
+    """
 
     if intent.from_state is not state:
         raise TransitionError("the outcome belongs to an action planned from another state")
@@ -421,19 +437,24 @@ def apply_outcome(state: State, intent: ActionIntent, outcome: Outcome) -> Effec
         return Effect(state)
     # A forward action changed the runtime to something else.
     if kind is ActionKind.PREPARE:
-        # No traffic weight was changed: the half-deployed candidate is rejected and cleaned up.
-        return Effect(State.REJECTED, TerminalReason.HARD_FAIL, ActionKind.CLEANUP)
+        if exposure is None:
+            raise TransitionError("a failed PREPARE needs the measured candidate exposure")
+        return {Exposure.NOT_DEPLOYED: Effect(State.REJECTED, TerminalReason.HARD_FAIL),
+                Exposure.NOT_EXPOSED: Effect(State.REJECTED, TerminalReason.HARD_FAIL, ActionKind.CLEANUP),
+                Exposure.EXPOSED: Effect(State.ROLLBACK_PENDING, TerminalReason.HARD_FAIL, ActionKind.ROLLBACK),
+                Exposure.UNKNOWN: Effect(State.RECONCILE_REQUIRED, TerminalReason.HARD_FAIL)}[exposure]
     # SET_WEIGHTS or PROMOTE may have exposed traffic: straight back to the baseline snapshot.
     return Effect(State.ROLLBACK_PENDING, TerminalReason.HARD_FAIL, ActionKind.ROLLBACK)
 
 
-def reconcile(state: State, before: State, intent: ActionIntent, observed: Outcome) -> Effect:
+def reconcile(state: State, before: State, intent: ActionIntent, observed: Outcome, *,
+              exposure: Exposure | None = None) -> Effect:
     """Resolve RECONCILE_REQUIRED from a read-only readback of what the action really did."""
 
     if state is not State.RECONCILE_REQUIRED:
         raise TransitionError("only RECONCILE_REQUIRED is reconciled")
     if observed is Outcome.UNKNOWN:
         return Effect(State.RECONCILE_REQUIRED, intent.reason)   # still unproven: stay, no retry
-    effect = apply_outcome(before, intent, observed)
+    effect = apply_outcome(before, intent, observed, exposure=exposure)
     require_transition(State.RECONCILE_REQUIRED, effect.state)
     return effect
