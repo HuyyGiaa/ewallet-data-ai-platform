@@ -14,6 +14,7 @@ from ai_platform.inference.contracts import MODEL_INPUT_COLUMNS
 from ai_platform.inference.errors import (
     ModelBackendError,
     ModelResponseError,
+    ModelVersionMismatchError,
     ModelSignatureError,
     ModelTimeoutError,
 )
@@ -302,7 +303,7 @@ class KServeV2Client:
         if response.get("model_name") != self.model_name:
             raise ModelResponseError()
         if response.get("model_version") != self.model_version:
-            raise ModelResponseError()
+            raise ModelVersionMismatchError()
         if response.get("id") != correlation_id:
             raise ModelResponseError()
         try:
@@ -318,9 +319,8 @@ class KServeV2Client:
             raise ModelResponseError() from exc
         if not isinstance(prediction, ModelPrediction):
             raise ModelResponseError()
-        if (
-            prediction.model_name != self.model_name
-            or prediction.model_version != self.model_version
-        ):
+        if prediction.model_name != self.model_name:
             raise ModelResponseError()
+        if prediction.model_version != self.model_version:
+            raise ModelVersionMismatchError()
         return prediction

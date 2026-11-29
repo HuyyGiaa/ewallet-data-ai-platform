@@ -599,7 +599,9 @@
       "source_paths": [
         "ops/abtest",
         "tests/abtest",
-        "scripts/ab/pg_local.sh"
+        "scripts/ab/pg_local.sh",
+        "scripts/ab/ml_feast_fixture.py",
+        "ops/experiments/ml_ab_register_local.py"
       ],
       "dependencies": [],
       "python_projects": [

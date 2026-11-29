@@ -85,6 +85,12 @@ class ModelResponseError(InferenceError):
     public_message = "Model response violates the prediction contract"
 
 
+class ModelVersionMismatchError(ModelResponseError):
+    """The backend answered with another model version than the arm expects (AB attribution)."""
+
+    code = "model_version_mismatch"
+
+
 class ConfigurationError(InferenceError):
     code = "configuration_error"
     status_code = 500

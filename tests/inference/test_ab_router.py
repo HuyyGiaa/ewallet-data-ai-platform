@@ -14,7 +14,7 @@ import time
 import pytest
 
 from ai_platform.inference.ab_assignment import AssignmentError, TrafficSplit, WeightedArm
-from ai_platform.inference.ab_router import ABExperimentConfig, ABRouter
+from ai_platform.inference.ab_router import ABExperimentConfig, ABRouter, NoopABTelemetry
 from ai_platform.inference.assembler import ModelInputVector
 from ai_platform.inference.contracts import MODEL_INPUT_COLUMNS
 from ai_platform.inference.errors import ConfigurationError, ModelBackendError
@@ -157,9 +157,16 @@ class Backend:
         )
 
 
-class Recorder:
+class Recorder(NoopABTelemetry):
     def __init__(self):
         self.records, self.failures, self.availability = [], [], []
+        self.new_units, self.mismatches = [], []
+
+    def record_new_unit(self, experiment_id, arm):
+        self.new_units.append(arm)
+
+    def record_version_mismatch(self, experiment_id, arm):
+        self.mismatches.append(arm)
 
     def record(self, attribution, *, latency_seconds, prediction):
         self.records.append((attribution, prediction))
@@ -231,7 +238,8 @@ def test_wrong_version_from_candidate_is_treated_as_failure_not_served():
     router, chosen, telemetry = build(a, b)
     result = run(router, user_on("model-b", chosen))
     assert result.attribution.served_arm == "model-a"
-    assert telemetry.failures == [("model-b", "model_response_error")]
+    assert telemetry.failures == [("model-b", "model_version_mismatch")]
+    assert telemetry.mismatches == ["model-b"]
 
 
 def test_control_failure_never_uses_the_candidate():

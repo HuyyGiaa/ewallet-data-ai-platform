@@ -90,6 +90,7 @@ class ExperimentAttribution(BaseModel):
     served_arm: CanonicalId
     model_version: CanonicalId
     fallback: bool
+    cohort: Literal["new", "sticky", "unknown"] = "unknown"
 
 
 class FraudPredictionResponse(BaseModel):

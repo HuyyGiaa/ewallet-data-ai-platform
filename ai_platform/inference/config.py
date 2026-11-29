@@ -95,6 +95,9 @@ class InferenceSettings:
     model_version: str
     kserve_timeout_seconds: float
     ab_config_path: Path | None = None
+    # AB-3: sticky assignment store (a Redis URL; never logged) and the release stamp of this process.
+    ab_assignment_redis_url: str | None = None
+    runtime_execution_id: str | None = None
 
     @classmethod
     def from_env(
@@ -146,4 +149,6 @@ class InferenceSettings:
             model_version=model_version,
             kserve_timeout_seconds=kserve_timeout,
             ab_config_path=_optional_path(values, "EWALLET_AB_CONFIG_PATH"),
+            ab_assignment_redis_url=values.get("EWALLET_AB_ASSIGNMENT_REDIS_URL", "").strip() or None,
+            runtime_execution_id=values.get("EWALLET_RUNTIME_EXECUTION_ID", "").strip() or None,
         )

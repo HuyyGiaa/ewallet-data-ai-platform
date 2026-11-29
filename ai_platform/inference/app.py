@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
-from fastapi import Depends, FastAPI, Request
+import hashlib
+
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from ai_platform.inference.ab_router import ABExperimentConfig, ABRouter
+from ai_platform.inference.ab_router import (
+    ABExperimentConfig,
+    ABRouter,
+    AssignmentStoreError,
+    RedisAssignmentStore,
+)
 from ai_platform.inference.ab_telemetry import default_ab_telemetry
 from ai_platform.inference.assembler import CanonicalFeatureAssembler
 from ai_platform.inference.config import (
@@ -43,7 +50,7 @@ def _build_service(
         store, timeout_seconds=settings.feast_timeout_seconds
     )
     return InferenceService(
-        router=_build_router(settings),
+        router=_build_router(settings, _build_store(settings)),
         feature_provider=FeastOnlineAdapter(
             store, timeout_seconds=settings.feast_timeout_seconds
         ),
@@ -59,11 +66,59 @@ def _build_service(
     )
 
 
-def _build_router(settings: InferenceSettings) -> ABRouter | None:
+def _build_store(settings: InferenceSettings) -> RedisAssignmentStore | None:
+    if settings.ab_assignment_redis_url is None:
+        return None
+    import redis.asyncio
+
+    return RedisAssignmentStore(
+        redis.asyncio.Redis.from_url(settings.ab_assignment_redis_url, socket_timeout=1.0)
+    )
+
+
+class RuntimeView:
+    """What this process runs, for a release executor's read-only readback (AB-3)."""
+
+    def __init__(self, settings: InferenceSettings | None, config: ABExperimentConfig | None,
+                 config_sha256: str | None, store: RedisAssignmentStore | None) -> None:
+        self.settings, self.config, self.config_sha256, self.store = settings, config, config_sha256, store
+
+    async def read(self, experiment: str | None) -> dict:
+        config = self.config
+        if config is None:
+            versions = {"control": self.settings.model_version} if self.settings else {}
+            weights = None
+        else:
+            versions = {arm.name: arm.model_version for arm in config.arms}
+            weights = {arm.name: arm.weight for arm in config.arms}
+        requests = None
+        name = experiment or (config.experiment_id if config else None)
+        if self.store is not None and name:
+            try:
+                requests = await self.store.candidate_requests(name)
+            except AssignmentStoreError:
+                requests = None   # unknown, never 0 (a missing counter is unknown too)
+        return {
+            "execution_id": self.settings.runtime_execution_id if self.settings else None,
+            "experiment": config.experiment_id if config else None,
+            "revision": config.revision if config else None,
+            "salt": config.salt if config else None,
+            "sticky": bool(config and config.sticky),
+            "weights": weights,
+            "versions": versions,
+            "config_sha256": self.config_sha256,
+            "candidate_requests": requests,
+            "candidate_requests_experiment": name if self.store is not None else None,
+        }
+
+
+def _build_router(settings: InferenceSettings, store: RedisAssignmentStore | None = None) -> ABRouter | None:
     """Build the experiment router; no config means the single-model path."""
     if settings.ab_config_path is None:
         return None
     config = ABExperimentConfig.from_file(settings.ab_config_path)
+    if config.sticky and store is None:
+        raise ConfigurationError("a sticky experiment needs EWALLET_AB_ASSIGNMENT_REDIS_URL")
     if config.model_name != settings.model_name:
         raise ConfigurationError("experiment model_name differs from the service model")
     predictors = {
@@ -76,7 +131,26 @@ def _build_router(settings: InferenceSettings) -> ABRouter | None:
         )
         for arm in config.arms
     }
-    return ABRouter(config.split(), predictors, telemetry=default_ab_telemetry())
+    telemetry = default_ab_telemetry()
+    telemetry.initialize(config.experiment_id, {arm.name: arm.model_version for arm in config.arms},
+                         config.arms[0].name)
+    return ABRouter(config.split(), predictors, telemetry=telemetry,
+                    store=store if config.sticky else None, revision=config.revision,
+                    initialize_exposure=config.initialize_exposure)
+
+
+_EXPERIMENT = r"^[a-z0-9][a-z0-9-]{2,62}\.r[1-9][0-9]*$"
+
+
+def _runtime_view(settings: InferenceSettings | None, service: InferenceService | None) -> RuntimeView:
+    """Describe the configured runtime; an injected service (tests) has no settings to describe."""
+    if service is not None and settings is None:
+        return RuntimeView(None, None, None, None)
+    config = sha = None
+    if settings.ab_config_path is not None:
+        raw = settings.ab_config_path.read_bytes()
+        config, sha = ABExperimentConfig.from_file(settings.ab_config_path), hashlib.sha256(raw).hexdigest()
+    return RuntimeView(settings, config, sha, _build_store(settings))
 
 
 def _get_service(request: Request) -> InferenceService:
@@ -90,12 +164,13 @@ def create_app(
     telemetry: TelemetryHooks | None = None,
 ) -> FastAPI:
     hooks = telemetry or default_telemetry()
-    inference_service = service or _build_service(
-        settings or InferenceSettings.from_env(), hooks
-    )
+    if service is None and settings is None:
+        settings = InferenceSettings.from_env()
+    inference_service = service or _build_service(settings, hooks)
     app = FastAPI(title="E-Wallet Fraud Inference", version="1.0.0")
     app.state.inference_service = inference_service
     app.state.telemetry = hooks
+    app.state.runtime_view = _runtime_view(settings, service)
 
     @app.middleware("http")
     async def correlation_and_trace_context(request: Request, call_next):
@@ -178,6 +253,11 @@ def create_app(
         return await dependency.predict(
             payload, correlation_id=request.state.correlation_id
         )
+
+    @app.get("/v1/runtime")
+    async def runtime(experiment: str | None = Query(default=None, pattern=_EXPERIMENT)) -> dict:
+        """Read-only: the running experiment config, its release stamp and the durable exposure count."""
+        return await app.state.runtime_view.read(experiment)
 
     @app.get("/health/live", response_model=HealthResponse)
     async def live() -> HealthResponse:

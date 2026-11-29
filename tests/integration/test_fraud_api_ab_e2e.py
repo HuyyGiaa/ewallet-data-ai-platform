@@ -34,9 +34,9 @@ EVIDENCE = os.environ.get("EWALLET_TEST_AB_EVIDENCE")
 USERS = [f"ab-user-{index}" for index in range(300)]
 
 
-def _write_bulk_offline(root: Path) -> None:
+def _write_bulk_offline(root: Path, users: list[str] = USERS) -> None:
     """Write the shared fixture with many users, all inside the freshness window."""
-    entities = {**fixtures.ENTITY_VALUES, "user_behavior": USERS}
+    entities = {**fixtures.ENTITY_VALUES, "user_behavior": users}
     for view_name, spec in fixtures.FEATURE_SPECS.items():
         rows = []
         for index, value in enumerate(entities[view_name]):
