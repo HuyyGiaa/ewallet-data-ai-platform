@@ -93,6 +93,7 @@ class Experiment:
     baseline_snapshot: Mapping[str, Any] | None
     baseline_snapshot_sha256: str | None
     definition: ExperimentDefinition
+    policy_approved_at: float | None = None   # epoch seconds; OFFLINE_EVAL and the budget start here
 
 
 @dataclass(frozen=True)
@@ -103,6 +104,7 @@ class Decided:
     withdrawn: str | None = None
     deferred: bool = False          # a claimed action is in flight: no state change until it is resolved
     cleanup_blocked: str | None = None
+    duplicate: bool = False         # same outcome as the latest decision of this window and version: not re-recorded
 
 
 # --------------------------------------------------------------------------------------------- helpers
@@ -157,7 +159,8 @@ def _load(cur: Any, key: str, *, lock: bool = True) -> Experiment:
         raise IntegrityError(f"{key}: the baseline snapshot no longer hashes to its sha256")
     return Experiment(key, State(row["state"]), row["version"], row["verified_stage"],
                       TerminalReason(row["terminal_reason"]) if row["terminal_reason"] else None,
-                      row["baseline_snapshot"], snapshot_sha, definition)
+                      row["baseline_snapshot"], snapshot_sha, definition,
+                      row["policy_approved_at"].timestamp() if row["policy_approved_at"] else None)
 
 
 def load(conn: Any, key: str) -> Experiment:
@@ -367,8 +370,27 @@ def _insert_decision(cur: Any, exp: Experiment, result: GateResult, controller_i
     return cur.fetchone()["id"]
 
 
+def _same_as_latest(cur: Any, exp: Experiment, result: GateResult) -> int | None:
+    """The latest decision of this window and version, if it says the same thing (codes, not values)."""
+
+    cur.execute("SELECT id, decision, deadline_expired, rollback_reason, reasons FROM ab.gate_decisions "
+                "WHERE experiment_id = %s AND experiment_version_seen = %s AND window_id IS NOT DISTINCT FROM "
+                "(SELECT id FROM ab.stage_windows WHERE experiment_id = %s AND closed_at IS NULL) "
+                "ORDER BY id DESC LIMIT 1", (exp.key, exp.version, exp.key))
+    latest = cur.fetchone()
+    if latest is None:
+        return None
+    codes = sorted((r.decision.value, r.code) for r in result.reasons)
+    seen = sorted((r["decision"], r["code"]) for r in latest["reasons"])
+    same = (latest["decision"], latest["deadline_expired"], latest["rollback_reason"], seen) == (
+        result.decision.value, result.deadline_expired,
+        result.rollback_reason.value if result.rollback_reason else None, codes)
+    return latest["id"] if same else None
+
+
 def decide(conn: Any, key: str, result: GateResult, *, controller_id: str,
-           current_runtime_revision: Mapping[str, Any] | None = None) -> Decided:
+           current_runtime_revision: Mapping[str, Any] | None = None, expected_version: int | None = None,
+           dedupe: bool = False) -> Decided:
     """Record a gate decision and apply what it means.
 
     HOLD and PASS-without-transition only append the decision (no version change, so an open action stays
@@ -376,15 +398,26 @@ def decide(conn: Any, key: str, result: GateResult, *, controller_id: str,
     reported or UNKNOWN action is never overridden: the decision is recorded and the move is deferred until
     that action is finalized or reconciled. A resulting ROLLBACK or CLEANUP is proposed in the same
     transaction when ``current_runtime_revision`` is given.
+
+    ``expected_version`` makes the decision a CAS on the snapshot it was evaluated from (AB-2.3 controller);
+    ``dedupe`` does not re-record a decision that does not move the experiment and says the same as the
+    latest one of this window and version.
     """
 
     with _tx(conn) as cur:
         exp = _load(cur, key)
         if result.policy_sha256 != exp.definition.policy_sha256:
             raise StoreError("the decision was evaluated against another policy")
+        if expected_version is not None and exp.version != expected_version:
+            raise StaleVersion(f"{key} moved from version {expected_version} to {exp.version}; re-evaluate")
+        if result.stage is not exp.state:
+            raise StoreError(f"the decision was evaluated for {result.stage.value}, the experiment is {exp.state.value}")
         effect = st.apply_decision(exp.state, result.decision, deadline_expired=result.deadline_expired,
                                    reason=result.rollback_reason)
         if effect.state is exp.state:
+            existing = _same_as_latest(cur, exp, result) if dedupe else None
+            if existing is not None:
+                return Decided(existing, effect, duplicate=True)
             return Decided(_insert_decision(cur, exp, result, controller_id, exp.state), effect)
         open_row = _open_action(cur, key)
         withdrawn = None
@@ -563,6 +596,22 @@ def reconcile(conn: Any, action_id: str, *, readback: Mapping[str, Any], control
         return _resolve(cur, exp, row, outcome, controller_id=controller_id, reconcile_readback=readback)
 
 
+def open_action(conn: Any, key: str) -> dict | None:
+    """The one open action (PROPOSED, APPROVED, CLAIMED, REPORTED or UNKNOWN), read-only."""
+
+    with _tx(conn) as cur:
+        cur.execute("SELECT * FROM ab.release_actions WHERE experiment_id = %s AND status = ANY(%s)", (key, list(OPEN)))
+        return cur.fetchone()
+
+
+def open_window(conn: Any, key: str) -> dict | None:
+    """The open observation window of the stage the runtime was verified in, read-only."""
+
+    with _tx(conn) as cur:
+        cur.execute("SELECT * FROM ab.stage_windows WHERE experiment_id = %s AND closed_at IS NULL", (key,))
+        return cur.fetchone()
+
+
 def exposure(conn: Any, key: str) -> Exposure:
     with _tx(conn) as cur:
         return _exposure(cur, key)
@@ -580,5 +629,6 @@ def connect(dsn: str) -> Any:
 
 __all__ = ["Conflict", "Decided", "Experiment", "Exposure", "ExposureBlocked", "IntegrityError", "StaleVersion",
            "StoreError", "actions", "approve_action", "approve_policy", "claim", "classify_readback", "connect",
-           "decide", "expire_claims", "exposure", "finalize", "load", "migrate", "propose", "reconcile",
+           "decide", "expire_claims", "exposure", "finalize", "load", "migrate", "open_action", "open_window",
+           "propose", "reconcile",
            "record_artifact", "record_baseline", "register", "report", "withdraw"]

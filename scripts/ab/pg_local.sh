@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# AB-2.2 disposable PostgreSQL 17 for tests/abtest/test_store_pg.py. Laptop only, never production.
+# AB-2 disposable PostgreSQL 17 for the tests/abtest PostgreSQL tests (store, controller). Laptop only.
 #
 #   pg_local.sh up      start container ewallet-ab2-pg (data on tmpfs, no volume, loopback port only)
-#   pg_local.sh test    up, run the AB-2.2 store tests, always remove the container afterwards
+#   pg_local.sh test    up, run all tests/abtest (store and controller), always remove the container
 #   pg_local.sh down    remove only the container this script created (name AND label must match)
 #   pg_local.sh env-file
 #
@@ -57,7 +57,7 @@ case ${1:-} in
     trap down EXIT
     set -a; . "$ENV_FILE"; set +a
     cd "$ROOT"
-    uv run --locked --project infra/docker/llm-agent-tooling --group test python -m pytest -q tests/abtest/test_store_pg.py
+    uv run --locked --project infra/docker/llm-agent-tooling --group test python -m pytest -q tests/abtest
     ;;
   *) sed -n '2,12p' "$0"; exit 2 ;;
 esac
