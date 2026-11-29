@@ -237,6 +237,8 @@ class OpenAIToolPlanner:
         self._max_tool_calls = max_tool_calls
         # The built-in SYSTEM_PROMPT, or the registry-approved prompt (system_prompt_from_env).
         self._system_prompt = system_prompt
+        # AB-1 attribution: the sha256 of the exact system message this planner sends, put on the LLM span.
+        self.prompt_sha256 = hashlib.sha256(system_prompt.encode("utf-8")).hexdigest()
 
     def available(self) -> bool:
         return bool(self._key_reader().strip())
@@ -429,19 +431,22 @@ class ManagedPromptError(ValueError):
 
 def system_prompt_from_env(environ: Mapping[str, str] = os.environ, *,
                            prompt_dir: Path | None = None) -> str:
-    """``EWALLET_NL_PROMPT_SOURCE``: ``builtin`` (default, SYSTEM_PROMPT) or ``registry``.
+    """``EWALLET_NL_PROMPT_SOURCE``: ``builtin`` (default, SYSTEM_PROMPT), ``registry`` or ``langfuse``.
 
-    ``registry`` requires ``EWALLET_NL_PROMPT_VERSION`` (``<agent>/<version>``) and
+    ``registry`` and ``langfuse`` require ``EWALLET_NL_PROMPT_VERSION`` (``<agent>/<version>``) and
     ``EWALLET_NL_PROMPT_SHA256`` (pinned by Helm from the Git manifest). The mounted prompt is used
-    only when its metadata names that version, its source is the registry (not the pinned-Git
-    fallback) and its bytes hash to the pinned sha256. Anything else raises: no fallback to SYSTEM_PROMPT.
+    only when its metadata names that version, its source is exactly the configured one (never the
+    pinned-Git fallback) and its bytes hash to the pinned sha256. ``langfuse`` (AB-1) also requires
+    ``EWALLET_NL_PROMPT_LANGFUSE_NAME`` and ``EWALLET_NL_PROMPT_LANGFUSE_VERSION``, which the artifact
+    written by ops/llm_agent/prompt_langfuse.py must repeat. The Coordinator never calls Langfuse.
+    Anything else raises: no fallback to SYSTEM_PROMPT.
     """
 
     source = environ.get("EWALLET_NL_PROMPT_SOURCE", "builtin")
     if source == "builtin":
         return SYSTEM_PROMPT
-    if source != "registry":
-        raise ManagedPromptError("EWALLET_NL_PROMPT_SOURCE must be builtin or registry")
+    if source not in ("registry", "langfuse"):
+        raise ManagedPromptError("EWALLET_NL_PROMPT_SOURCE must be builtin, registry or langfuse")
     version = environ.get("EWALLET_NL_PROMPT_VERSION", "")
     expected = environ.get("EWALLET_NL_PROMPT_SHA256", "")
     if not _PROMPT_VERSION.fullmatch(version) or not re.fullmatch(r"[0-9a-f]{64}", expected):
@@ -454,14 +459,24 @@ def system_prompt_from_env(environ: Mapping[str, str] = os.environ, *,
         raise ManagedPromptError(f"managed prompt {version} is not mounted or unreadable") from exc
     if not isinstance(meta, dict) or f"{meta.get('agent')}/{meta.get('version')}" != version:
         raise ManagedPromptError(f"mounted prompt is not {version}")
-    if meta.get("source") != "registry":
-        raise ManagedPromptError("mounted prompt was not resolved from the Prompt Registry")
+    if meta.get("source") != source:
+        raise ManagedPromptError(f"mounted prompt was not resolved from the configured source {source}")
+    provenance: dict[str, object] = {}
+    if source == "langfuse":
+        name = environ.get("EWALLET_NL_PROMPT_LANGFUSE_NAME", "")
+        pinned = environ.get("EWALLET_NL_PROMPT_LANGFUSE_VERSION", "")
+        if not re.fullmatch(r"[A-Za-z0-9._/-]{1,255}", name) or not re.fullmatch(r"[1-9][0-9]{0,8}", pinned):
+            raise ManagedPromptError("EWALLET_NL_PROMPT_LANGFUSE_NAME and _VERSION must pin one Langfuse prompt")
+        got = meta.get("langfuse_version")
+        if meta.get("langfuse_name") != name or isinstance(got, bool) or got != int(pinned):
+            raise ManagedPromptError(f"mounted prompt is not Langfuse {name} version {pinned}")
+        provenance = {"langfuse_name": name, "langfuse_version": int(pinned)}
     digest = hashlib.sha256(content).hexdigest()
     if meta.get("sha256") != expected or digest != expected:
         raise ManagedPromptError(f"managed prompt {version} sha256 {digest} differs from the pinned {expected}")
     # Identity and checksum only; the prompt body is not logged.
-    print(json.dumps({"event": "nl_prompt.resolved", "prompt": version, "sha256": digest, "source": "registry"}),
-          file=sys.stderr)
+    print(json.dumps({"event": "nl_prompt.resolved", "prompt": version, "sha256": digest, "source": source,
+                      **provenance}), file=sys.stderr)
     return content.decode("utf-8")
 
 
@@ -659,6 +674,8 @@ async def plan(
     with tracer.start_as_current_span("g3.coordinator.nl_intake.llm_tool_selection") as span:
         span.set_attribute("gen_ai.operation.name", "chat")
         span.set_attribute("gen_ai.request.model", planner._model)
+        if getattr(planner, "prompt_sha256", ""):
+            span.set_attribute("ewallet.prompt.sha256", planner.prompt_sha256)
         selection = await planner.select(text)
         span.set_attribute("gen_ai.tool.name", selection.name)
         span.set_attribute("gen_ai.response.id", selection.response_id)

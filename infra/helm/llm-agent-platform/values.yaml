@@ -553,6 +553,9 @@ agents:
         managedPrompt:
           enabled: false
           version: fraud-coordinator-intake/v1
+          # AB-1: registry (agentregistry, default) or langfuse. Must equal the manifest entry's
+          # "provider"; langfuse needs the ConfigMap written by `ops/llm_agent/prompt_langfuse.py configmap`.
+          source: registry
       # C7.2: two model configurations for the tool-selection call, assigned per
       # conversation. Needs the routes in modelExperiments. Overlays: c7/.
       abExperiment:

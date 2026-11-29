@@ -136,6 +136,8 @@ def build_catalog(values: Mapping[str, Any], prompts_dir: Path, git_sha: str, *,
         versions = sorted(key.split("/", 1)[1] for key in manifest if key.split("/", 1)[0] == name) \
             if all_prompt_versions else [spec["promptVersion"]]
         for version in versions:
+            if manifest[f"{name}/{version}"].get("provider", "registry") != "registry":
+                continue  # AB-1: a Langfuse-provided version is never published to agentregistry
             documents.append(_prompt_document(name, version, spec["displayName"], manifest[f"{name}/{version}"],
                                               prompts_dir))
     # V2-P2: the BYO Coordinator's natural-language intake prompt (nl_intake.SYSTEM_PROMPT) is managed as its own
@@ -146,6 +148,8 @@ def build_catalog(values: Mapping[str, Any], prompts_dir: Path, git_sha: str, *,
         versions = sorted(key.split("/", 1)[1] for key in manifest if key.split("/", 1)[0] == name) \
             if all_prompt_versions else [pinned]
         for version in versions:
+            if manifest[f"{name}/{version}"].get("provider", "registry") != "registry":
+                continue  # AB-1: a Langfuse-provided version is never published to agentregistry
             documents.append(_prompt_document(name, version, "Fraud Coordinator natural-language intake",
                                               manifest[f"{name}/{version}"], prompts_dir))
     for server in sorted(values["mcpServers"]):

@@ -135,7 +135,8 @@ class ManagedPromptTests(unittest.TestCase):
             "no version pinned": ({**MANAGED, "EWALLET_NL_PROMPT_VERSION": ""}, directory),
             "other version": ({**MANAGED, "EWALLET_NL_PROMPT_VERSION": "fraud-coordinator-intake/v2"}, directory),
             "other sha256": ({**MANAGED, "EWALLET_NL_PROMPT_SHA256": "0" * 64}, directory),
-            "unknown source": ({**MANAGED, "EWALLET_NL_PROMPT_SOURCE": "langfuse"}, directory),
+            "langfuse source with a registry artifact": ({**MANAGED, "EWALLET_NL_PROMPT_SOURCE": "langfuse"}, directory),
+            "unknown source": ({**MANAGED, "EWALLET_NL_PROMPT_SOURCE": "latest"}, directory),
         }
         for label, (environ, path) in cases.items():
             with self.subTest(label), self.assertRaises(ManagedPromptError):

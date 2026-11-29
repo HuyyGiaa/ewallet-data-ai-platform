@@ -203,6 +203,9 @@ spec:
                sha256 are pinned here from prompts/manifest.json and re-checked by the agent at startup. */}}
         {{- $managedPrompt := and (index $nl "enabled") (dig "managedPrompt" "enabled" false $nl) }}
         {{- $promptKey := dig "managedPrompt" "version" "fraud-coordinator-intake/v1" $nl }}
+        {{- /* AB-1: source registry (default, unchanged) or langfuse. It must equal the manifest entry's
+               provider, so one approved prompt version never has two sources. */}}
+        {{- $nlPromptSource := dig "managedPrompt" "source" "registry" $nl }}
         {{- if $managedPrompt }}
         {{- if not $isCoordinator }}
         {{- fail "naturalLanguageIntake.managedPrompt is supported only on the Coordinator" }}
@@ -213,6 +216,20 @@ spec:
         {{- end }}
         {{- if ne (sha256sum ($.Files.Get (printf "prompts/%s" $pinned.path))) $pinned.sha256 }}
         {{- fail (printf "managed prompt %s does not match its manifest sha256" $promptKey) }}
+        {{- end }}
+        {{- if not (has $nlPromptSource (list "registry" "langfuse")) }}
+        {{- fail "naturalLanguageIntake.managedPrompt.source must be registry or langfuse" }}
+        {{- end }}
+        {{- if ne ($pinned.provider | default "registry") $nlPromptSource }}
+        {{- fail (printf "managed prompt %s is provided by %s, not %s" $promptKey ($pinned.provider | default "registry") $nlPromptSource) }}
+        {{- end }}
+        {{- if eq $nlPromptSource "langfuse" }}
+        {{- if not (and $pinned.langfuse_name $pinned.langfuse_version) }}
+        {{- fail (printf "managed prompt %s needs langfuse_name and langfuse_version in the manifest" $promptKey) }}
+        {{- end }}
+        {{- if or (lt (float64 $pinned.langfuse_version) 1.0) (ne (float64 (int $pinned.langfuse_version)) (float64 $pinned.langfuse_version)) }}
+        {{- fail (printf "managed prompt %s: langfuse_version must be one explicit version number" $promptKey) }}
+        {{- end }}
         {{- end }}
         {{- end }}
         {{- /* BYO is approved only for the Coordinator and feature-rag-specialist. */}}
@@ -254,11 +271,17 @@ spec:
           value: {{ index $nl "timeoutSeconds" | default 190 | quote }}
         {{- if $managedPrompt }}
         - name: EWALLET_NL_PROMPT_SOURCE
-          value: registry
+          value: {{ $nlPromptSource }}
         - name: EWALLET_NL_PROMPT_VERSION
           value: {{ $promptKey | quote }}
         - name: EWALLET_NL_PROMPT_SHA256
           value: {{ (index $manifest.prompts $promptKey).sha256 | quote }}
+        {{- if eq $nlPromptSource "langfuse" }}
+        - name: EWALLET_NL_PROMPT_LANGFUSE_NAME
+          value: {{ (index $manifest.prompts $promptKey).langfuse_name | quote }}
+        - name: EWALLET_NL_PROMPT_LANGFUSE_VERSION
+          value: {{ int (index $manifest.prompts $promptKey).langfuse_version | quote }}
+        {{- end }}
         {{- end }}
         {{- $ab := index $byo "abExperiment" | default dict }}
         {{- if (index $ab "enabled") }}

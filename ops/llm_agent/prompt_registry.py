@@ -61,6 +61,18 @@ class RegistryUnavailable(PromptRegistryError):
 
 
 GATE_PHASES = ("pre", "post")
+# AB-1: each Git-pinned prompt version names exactly one content provider. Entries without ``provider``
+# are agentregistry prompts (every entry before AB-1). A ``langfuse`` entry is resolved only by
+# ops/llm_agent/prompt_langfuse.py and is never read from, or required in, agentregistry, so no
+# approved prompt has two competing sources.
+PROVIDERS = ("registry", "langfuse")
+
+
+def provider_of(entry: dict) -> str:
+    provider = entry.get("provider", "registry")
+    if provider not in PROVIDERS:
+        raise PromptRegistryError(f"unknown prompt provider {provider!r}")
+    return provider
 
 
 @dataclass(frozen=True)
@@ -85,6 +97,8 @@ def resolve(registry: str, agent: str, version: str, *, prompts_dir: Path = PROM
     entry = manifest.get(f"{agent}/{version}")
     if entry is None:
         raise PromptRegistryError(f"{agent}/{version} is not in the Git prompt manifest")
+    if provider_of(entry) != "registry":
+        raise PromptRegistryError(f"{agent}/{version} is managed by {provider_of(entry)}, not the Prompt Registry")
     url = f"{_registry_url(registry)}/v0/prompts/{quote(agent)}-system/{quote(version)}"
     try:
         with opener(Request(url, headers={"Accept": "application/json"}), timeout=15) as response:
@@ -115,6 +129,14 @@ def verify_all(registry: str, *, prompts_dir: Path = PROMPTS,
     for key in sorted(manifest):
         agent, version = key.split("/", 1)
         try:
+            provider = provider_of(manifest[key])
+        except PromptRegistryError as error:   # an unsupported provider is never skipped as EXTERNAL
+            report[key] = f"MISMATCH: {error}"
+            continue
+        if provider != "registry":
+            report[key] = f"EXTERNAL: managed by {provider}"
+            continue
+        try:
             resolve(registry, agent, version, prompts_dir=prompts_dir, opener=opener)
             report[key] = "MATCH"
         except PromptNotPublished as error:
@@ -135,7 +157,7 @@ def gate(registry: str, phase: str, *, allow_tampered: bool = False, prompts_dir
     if phase not in GATE_PHASES:
         raise ValueError(f"phase must be one of {GATE_PHASES}")
     report = verify_all(registry, prompts_dir=prompts_dir, opener=opener)
-    allowed = {"MATCH"}
+    allowed = {"MATCH", "EXTERNAL"}
     if phase == "pre":
         allowed.add("NOT_PUBLISHED")
         if allow_tampered:
@@ -144,17 +166,25 @@ def gate(registry: str, phase: str, *, allow_tampered: bool = False, prompts_dir
     return ok, report
 
 
-def configmap(prompt: ResolvedPrompt, *, name: str, namespace: str) -> str:
+def configmap(prompt: ResolvedPrompt, *, name: str, namespace: str,
+              provenance: dict[str, str | int] | None = None) -> str:
+    """``provenance`` adds source-specific identity (AB-1: the Langfuse name and version) to both the
+    annotations and ``prompt.json``; a registry ConfigMap renders exactly as before."""
+
+    extra = dict(provenance or {})
+    annotations = {"ewallet.io/prompt-version": f"{prompt.agent}/{prompt.version}",
+                   "ewallet.io/prompt-sha256": prompt.sha256,
+                   "ewallet.io/prompt-source": prompt.source}
+    annotations.update({f"ewallet.io/prompt-{key.replace('_', '-')}": str(value) for key, value in extra.items()})
     return yaml.safe_dump({
         "apiVersion": "v1", "kind": "ConfigMap",
         "metadata": {"name": name, "namespace": namespace,
                      "labels": {"app.kubernetes.io/part-of": "ewallet-agents", "ewallet.io/agent": prompt.agent},
-                     "annotations": {"ewallet.io/prompt-version": f"{prompt.agent}/{prompt.version}",
-                                     "ewallet.io/prompt-sha256": prompt.sha256,
-                                     "ewallet.io/prompt-source": prompt.source}},
+                     "annotations": annotations},
         "data": {"system.md": prompt.text,
                  "prompt.json": json.dumps({"agent": prompt.agent, "version": prompt.version,
-                                            "sha256": prompt.sha256, "source": prompt.source}, sort_keys=True)},
+                                            "sha256": prompt.sha256, "source": prompt.source, **extra},
+                                           sort_keys=True)},
     }, sort_keys=False)
 
 
@@ -172,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "verify-all":
         report = verify_all(args.registry)
         print(json.dumps(report, indent=1, sort_keys=True))
-        return 0 if all(value == "MATCH" for value in report.values()) else 1
+        return 0 if all(value.split(":", 1)[0] in {"MATCH", "EXTERNAL"} for value in report.values()) else 1
     if args.command == "gate":
         if not args.phase:
             parser.error("gate requires --phase pre|post")
@@ -182,10 +212,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if ok else 1
     if args.command == "configmap":
         ok, report = gate(args.registry, "post")
-        unavailable = all(value.startswith("UNAVAILABLE") for value in report.values())
+        own = [value for value in report.values() if not value.startswith("EXTERNAL")]
+        unavailable = bool(own) and all(value.startswith("UNAVAILABLE") for value in own)
         if not ok and not (args.allow_fallback and unavailable):
             print("prompt_registry: M3 gate failed; refusing to render a ConfigMap: "
-                  + json.dumps({k: v for k, v in report.items() if v != "MATCH"}, sort_keys=True), file=sys.stderr)
+                  + json.dumps({k: v for k, v in report.items() if v.split(":", 1)[0] not in {"MATCH", "EXTERNAL"}},
+                               sort_keys=True), file=sys.stderr)
             return 1
     if not (args.agent and args.version):
         parser.error("--agent and --version are required")
