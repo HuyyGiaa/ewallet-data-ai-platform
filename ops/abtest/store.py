@@ -596,6 +596,13 @@ def reconcile(conn: Any, action_id: str, *, readback: Mapping[str, Any], control
         return _resolve(cur, exp, row, outcome, controller_id=controller_id, reconcile_readback=readback)
 
 
+def action_row(conn: Any, action_id: str) -> dict:
+    """One action, read-only (any role may read)."""
+
+    with _tx(conn) as cur:
+        return _action(cur, action_id, lock=False)
+
+
 def open_action(conn: Any, key: str) -> dict | None:
     """The one open action (PROPOSED, APPROVED, CLAIMED, REPORTED or UNKNOWN), read-only."""
 
@@ -628,7 +635,7 @@ def connect(dsn: str) -> Any:
 
 
 __all__ = ["Conflict", "Decided", "Experiment", "Exposure", "ExposureBlocked", "IntegrityError", "StaleVersion",
-           "StoreError", "actions", "approve_action", "approve_policy", "claim", "classify_readback", "connect",
+           "StoreError", "action_row", "actions", "approve_action", "approve_policy", "claim", "classify_readback", "connect",
            "decide", "expire_claims", "exposure", "finalize", "load", "migrate", "open_action", "open_window",
            "propose", "reconcile",
            "record_artifact", "record_baseline", "register", "report", "withdraw"]

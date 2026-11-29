@@ -134,7 +134,7 @@
       "mcp-agents",
       "llm-d-routing",
       "agents",
-      "prompt-management"
+      "prompt-management", "ab-testing"
     ],
     "ml": [
       "feast",
@@ -591,6 +591,22 @@
       "commands": [
         "uv run --locked --project infra/docker/llm-agent-tooling python -m unittest tests.llm_agent.test_registry_catalog tests.llm_agent.test_prompt_registry tests.llm_agent.test_registry_security_probe tests.llm_agent.test_agents_chart tests.llm_agent.test_managed_prompt_profile",
         "uv run --locked --project infra/docker/llm-agent-tooling --group test python -m pytest -q tests/llm_agent/test_ab1_langfuse_prompt.py tests/llm_agent/test_v2p2_managed_prompt.py"
+      ],
+      "build_artifact": null
+    },
+    "ab-testing": {
+      "maturity": "active",
+      "source_paths": [
+        "ops/abtest",
+        "tests/abtest",
+        "scripts/ab/pg_local.sh"
+      ],
+      "dependencies": [],
+      "python_projects": [
+        "infra/docker/llm-agent-tooling"
+      ],
+      "commands": [
+        "uv run --locked --project infra/docker/llm-agent-tooling --group test python -m pytest -q -rs tests/abtest"
       ],
       "build_artifact": null
     },
