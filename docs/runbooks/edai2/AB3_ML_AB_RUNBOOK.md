@@ -97,24 +97,28 @@ cat > $EV/rehearsal-only-numbers.json <<'JSON'
              {"category": "offline_quality", "metric": "labelled_eval.recall", "comparator": "delta_to_control_min", "bound": 0.0, "on_violation": "FAIL"},
              {"category": "offline_quality", "metric": "labelled_eval.calibration_ece", "comparator": "max", "bound": 0.05, "on_violation": "FAIL"}]},
   "PREPARED": {"min_duration_s": 10, "deadline_s": 900, "freshness_max_s": 30, "min_independent_samples": 30,
-   "rules": [{"category": "attribution", "metric": "arm_ready", "comparator": "min", "bound": 1, "on_violation": "FAIL"}]},
+   "rules": [{"category": "attribution", "metric": "arm_ready", "comparator": "min", "bound": 1, "on_violation": "FAIL", "scope": "all_arms"}]},
   "CANARY_10": {"min_duration_s": 10, "deadline_s": 900, "freshness_max_s": 30, "min_independent_samples": 30, "rules": [
-   {"category": "attribution", "metric": "arm_ready", "comparator": "min", "bound": 1, "on_violation": "FAIL"},
+   {"category": "attribution", "metric": "arm_ready", "comparator": "min", "bound": 1, "on_violation": "FAIL", "scope": "all_arms"},
    {"category": "fallback", "metric": "derived:fallback_rate", "comparator": "max", "bound": 0.05, "on_violation": "FAIL"},
    {"category": "operational", "metric": "error_rate", "comparator": "delta_to_control_max", "bound": 0.02, "on_violation": "FAIL"},
    {"category": "operational", "metric": "latency_p95_s", "comparator": "ratio_to_control_max", "bound": 3.0, "on_violation": "HOLD"},
+   {"category": "operational", "metric": "error_rate", "comparator": "max", "bound": 0.02, "on_violation": "FAIL", "scope": "active_arms"},
+   {"category": "operational", "metric": "latency_p95_s", "comparator": "max", "bound": 1.0, "on_violation": "HOLD", "scope": "active_arms"},
    {"category": "resource_cost", "metric": "cpu_cores", "comparator": "max", "bound": 2.0, "on_violation": "FAIL"}]},
   "AB_50": {"min_duration_s": 10, "deadline_s": 900, "freshness_max_s": 30, "min_independent_samples": 30, "rules": [
-   {"category": "attribution", "metric": "arm_ready", "comparator": "min", "bound": 1, "on_violation": "FAIL"},
+   {"category": "attribution", "metric": "arm_ready", "comparator": "min", "bound": 1, "on_violation": "FAIL", "scope": "all_arms"},
    {"category": "fallback", "metric": "derived:fallback_rate", "comparator": "max", "bound": 0.05, "on_violation": "FAIL"},
    {"category": "operational", "metric": "error_rate", "comparator": "delta_to_control_max", "bound": 0.02, "on_violation": "FAIL"},
    {"category": "operational", "metric": "latency_p95_s", "comparator": "ratio_to_control_max", "bound": 3.0, "on_violation": "HOLD"},
+   {"category": "operational", "metric": "error_rate", "comparator": "max", "bound": 0.02, "on_violation": "FAIL", "scope": "active_arms"},
+   {"category": "operational", "metric": "latency_p95_s", "comparator": "max", "bound": 1.0, "on_violation": "HOLD", "scope": "active_arms"},
    {"category": "resource_cost", "metric": "cpu_cores", "comparator": "max", "bound": 2.0, "on_violation": "FAIL"}]},
   "VERIFY_100": {"min_duration_s": 10, "deadline_s": 900, "freshness_max_s": 30, "min_independent_samples": 30, "rules": [
-   {"category": "attribution", "metric": "arm_ready", "comparator": "min", "bound": 1, "on_violation": "FAIL"},
+   {"category": "attribution", "metric": "arm_ready", "comparator": "min", "bound": 1, "on_violation": "FAIL", "scope": "all_arms"},
    {"category": "fallback", "metric": "derived:fallback_rate", "comparator": "max", "bound": 0.05, "on_violation": "FAIL"},
-   {"category": "operational", "metric": "error_rate", "comparator": "max", "bound": 0.02, "on_violation": "FAIL"},
-   {"category": "operational", "metric": "latency_p95_s", "comparator": "max", "bound": 1.0, "on_violation": "HOLD"},
+   {"category": "operational", "metric": "error_rate", "comparator": "max", "bound": 0.02, "on_violation": "FAIL", "scope": "active_arms"},
+   {"category": "operational", "metric": "latency_p95_s", "comparator": "max", "bound": 1.0, "on_violation": "HOLD", "scope": "active_arms"},
    {"category": "resource_cost", "metric": "cpu_cores", "comparator": "max", "bound": 2.0, "on_violation": "FAIL"}]}},
  "budget": {"max_total_duration_s": 14400, "limits": {}}, "approval_deadline_s": 3600, "envelope": []}
 JSON
@@ -122,6 +126,13 @@ JSON
 
 VERIFY_100 uses absolute operational bounds: the control then serves only sticky users, so a
 `delta_to_control` rule could stay without a control value and HOLD until the deadline.
+
+Rule scopes (AB-4 control-health fix, D1): `error_rate` and `latency_p95_s` hold for **every arm serving
+traffic** (`active_arms`) with the same rehearsal bounds VERIFY_100 already used (0.02, 1.0 s), so a degraded
+control can no longer make the relative rules pass; `arm_ready` holds for both arms (`all_arms`: the control
+must stay ready for a rollback); `cpu_cores` stays candidate-only. A relative rule now needs such a per-arm rule
+on its metric. The AB-3 rehearsal evidence of 2026-11-29 was produced before scopes existed (candidate-only
+semantics); it is kept unchanged.
 
 ## 4. Stack, database, baseline and the rollback drill
 

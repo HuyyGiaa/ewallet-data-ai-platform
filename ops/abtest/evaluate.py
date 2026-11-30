@@ -21,6 +21,16 @@ attribution violation or a spent budget → FAIL. A HOLD at or past the window d
 ``offline_quality`` is judged only on labelled offline artifacts bound to these arm identities, never on
 window telemetry.
 
+Both arms must be healthy (rule ``scope``, see ``policy``). An ``active_arms`` rule judges every arm serving
+traffic in the window (a positive weight, or requests served — sticky control conversations at VERIFY_100
+count); an ``all_arms`` rule judges both arms always (rollback readiness). A serving arm whose value is
+missing or stale → HOLD. A candidate violation → the rule's ``on_violation``; a **control** violation →
+HOLD ``CONTROL_UNHEALTHY`` (the comparison is invalid but the candidate is not at fault; a HOLD past the
+deadline still ends in a rollback). A relative rule needs a valid control reference — the control served
+requests in the window, passed every per-arm rule, and has a finite (for a ratio, positive) value; otherwise
+HOLD ``CONTROL_REFERENCE_INVALID``, so a degraded control never makes the candidate pass. FAIL outranks HOLD:
+a candidate hard FAIL is never suppressed by an unhealthy control; the result then carries both reasons.
+
 Missing evidence and wrong evidence are different. An artifact that is absent, unhashed, not yet
 integrity-checked, without identity metadata, unlabelled or too small is HOLD (``MISSING_*``,
 ``INTEGRITY_UNVERIFIED``, ``INSUFFICIENT_SAMPLES``). An artifact whose recomputed digest differs from its
@@ -35,7 +45,7 @@ from dataclasses import dataclass, field
 import math
 from typing import Literal, Mapping
 
-from ops.abtest.policy import Category, Comparator, ExperimentDefinition, Rule, StagePolicy
+from ops.abtest.policy import Category, Comparator, ExperimentDefinition, Rule, Scope, StagePolicy
 from ops.abtest.state import (CANDIDATE, CONTROL, STAGE_WEIGHTS, TRAFFIC_STAGES, Decision, State, TerminalReason,
                               TransitionError)
 from ops.experiments.ab_stats import split_check
@@ -155,6 +165,22 @@ class _Collector:
             self.add(rule.category.value, "RULE_VIOLATED", rule.on_violation,
                      f"{rule.metric} {rule.comparator.value} {rule.bound}: {compared:.6g}", *refs)
 
+    def arm_rule(self, rule: Rule, arm: str, value: float | None, refs: tuple[str, ...]) -> bool:
+        """One absolute rule on one arm; True when the arm satisfied it."""
+        if not _finite(value):
+            self.add(rule.category.value, "MISSING_OR_NON_FINITE", Decision.HOLD,
+                     f"{rule.metric}[{arm}] has no usable value", *refs)
+            return False
+        held, compared = _compare(rule, float(value), None)
+        detail = f"{rule.metric}[{arm}] {rule.comparator.value} {rule.bound}: {compared:.6g}"
+        if held:
+            self.add(rule.category.value, "RULE_PASS", Decision.PASS, detail, *refs)
+        elif arm == CONTROL:
+            self.add(rule.category.value, "CONTROL_UNHEALTHY", Decision.HOLD, detail, *refs)
+        else:
+            self.add(rule.category.value, "RULE_VIOLATED", rule.on_violation, detail, *refs)
+        return held
+
     def result(self, stage: State, deadline_expired: bool, policy_sha256: str) -> GateResult:
         decisions = {reason.decision for reason in self.reasons}
         if Decision.FAIL in decisions:
@@ -269,26 +295,50 @@ def evaluate_traffic(definition: ExperimentDefinition, state: State, evidence: T
         out.add(Category.ATTRIBUTION.value, "SPLIT_OK" if check.within_tolerance else "SPLIT_OUT_OF_TOLERANCE",
                 Decision.PASS if check.within_tolerance else Decision.FAIL,
                 f"new units {check.observed_percent} for {weights} (chi2 {check.chi_square})", evidence.counts_ref)
-    derived = _fallback_rate(evidence)
-    for rule in policy.rules:
-        if rule.metric == DERIVED_FALLBACK_RATE:
-            out.rule(rule, {CANDIDATE: derived, CONTROL: None}, (evidence.counts_ref,))
+    serving = {arm for arm in ARMS if any(c.served_arm == arm and c.requests > 0 for c in evidence.served)}
+    active = serving | {arm for arm in ARMS if weights[arm] > 0}
+    readings = {rule: _readings(out, rule, evidence, policy, verified_at=verified_at, now=now)
+                for rule in policy.rules}
+    control_healthy = True
+    for rule in (r for r in policy.rules if r.scope is not Scope.CANDIDATE):   # per-arm safety first
+        values, refs = readings[rule]
+        for arm in (ARMS if rule.scope is Scope.ALL_ARMS else [a for a in ARMS if a in active]):
+            healthy = out.arm_rule(rule, arm, values.get(arm), refs)
+            control_healthy = control_healthy and (healthy or arm != CONTROL)
+    for rule in (r for r in policy.rules if r.scope is Scope.CANDIDATE):
+        values, refs = readings[rule]
+        if rule.relative and not _valid_reference(rule, values.get(CONTROL), CONTROL in serving, control_healthy):
+            out.add(rule.category.value, "CONTROL_REFERENCE_INVALID", Decision.HOLD,
+                    f"{rule.metric}: the control is no valid reference (no served requests, unhealthy, missing "
+                    "or non-positive value)", *refs)
             continue
-        samples = evidence.metrics.get(rule.metric, {})
-        values: dict[str, float | None] = {}
-        refs: list[str] = []
-        for arm, sample in samples.items():
-            refs.append(sample.ref)
-            if _stale(sample, verified_at=verified_at, now=now, freshness_max_s=policy.freshness_max_s):
-                out.add(rule.category.value, "STALE_METRIC", Decision.HOLD, f"{rule.metric}[{arm}] is stale",
-                        sample.ref)
-                values[arm] = None
-            else:
-                values[arm] = sample.value
-        out.rule(rule, values, tuple(refs))
+        out.rule(rule, values, refs)
     _budget(out, definition, evidence, now=now, freshness_max_s=policy.freshness_max_s)
     deadline_s = definition.approval_deadline_s if state is State.PROMOTION_PENDING_APPROVAL else policy.deadline_s
     return out.result(state, now >= verified_at + deadline_s, definition.policy_sha256)
+
+
+def _readings(out: _Collector, rule: Rule, evidence: TrafficEvidence, policy: StagePolicy, *, verified_at: float,
+              now: float) -> tuple[dict[str, float | None], tuple[str, ...]]:
+    """The rule's per-arm values; a stale sample is HOLD and reads as missing."""
+    if rule.metric == DERIVED_FALLBACK_RATE:
+        return {CANDIDATE: _fallback_rate(evidence), CONTROL: None}, (evidence.counts_ref,)
+    values: dict[str, float | None] = {}
+    refs: list[str] = []
+    for arm, sample in evidence.metrics.get(rule.metric, {}).items():
+        refs.append(sample.ref)
+        if _stale(sample, verified_at=verified_at, now=now, freshness_max_s=policy.freshness_max_s):
+            out.add(rule.category.value, "STALE_METRIC", Decision.HOLD, f"{rule.metric}[{arm}] is stale", sample.ref)
+            values[arm] = None
+        else:
+            values[arm] = sample.value
+    return values, tuple(refs)
+
+
+def _valid_reference(rule: Rule, control: float | None, served: bool, healthy: bool) -> bool:
+    if not (served and healthy and _finite(control)):
+        return False
+    return rule.comparator is not Comparator.RATIO_TO_CONTROL_MAX or float(control) > 0
 
 
 def _attribution(out: _Collector, evidence: TrafficEvidence, weights: Mapping[str, int]) -> None:

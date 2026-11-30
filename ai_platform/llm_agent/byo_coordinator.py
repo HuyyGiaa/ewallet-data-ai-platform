@@ -10,7 +10,9 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 import json
+import hashlib
 import logging
+import re
 import os
 from threading import Event, Lock
 import time
@@ -30,9 +32,15 @@ from opentelemetry import propagate, trace
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
 from ai_platform.llm_agent.business_request import a2a_message_send
+from ai_platform.inference.ab_assignment import AssignmentStoreError
+from ai_platform.llm_agent.agent_ab import ARM_OF, CANDIDATE, ExperimentPlanner
 from ai_platform.llm_agent.agent_metrics import (
     ab_outcome,
+    initialize_llm_ab,
+    llm_ab_outcome,
     record_agent_ab,
+    record_llm_ab,
+    record_llm_ab_new_unit,
     InflightTrackingExecutor,
     initialize as initialize_agent_metrics,
     record_invocation,
@@ -212,6 +220,24 @@ class CoordinatorExecutor(AgentExecutor):
         self._lock = Lock()
         self._tracer = trace.get_tracer(__name__)
 
+    def _llm_experiment(self) -> ExperimentPlanner | None:
+        """The AB-4 LLM inference experiment, when one is configured."""
+        planner = self._planner
+        if isinstance(planner, ExperimentPlanner) and planner.experiment.kind == "llm":
+            return planner
+        return None
+
+    async def start_experiment(self) -> None:
+        """Zero-initialise the experiment's series; a PREPARED config creates its exposure history."""
+        experiment = self._llm_experiment()
+        if experiment is None:
+            return
+        initialize_llm_ab(experiment.experiment.experiment_id)
+        try:
+            await experiment.initialize()
+        except AssignmentStoreError:
+            LOGGER.warning("AB-4 exposure history could not be initialised (the readback stays unknown)")
+
     def _ensure_runtime(self) -> tuple[ProgrammaticCoordinator, IdempotencyScope]:
         """Initialize production Redis wiring lazily, without a memory fallback."""
 
@@ -271,7 +297,22 @@ class CoordinatorExecutor(AgentExecutor):
             TaskState.working,
             message=_agent_message("Đang dùng LLM (agentgateway → vLLM) để chọn công cụ và trích xuất tham số giao dịch…"),
         )
-        planner = self._planner.for_context(context.context_id or "")
+        experiment = self._llm_experiment()
+        assignment = None
+        store_fallback = False
+        if experiment is not None:
+            # AB-4: sticky caller-side alias selection; the candidate attempt is counted before it is sent
+            assignment = await experiment.assign(context.context_id or "")
+            planner = assignment.planner
+            if assignment.created:
+                record_llm_ab_new_unit(experiment.experiment.experiment_id, assignment.arm)
+            if assignment.variant == CANDIDATE:
+                try:
+                    await experiment.count_candidate_attempt()
+                except AssignmentStoreError:
+                    planner, store_fallback = experiment.baseline(), True
+        else:
+            planner = self._planner.for_context(context.context_id or "")
         started = time.perf_counter()
         planning = plan_workflow if self._multi_capability else plan_intake
         task = asyncio.create_task(planning(
@@ -290,6 +331,14 @@ class CoordinatorExecutor(AgentExecutor):
                 record_agent_ab(
                     planner.variant, ab_outcome(failure.code), latency_seconds=time.perf_counter() - started
                 )
+            if assignment is not None:
+                # no answer to attribute: the attempted route (the control when the store forced a fallback)
+                served = "control" if store_fallback else assignment.arm
+                record_llm_ab(experiment.experiment.experiment_id, cohort=assignment.cohort,
+                              assigned_arm=assignment.arm, served_arm=served, fallback=store_fallback,
+                              outcome=llm_ab_outcome(failure.code, getattr(failure, "http_status", None),
+                                                     getattr(failure, "backend", "")),
+                              latency_seconds=time.perf_counter() - started)
             raise
         finally:
             with self._lock:
@@ -300,6 +349,13 @@ class CoordinatorExecutor(AgentExecutor):
                 selection.variant, ab_outcome(None), latency_seconds=time.perf_counter() - started,
                 prompt_tokens=selection.prompt_tokens, completion_tokens=selection.completion_tokens,
             )
+        if assignment is not None:
+            answered = experiment.attribute(assignment.variant, selection.served_model, selection.backend)
+            record_llm_ab(experiment.experiment.experiment_id, cohort=assignment.cohort,
+                          assigned_arm=assignment.arm, served_arm=answered.served_arm,
+                          fallback=answered.fallback or store_fallback, outcome="success",
+                          latency_seconds=time.perf_counter() - started, prompt_tokens=selection.prompt_tokens,
+                          completion_tokens=selection.completion_tokens, version_mismatch=answered.version_mismatch)
         target = getattr(intake.request, "target_agent", "feature-rag-specialist,drift-specialist")
         sources = getattr(intake, "sources", {"fraud-evidence": "llm"})
         audit(
@@ -518,6 +574,49 @@ def agent_card() -> AgentCard:
     )
 
 
+EXPERIMENT_KEY = re.compile(r"^[a-z0-9][a-z0-9-]{2,62}\.r[1-9][0-9]*$")
+
+
+def llm_runtime_view(executor: "CoordinatorExecutor"):
+    """What the Coordinator runs for AB-4: routing (aliases, weights, expected identities), prompt pin, stamp."""
+    raw = os.getenv("EWALLET_AGENT_AB_CONFIG", "").strip()
+    config_sha256 = hashlib.sha256(raw.encode()).hexdigest() if raw else None
+    store = None
+    url = os.getenv("EWALLET_AB_ASSIGNMENT_REDIS_URL", "").strip()
+    if url:
+        import redis.asyncio
+
+        from ai_platform.inference.ab_assignment import RedisAssignmentStore
+        store = RedisAssignmentStore(redis.asyncio.Redis.from_url(url, socket_timeout=1.0))
+    prompt = {"source": os.getenv("EWALLET_NL_PROMPT_SOURCE", "builtin"),
+              "version": os.getenv("EWALLET_NL_PROMPT_VERSION") or None,
+              "sha256": os.getenv("EWALLET_NL_PROMPT_SHA256") or None,
+              "langfuse_version": os.getenv("EWALLET_NL_PROMPT_LANGFUSE_VERSION") or None}
+
+    async def read(experiment_key: str | None) -> dict:
+        planner = executor._llm_experiment()
+        exp = planner.experiment if planner is not None else None
+        arms = None if exp is None else {
+            ARM_OF[v.name]: {"alias": v.model, "served_model": v.served_model, "backend": v.backend,
+                             "weight": v.weight, "temperature": v.temperature, "max_tokens": v.max_tokens}
+            for v in exp.variants}
+        name = experiment_key or (exp.experiment_id if exp else None)
+        requests = None
+        if store is not None and name:
+            try:
+                requests = await store.candidate_requests(name)
+            except AssignmentStoreError:
+                requests = None   # unknown, never 0
+        model = getattr(executor._planner, "_model", None) if exp is None else None
+        return {"execution_id": os.getenv("EWALLET_RUNTIME_EXECUTION_ID") or None,
+                "experiment": exp.experiment_id if exp else None, "revision": exp.revision if exp else None,
+                "salt": exp.salt if exp else None, "arms": arms, "model": model, "prompt": prompt,
+                "config_sha256": config_sha256, "candidate_requests": requests,
+                "candidate_requests_experiment": name if store is not None else None}
+
+    return read
+
+
 def build_app(
     *,
     task_store: TaskStore | None = None,
@@ -540,6 +639,9 @@ def build_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if isinstance(effective_executor, CoordinatorExecutor):
+            await effective_executor.start_experiment()
+            flush_agent_metrics()
         yield
         if resources.controller_client is not None:
             await resources.controller_client.aclose()
@@ -562,6 +664,16 @@ def build_app(
         return PlainTextResponse("READY")
 
     app.add_api_route("/ready", ready, methods=["GET"])
+    if isinstance(effective_executor, CoordinatorExecutor):
+        view = llm_runtime_view(effective_executor)
+
+        async def runtime(experiment: str | None = None):
+            """Read-only AB-4 readback: the running LLM A/B config, its stamp and durable exposure count."""
+            if experiment is not None and not EXPERIMENT_KEY.fullmatch(experiment):
+                return PlainTextResponse("experiment must be an experiment key", status_code=422)
+            return await view(experiment)
+
+        app.add_api_route("/v1/runtime", runtime, methods=["GET"])
     A2AFastAPIApplication(
         agent_card=agent_card(),
         http_handler=request_handler,

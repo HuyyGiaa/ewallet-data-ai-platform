@@ -188,7 +188,10 @@ class FakeReader:
         stage = State(window["stage"])
         weights = dict(zip(("control", "candidate"), STAGE_WEIGHTS[stage]))
         units = self.overrides.get("new_units", {arm: 10 * w for arm, w in weights.items()})
-        served = self.overrides.get("served", tuple(ServedCount("new", a, a, False, n * 3) for a, n in units.items() if n))
+        default = tuple(ServedCount("new", a, a, False, n * 3) for a, n in units.items() if n)
+        if weights["control"] == 0:   # VERIFY_100: the control still serves its sticky conversations (a reference)
+            default += (ServedCount("sticky", "control", "control", False, 300),)
+        served = self.overrides.get("served", default)
         seen = now - self.metric_age
         values = {"served_version_match": (1, 1), "error_rate": (0.01, 0.012), "latency_p95_s": (0.2, 0.22),
                   "cpu_cores": (1.0, 1.1), **self.overrides.get("metrics", {})}

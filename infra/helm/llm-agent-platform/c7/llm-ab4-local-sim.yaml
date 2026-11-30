@@ -1,0 +1,13 @@
+# AB-4 LOCAL REHEARSAL ONLY (ops/abtest/llm_local.py): the candidate route points at the PROTOCOL SIMULATION
+# (scripts/ab/llm_candidate_sim.py, served model ab4-protocol-sim). It is not Qwen3-8B and measures nothing
+# about model quality. The client-visible alias ewallet-fraud-llm-candidate has one target at weight 100, so the
+# gateway can never fall back from it to the CPU control; the Coordinator selects the alias per conversation
+# (ai_platform/llm_agent/agent_ab.py, kind "llm"). The control alias stays the Global ModelConfig model.
+modelExperiments:
+  enabled: true
+  models:
+    - {name: ewallet-llm-ab4-candidate, servedModel: ab4-protocol-sim, service: vllm-candidate, backendLabel: ab4-protocol-sim}
+  virtualModels:
+    - name: ewallet-fraud-llm-candidate
+      targets:
+        - {model: ewallet-llm-ab4-candidate, weight: 100}

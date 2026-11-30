@@ -23,6 +23,14 @@ Category coverage: OFFLINE_EVAL needs labelled ``offline_quality`` rules; traffi
 ``offline_quality`` (synthetic or operational traffic is no evidence of quality); LLM and Agent also
 need ``safety`` rules offline and in every traffic stage. ``evidence`` is carried by every stage's
 ``min_duration_s``, ``freshness_max_s`` and ``min_independent_samples``.
+
+Rule scope (traffic stages): an absolute rule (``max``/``min``) judges the candidate unless its optional
+``scope`` says otherwise — ``active_arms`` judges every arm serving traffic in the window (operational safety:
+errors, rate limiting, latency), ``all_arms`` judges both arms always (rollback readiness, e.g. backend
+availability). A relative rule compares the candidate with the control and stays ``candidate``; it needs an
+``active_arms``/``all_arms`` rule on the same metric, so the control is a valid reference and the candidate has an
+absolute gate of its own. Offline rules and derived metrics are candidate-scoped. An omitted ``scope`` means
+``candidate`` and is left out of ``policy_sha256``, so policies written before scopes keep their hash.
 """
 
 from __future__ import annotations
@@ -63,9 +71,15 @@ class Category(str, Enum):
     EVIDENCE = "evidence"
 
 
+class Scope(str, Enum):
+    CANDIDATE = "candidate"        # the candidate only: its quality, identity or its own resources
+    ACTIVE_ARMS = "active_arms"    # every arm serving traffic in the window: operational safety
+    ALL_ARMS = "all_arms"          # both arms always: rollback readiness (the control must stay servable)
+
+
 class Comparator(str, Enum):
-    MAX = "max"                                     # candidate value ≤ bound
-    MIN = "min"                                     # candidate value ≥ bound
+    MAX = "max"                                     # each scoped arm's value ≤ bound
+    MIN = "min"                                     # each scoped arm's value ≥ bound
     RATIO_TO_CONTROL_MAX = "ratio_to_control_max"   # candidate / control ≤ bound
     DELTA_TO_CONTROL_MAX = "delta_to_control_max"   # candidate − control ≤ bound
     DELTA_TO_CONTROL_MIN = "delta_to_control_min"   # candidate − control ≥ bound (non-inferiority)
@@ -112,20 +126,28 @@ class Rule:
     comparator: Comparator
     bound: float
     on_violation: Decision
+    scope: Scope = Scope.CANDIDATE
+
+    @property
+    def relative(self) -> bool:
+        return self.comparator not in (Comparator.MAX, Comparator.MIN)
 
     @classmethod
     def from_mapping(cls, raw: Any, where: str) -> "Rule":
-        raw = _keys(raw, where, {"category", "metric", "comparator", "bound", "on_violation"})
+        raw = _keys(raw, where, {"category", "metric", "comparator", "bound", "on_violation"}, frozenset({"scope"}))
         try:
             category, comparator = Category(raw["category"]), Comparator(raw["comparator"])
-            violation = Decision(raw["on_violation"])
+            violation, scope = Decision(raw["on_violation"]), Scope(raw.get("scope", Scope.CANDIDATE.value))
         except ValueError as error:
             raise PolicyError(f"{where}: {error}") from error
         if violation is Decision.PASS:
             raise PolicyError(f"{where}: on_violation must be FAIL or HOLD")
         if not isinstance(raw["metric"], str) or not raw["metric"]:
             raise PolicyError(f"{where}: metric must be named")
-        return cls(category, raw["metric"], comparator, _number(raw["bound"], f"{where}.bound"), violation)
+        rule = cls(category, raw["metric"], comparator, _number(raw["bound"], f"{where}.bound"), violation, scope)
+        if scope is not Scope.CANDIDATE and (rule.relative or rule.metric.startswith("derived:")):
+            raise PolicyError(f"{where}: a relative or derived rule compares the candidate; scope must be candidate")
+        return rule
 
 
 @dataclass(frozen=True)
@@ -302,6 +324,14 @@ class ExperimentDefinition:
                 raise PolicyError(f"{stage.value}: offline_quality is judged only on labelled offline artifacts")
             if stage in TRAFFIC_STAGES and not needed <= categories:
                 raise PolicyError(f"{stage.value} is missing {sorted(c.value for c in needed - categories)} rules")
+            rules = self.stages[stage].rules
+            per_arm = {r.metric for r in rules if r.scope is not Scope.CANDIDATE}
+            for rule in rules:
+                if rule.relative and rule.metric not in per_arm:
+                    raise PolicyError(f"{stage.value}: relative rule on {rule.metric} needs an active_arms or "
+                                      "all_arms rule on the same metric (a valid control reference)")
+        if any(r.scope is not Scope.CANDIDATE for r in self.stages[State.OFFLINE_EVAL].rules):
+            raise PolicyError("OFFLINE_EVAL rules compare labelled artifacts; their scope is candidate")
 
     def _check_budget(self) -> None:
         required = set(REQUIRED_BUDGET[self.kind])
@@ -362,7 +392,8 @@ def _stage_plain(policy: StagePolicy) -> dict[str, Any]:
     return {"min_duration_s": policy.min_duration_s, "deadline_s": policy.deadline_s,
             "freshness_max_s": policy.freshness_max_s, "min_independent_samples": policy.min_independent_samples,
             "rules": [{"category": r.category, "metric": r.metric, "comparator": r.comparator, "bound": r.bound,
-                       "on_violation": r.on_violation} for r in policy.rules]}
+                       "on_violation": r.on_violation,
+                       **({} if r.scope is Scope.CANDIDATE else {"scope": r.scope})} for r in policy.rules]}
 
 
 def _freeze_stages(stages: Mapping[State, StagePolicy]) -> Mapping[State, StagePolicy]:

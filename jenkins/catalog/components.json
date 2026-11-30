@@ -604,6 +604,10 @@
         "tests/abtest",
         "scripts/ab/pg_local.sh",
         "scripts/ab/ml_feast_fixture.py",
+        "scripts/ab/llm_candidate_sim.py",
+        "scripts/ab/ab4_prompt_artifact.py",
+        "infra/helm/llm-agent-platform/c7/llm-ab4-local-sim.yaml",
+        "infra/helm/llm-agent-platform/c7/llm-ab4-qwen3-8b-l4.yaml",
         "ops/experiments/ml_ab_register_local.py",
         "ops/experiments/ml_ab_alias_local.py"
       ],
@@ -635,6 +639,8 @@
         "ai_platform/llm_agent/redis_idempotency.py",
         "ai_platform/llm_agent/agent_ab.py",
         "tests/llm_agent/test_agent_ab.py",
+        "tests/llm_agent/test_ab4_llm_ab.py",
+        "ai_platform/inference/ab_assignment.py",
         "tests/llm_agent/test_b1_f6_card_masking.py",
         "tests/llm_agent/test_r8_pii_screen.py",
         "tests/llm_agent/test_c5_mcp_failover.py",
@@ -658,7 +664,7 @@
         "infra/docker/llm-agent-tooling"
       ],
       "commands": [
-        "uv run --locked --project infra/docker/g3-byo-coordinator python -m unittest tests.llm_agent.test_g3_byo_coordinator tests.llm_agent.test_g3_byo_feature_rag_specialist tests.llm_agent.test_g3_durable_idempotency tests.llm_agent.test_n11_nl_intake tests.llm_agent.test_n11_a2a_streaming tests.llm_agent.test_n11_audit_logs tests.llm_agent.test_n12_agent_telemetry tests.llm_agent.test_agent_ab tests.llm_agent.test_b1_f6_card_masking tests.llm_agent.test_r8_pii_screen",
+        "uv run --locked --project infra/docker/g3-byo-coordinator python -m unittest tests.llm_agent.test_g3_byo_coordinator tests.llm_agent.test_g3_byo_feature_rag_specialist tests.llm_agent.test_g3_durable_idempotency tests.llm_agent.test_n11_nl_intake tests.llm_agent.test_n11_a2a_streaming tests.llm_agent.test_n11_audit_logs tests.llm_agent.test_n12_agent_telemetry tests.llm_agent.test_agent_ab tests.llm_agent.test_ab4_llm_ab tests.llm_agent.test_b1_f6_card_masking tests.llm_agent.test_r8_pii_screen",
         "uv run --locked --project infra/docker/g3-byo-coordinator --group test python -m pytest -q tests/llm_agent/test_c5_mcp_failover.py tests/property/test_prompt_safety_properties.py tests/property/test_card_masking_regression.py tests/llm_agent/test_agi_workflow_intake.py tests/llm_agent/test_agi_drift_specialist.py tests/llm_agent/test_agi_end_to_end.py tests/llm_agent/test_agi_tools.py tests/llm_agent/test_agent_platform_completion.py",
         "uv run --locked --project infra/docker/llm-agent-tooling python -m unittest tests.llm_agent.test_g3_business_request tests.llm_agent.test_g3_orchestration tests.llm_agent.test_g3_programmatic_coordinator tests.llm_agent.test_g3_runtime_config tests.llm_agent.test_n11_chart tests.llm_agent.test_n12_chart"
       ],

@@ -41,6 +41,8 @@ def evidence(state: State = State.AB_50, *, new_units=None, served=None, kind: s
         new_units = {arm: 10 * weight for arm, weight in weights.items()}   # exactly on split, ≥ 100 per positive arm
     if served is None:
         served = tuple(ServedCount("new", arm, arm, False, units * 3) for arm, units in new_units.items() if units)
+        if weights["control"] == 0:   # VERIFY_100: the control still serves its sticky conversations (a reference)
+            served += (ServedCount("sticky", "control", "control", False, 300),)
     if usage is None:
         usage = {"ml": {}, "llm": {"gpu_hours": Sample(1.0, NOW - 10, "billing://gpu")},
                  "agent": {"llm_tokens": Sample(1000, NOW - 10, "prom://tokens")}}[kind]
@@ -126,6 +128,14 @@ class TrafficGateTests(unittest.TestCase):
                 with self.subTest(kind=kind, stage=state.value):
                     result = self.gate(state, evidence(state, kind=kind), kind)
                     self.assertIs(result.decision, Decision.PASS, [r for r in result.reasons if r.decision != Decision.PASS])
+
+    def test_a_degraded_control_never_lets_a_relative_rule_pass(self):
+        for kind in ("ml", "llm", "agent"):          # the AB-2 default: error delta 0.02 + per-arm error max 0.1
+            with self.subTest(kind=kind):
+                ev = evidence(kind=kind, metric_values=metrics(kind, error_rate=(1.0, 0.05)))
+                result = self.gate(State.AB_50, ev, kind)
+                self.assertIs(result.decision, Decision.HOLD)
+                self.assertTrue({"CONTROL_UNHEALTHY", "CONTROL_REFERENCE_INVALID"} <= codes(result))
 
     def test_sample_floor_counts_independent_units_not_requests(self):
         few_units = {"control": 90, "candidate": 10}   # floor is 50 per positive arm

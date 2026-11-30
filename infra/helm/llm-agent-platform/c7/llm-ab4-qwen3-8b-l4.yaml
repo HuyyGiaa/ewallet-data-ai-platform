@@ -1,0 +1,28 @@
+# AB-4 (STATIC PREPARATION — NOT APPLIED; GKE_NOT_RUN, OWNER_APPROVAL_REQUIRED): Qwen3-0.6B on CPU (control,
+# unchanged) against Qwen3-8B on one NVIDIA L4 24 GB (candidate) behind the same authenticated agentgateway.
+# Two full deployment configurations: model and hardware differ together, so a result never attributes a
+# difference to model size alone. The Coordinator assigns each conversation (context_id) and requests the
+# arm's alias; the candidate alias has exactly one target, so no priority fallback can serve it from the CPU.
+# vllmCandidate.image (model-inside-image, built through Jenkins) and modelPath must be set to the approved
+# digest and the pinned Qwen/Qwen3-8B revision before any render that is applied.
+modelExperiments:
+  enabled: true
+  models:
+    - {name: ewallet-llm-qwen3-8b-l4, servedModel: ewallet-fraud-llm-8b, service: vllm-candidate, backendLabel: qwen3-8b-l4}
+  virtualModels:
+    - name: ewallet-fraud-llm-candidate
+      targets:
+        - {model: ewallet-llm-qwen3-8b-l4, weight: 100}
+vllmCandidate:
+  enabled: true
+  accelerator: gpu
+  modelPath: /models/Qwen3-8B/REVISION_REQUIRED
+  servedModelName: ewallet-fraud-llm-8b
+  nodeSelector:
+    cloud.google.com/gke-accelerator: nvidia-l4
+  tolerations:
+    - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+  resources:
+    # g2-standard-8 (8 vCPU / 32 GiB) or larger: Qwen3-8B bf16 weights are ~16 GiB of the L4's 24 GiB.
+    requests: {cpu: "3", memory: 20Gi, nvidia.com/gpu: 1}
+    limits: {cpu: "6", memory: 26Gi, nvidia.com/gpu: 1}

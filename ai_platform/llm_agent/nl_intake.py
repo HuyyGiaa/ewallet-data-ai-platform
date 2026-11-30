@@ -28,7 +28,7 @@ from opentelemetry import propagate, trace
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ai_platform.inference.schemas import FraudPredictionRequest
-from ai_platform.llm_agent.agent_ab import AgentExperiment, ExperimentPlanner
+from ai_platform.llm_agent.agent_ab import AgentExperiment, AgentExperimentError, ExperimentPlanner
 from ai_platform.llm_agent.business_request import G3BusinessRequest
 from ai_platform.llm_agent.business_request import is_typed_wire_text as _is_typed_wire_text
 from ai_platform.llm_agent.model_config import (
@@ -123,12 +123,17 @@ _POLICY_WORDS = re.compile(r"chính sách|policy|trích dẫn|citation|quy đị
 _ID_FIELDS = ("transaction_id", "user_id", "account_id", "device_id", "merchant_id", "counterparty_account_id")
 
 
+BACKEND_HEADER = "x-ewallet-backend"   # the agentgateway route that answered (set per backend route)
+
+
 class IntakeFailure(ValueError):
     """Stable, user-visible rejection; never carries backend or LLM output."""
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, *, http_status: int | None = None, backend: str = "") -> None:
         super().__init__(message)
         self.code = code
+        self.http_status = http_status   # the gateway status behind llm_unavailable (429, 503, ...), for telemetry
+        self.backend = backend           # the route label of an error response; empty = the gateway itself answered
 
 
 class InvestigateArguments(BaseModel):
@@ -288,7 +293,9 @@ class OpenAIToolPlanner:
         except httpx.HTTPError as exc:
             raise IntakeFailure("llm_unavailable", "LLM gateway request failed") from exc
         if response.status_code != 200:
-            raise IntakeFailure("llm_unavailable", f"LLM gateway returned HTTP {response.status_code}")
+            raise IntakeFailure("llm_unavailable", f"LLM gateway returned HTTP {response.status_code}",
+                                http_status=response.status_code,
+                                backend=response.headers.get(BACKEND_HEADER, "")[:64])
         if len(response.content) > MAX_LLM_RESPONSE_BYTES:
             raise IntakeFailure("llm_response_too_large", "LLM response exceeds its byte budget")
         try:
@@ -326,7 +333,7 @@ class OpenAIToolPlanner:
             completion_tokens=int(usage.get("completion_tokens") or 0),
             variant=self.variant,
             served_model=str(payload.get("model", ""))[:128],
-            backend=response.headers.get("x-ewallet-backend", "")[:64],
+            backend=response.headers.get(BACKEND_HEADER, "")[:64],
         )
 
     async def select(self, text: str) -> ToolSelection:
@@ -366,8 +373,19 @@ class OpenAIToolPlanner:
             completion_tokens=int(usage.get("completion_tokens") or 0),
             variant=self.variant,
             served_model=str(payload.get("model", ""))[:128],
-            backend=response.headers.get("x-ewallet-backend", "")[:64],
+            backend=response.headers.get(BACKEND_HEADER, "")[:64],
         )
+
+
+def assignment_store_from_env():
+    """The sticky-assignment store (AB-3/AB-4): ``EWALLET_AB_ASSIGNMENT_REDIS_URL``, never logged."""
+    url = os.getenv("EWALLET_AB_ASSIGNMENT_REDIS_URL", "").strip()
+    if not url:
+        raise AgentExperimentError("a sticky experiment needs EWALLET_AB_ASSIGNMENT_REDIS_URL")
+    import redis.asyncio
+
+    from ai_platform.inference.ab_assignment import RedisAssignmentStore
+    return RedisAssignmentStore(redis.asyncio.Redis.from_url(url, socket_timeout=1.0))
 
 
 def planner_from_env(
@@ -397,6 +415,12 @@ def planner_from_env(
     raw_experiment = os.getenv("EWALLET_AGENT_AB_CONFIG", "").strip()
     if raw_experiment:
         experiment = AgentExperiment.from_json(raw_experiment)
+        store = None
+        if experiment.sticky:
+            store = assignment_store_from_env()
+        if experiment.kind == "llm" and experiment.variants[0].model != model:
+            # AB-4: the Global ModelConfig stays authoritative: its model is the control arm's alias
+            raise AgentExperimentError("the LLM A/B control alias must be the Global ModelConfig model")
         return ExperimentPlanner(
             experiment,
             {
@@ -413,6 +437,7 @@ def planner_from_env(
                 )
                 for variant in experiment.variants
             },
+            store=store,
         )
     return OpenAIToolPlanner(base_url=base_url, model=model, timeout_seconds=timeout_seconds,
                              tools=tools, max_tool_calls=max_tool_calls, system_prompt=system_prompt)

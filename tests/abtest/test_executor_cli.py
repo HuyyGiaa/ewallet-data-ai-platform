@@ -8,6 +8,7 @@ fixture, planner, fake runtime and readback is TEST-ONLY; nothing reaches a clus
 from __future__ import annotations
 
 import contextlib
+from dataclasses import dataclass
 import io
 import json
 import os
@@ -16,11 +17,12 @@ import shutil
 import tempfile
 import threading
 import time
+from typing import Any, Callable, Mapping
 import unittest
 from urllib.parse import urlsplit, urlunsplit
 import uuid
 
-from ops.abtest import cli
+from ops.abtest import cli, local_runtime
 from ops.abtest import controller as ctl
 from ops.abtest import executor as ex
 from ops.abtest import store
@@ -143,6 +145,16 @@ class CliGuardTests(unittest.TestCase):
 
 
 @unittest.skipUnless(DSN, "needs AB_PG_TEST_DSN (scripts/ab/pg_local.sh test)")
+@dataclass
+class ServingExecutor(ex.FakeExecutor):
+    """The fake executor with the shared D2 serving verification on its readback (as ml_local/llm_local do)."""
+
+    probe: Callable[[], local_runtime.ServingHealth] = lambda: local_runtime.ServingHealth(True)
+
+    def readback(self, action: ex.ClaimedAction) -> Mapping[str, Any]:
+        return local_runtime.verify_serving(super().readback(action), action, self.probe)
+
+
 class WorkflowTests(PgCase):
     def setUp(self) -> None:
         super().setUp()
@@ -237,6 +249,34 @@ class WorkflowTests(PgCase):
         self.assertEqual(self.action(result.action_id)["target_runtime"], BASELINE)
         self.assertIs(self.step(key).state_after, State.ROLLED_BACK)
         self.assertEqual(self.runtime.current, BASELINE)
+
+    def test_c2_rollback_routing_without_a_healthy_control_is_no_recovery(self):
+        """D2: the route back to the control is verified, the control's serving is not → UNKNOWN →
+        RECONCILE_REQUIRED; the rollback is never run twice; a reconcile resolves it only once the control serves."""
+        key = self.offline()
+        self.advance(key, State.CANARY_10)
+        self.tick(key)
+        self.reader.overrides = {"metrics": {"error_rate": (0.01, 0.09)}}
+        rollback = self.tick(key).action_id
+        self.approve(rollback)
+        health = [local_runtime.ServingHealth(False, "rate_limited", {"status": 429})]
+        executor = ServingExecutor(self.runtime, probe=lambda: health[0])
+        report = ex.execute(self.executor, rollback, executor, lease_seconds=60)
+        self.assertEqual(self.runtime.current, BASELINE)                                # routing really restored
+        self.assertEqual((report.readback["conclusive"], report.readback["routing_verified"],
+                          report.readback["control_serving"]["problem"]), (False, True, "rate_limited"))
+        result = self.tick(key)
+        self.assertEqual((result.state_after, self.action(rollback)["status"]), (State.RECONCILE_REQUIRED, "UNKNOWN"))
+        with self.assertRaises(ex.ExecutorRefused):                                     # never the same mutation again
+            ex.execute(self.executor, rollback, executor, lease_seconds=60)
+        for problem in ("timeout", "identity_mismatch", "unavailable"):                 # still not a recovery
+            health[0] = local_runtime.ServingHealth(False, problem)
+            readback = ex.reconcile_readback(self.controller, rollback, executor)
+            self.assertIs(store.reconcile(self.controller, rollback, readback=readback).state, State.RECONCILE_REQUIRED)
+        health[0] = local_runtime.ServingHealth(True, "", {"status": 200})
+        readback = ex.reconcile_readback(self.controller, rollback, executor)
+        self.assertIs(store.reconcile(self.controller, rollback, readback=readback).state, State.ROLLED_BACK)
+        self.assertEqual(executor.applied, [self.action(rollback)["execution_id"]])     # applied exactly once
 
     def test_d_lost_connection_is_reconciled_never_retried(self):
         key = self.offline()

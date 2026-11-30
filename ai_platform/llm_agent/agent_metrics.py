@@ -127,6 +127,94 @@ def record_agent_ab(
     _ab_tokens.add(completion_tokens, {"variant": variant, "kind": "completion"})
 
 
+# ---- AB-4 LLM inference A/B (AB-2 TrafficQueries contract; arm labels are the controller's control/candidate)
+LLM_AB_ARMS = ("control", "candidate")
+LLM_AB_COHORTS = ("new", "sticky", "unknown")
+# success: a grounded tool selection; no_tool: a correct refusal path; the rest are failures. Infrastructure
+# failures (timeout, rate_limited, unavailable, invalid_response, store_error) are the error-rate numerator.
+LLM_AB_OUTCOMES = frozenset({"success", "no_tool", "invalid_tool", "invalid_arguments", "timeout", "rate_limited",
+                             "unavailable", "invalid_response", "store_error", "other_error"})
+LLM_AB_LATENCY_BUCKETS_S = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 15.0, 30.0, 60.0, 90.0, 120.0, 180.0)
+_llm_requests = _meter.create_counter(
+    "llm_ab_requests_total", unit="1",
+    description="Coordinator LLM intakes per experiment: cohort, assigned arm, served arm, fallback, outcome",
+)
+_llm_new_units = _meter.create_counter(
+    "llm_ab_new_units_total", unit="1", description="Conversations assigned for the first time",
+)
+_llm_mismatches = _meter.create_counter(
+    "llm_ab_version_mismatches_total", unit="1",
+    description="Answers from the right gateway route carrying another served model",
+)
+_llm_tokens = _meter.create_counter(
+    "llm_ab_tokens_total", unit="1", description="LLM tokens per served arm",
+)
+_llm_latency = _meter.create_histogram(
+    "llm_ab_latency_seconds", unit="s", description="LLM intake latency per served arm",
+    explicit_bucket_boundaries_advisory=LLM_AB_LATENCY_BUCKETS_S,
+)
+
+
+def llm_ab_outcome(failure_code: str | None, http_status: int | None = None, backend: str = "") -> str:
+    """Map an intake result onto the bounded LLM A/B outcome set.
+
+    ``rate_limited`` is the gateway's own 429 (its token/request budget: no backend route answered, so no route
+    label) — a capacity limit the policy HOLDs on, never a model failure. A 429 that a backend route returned is a
+    serving error (``unavailable``), like a 503. A gateway 504 is the route's backend timeout, which fires before
+    the Coordinator's own deadline."""
+    if failure_code is None:
+        return "success"
+    if failure_code == "llm_timeout" or (failure_code == "llm_unavailable" and http_status == 504):
+        return "timeout"
+    if failure_code == "llm_unavailable":
+        return "rate_limited" if http_status == 429 and not backend else "unavailable"
+    if failure_code in ("llm_invalid_response", "llm_response_too_large"):
+        return "invalid_response"
+    mapped = _AB_FAILURES.get(failure_code)
+    return {"no_tool": "no_tool", "invalid_tool": "invalid_tool", "invalid_arguments": "invalid_arguments"}.get(
+        mapped or "", "other_error")
+
+
+def initialize_llm_ab(experiment: str) -> None:
+    """Create every valid series of the experiment at 0 (a first increment is then never lost)."""
+    for arm in LLM_AB_ARMS:
+        _llm_new_units.add(0, {"experiment": experiment, "arm": arm})
+        _llm_mismatches.add(0, {"experiment": experiment, "arm": arm})
+        for kind in ("prompt", "completion"):
+            _llm_tokens.add(0, {"experiment": experiment, "served_arm": arm, "kind": kind})
+        for served in LLM_AB_ARMS:
+            if served != arm and served != "control":
+                continue   # only a fallback to the control serves another arm
+            for cohort in ("new", "sticky"):
+                for outcome in sorted(LLM_AB_OUTCOMES):
+                    _llm_requests.add(0, {"experiment": experiment, "cohort": cohort, "assigned_arm": arm,
+                                          "served_arm": served, "fallback": str(served != arm).lower(),
+                                          "outcome": outcome})
+
+
+def record_llm_ab_new_unit(experiment: str, arm: str) -> None:
+    _check(arm, frozenset(LLM_AB_ARMS), "arm")
+    _llm_new_units.add(1, {"experiment": experiment, "arm": arm})
+
+
+def record_llm_ab(experiment: str, *, cohort: str, assigned_arm: str, served_arm: str, fallback: bool,
+                  outcome: str, latency_seconds: float, prompt_tokens: int = 0, completion_tokens: int = 0,
+                  version_mismatch: bool = False) -> None:
+    """Count one intake. ``served_arm`` comes from what answered (or ``unknown``), never from the plan."""
+    _check(cohort, frozenset(LLM_AB_COHORTS), "cohort")
+    _check(assigned_arm, frozenset(LLM_AB_ARMS), "assigned_arm")
+    _check(served_arm, frozenset((*LLM_AB_ARMS, "unknown")), "served_arm")
+    _check(outcome, LLM_AB_OUTCOMES, "outcome")
+    _llm_requests.add(1, {"experiment": experiment, "cohort": cohort, "assigned_arm": assigned_arm,
+                          "served_arm": served_arm, "fallback": str(fallback).lower(), "outcome": outcome})
+    if version_mismatch and served_arm in LLM_AB_ARMS:
+        _llm_mismatches.add(1, {"experiment": experiment, "arm": served_arm})
+    if served_arm in LLM_AB_ARMS:
+        _llm_latency.record(latency_seconds, {"experiment": experiment, "served_arm": served_arm})
+        _llm_tokens.add(prompt_tokens, {"experiment": experiment, "served_arm": served_arm, "kind": "prompt"})
+        _llm_tokens.add(completion_tokens, {"experiment": experiment, "served_arm": served_arm, "kind": "completion"})
+
+
 def _check(value: str, allowed: frozenset[str], name: str) -> None:
     if value not in allowed:
         raise ValueError(f"{name} {value!r} is not in the bounded label set")

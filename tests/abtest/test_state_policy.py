@@ -41,9 +41,10 @@ ARMS = {
 }
 
 
-def rule(category: str, metric: str, comparator: str, bound: float, on_violation: str = "FAIL") -> dict:
+def rule(category: str, metric: str, comparator: str, bound: float, on_violation: str = "FAIL",
+         scope: str | None = None) -> dict:
     return {"category": category, "metric": metric, "comparator": comparator, "bound": bound,
-            "on_violation": on_violation}
+            "on_violation": on_violation, **({"scope": scope} if scope else {})}
 
 
 def stage(rules: list[dict], floor: int = 50) -> dict:
@@ -55,7 +56,9 @@ def traffic_rules(kind: str) -> list[dict]:
     rules = [rule("attribution", "served_version_match", "min", 1),
              rule("fallback", "derived:fallback_rate", "max", 0.05),
              rule("operational", "error_rate", "delta_to_control_max", 0.02),
+             rule("operational", "error_rate", "max", 0.1, scope="active_arms"),
              rule("operational", "latency_p95_s", "ratio_to_control_max", 1.5, "HOLD"),
+             rule("operational", "latency_p95_s", "max", 2.0, "HOLD", scope="active_arms"),
              rule("resource_cost", "cpu_cores", "max", 2.0)]
     if kind != "ml":
         rules.append(rule("safety", "pii_leaks", "max", 0))

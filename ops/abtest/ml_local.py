@@ -23,8 +23,6 @@ Commands (controller/executor commands log in with ``AB_DSN_CONTROLLER``/``AB_DS
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
-import fcntl
 import hashlib
 import json
 import os
@@ -35,18 +33,19 @@ import signal
 import subprocess
 import sys
 import time
-from typing import Any, Iterator, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from ops.abtest import cli, ml_config
+from ops.abtest import cli, local_runtime, ml_config
+from ops.abtest.local_runtime import LocalRuntimeBase
 from ops.abtest import controller as ctl
 from ops.abtest import executor as ex
 from ops.abtest import store
 from ops.abtest.evaluate import CANDIDATE, CONTROL
 from ops.abtest.ml import HashedArtifactReader, ML_QUERIES, MlEvidenceReader, MlPlanner, champion_document, \
     offline_artifact, promotion_target, runtime_document, tree_sha256
-from ops.abtest.state import ActionKind, ApprovalMode, State
+from ops.abtest.state import ActionKind, State
 
 MODE = "LOCAL_REAL_PROCESSES"
 ROOT = Path(__file__).resolve().parents[2]
@@ -246,7 +245,7 @@ def experiment_config(stack: Stack, target: Mapping[str, Any]) -> dict[str, Any]
     return ml_config.experiment_config(target, {CONTROL: stack.url(CONTROL), CANDIDATE: stack.url(CANDIDATE)})
 
 
-class LocalFraudRuntime:
+class LocalFraudRuntime(LocalRuntimeBase):
     """The real local ``RuntimeExecutor``: precondition → (verify) → journal → mutate → stamped restart → readback.
 
     The runtime document is the Fraud API routing (``GET /v1/runtime``) plus ``champion``: the identity fields of
@@ -259,25 +258,7 @@ class LocalFraudRuntime:
     executor_id = "ab3-local-executor"
 
     def __init__(self, stack: Stack, *, experiment: str) -> None:
-        self.stack, self.experiment = stack, experiment
-
-    @contextmanager
-    def _lease(self) -> Iterator[None]:
-        lock = (self.stack.dir / "runtime/executor.lock")
-        lock.parent.mkdir(parents=True, exist_ok=True)
-        with lock.open("w") as handle:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as error:
-                raise ex.ExecutionInterrupted("another executor holds the local release lock") from error
-            yield
-
-    def _journal(self, action: ex.ClaimedAction, step: str, **detail: Any) -> None:
-        path = self.stack.dir / "runtime/journal" / f"{action.execution_id}.jsonl"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"at": time.time(), "action": action.action_id, "kind": action.kind.value,
-                                     "step": step, **detail}, sort_keys=True, default=str) + "\n")
+        self.stack, self.experiment, self.run_dir = stack, experiment, stack.dir
 
     def _slot_serving(self, version: str) -> str | None:
         wanted = (Path(self.stack.conf["models"]) / f"v{version}").resolve()
@@ -386,10 +367,20 @@ class LocalFraudRuntime:
         exposure = {"candidate_deployed": None if probe is None else bool(probe or runtime["weights"][1] > 0),
                     "candidate_weight": runtime["weights"][1], "candidate_requests": requests}
         served = self._served_probe() if view.get("experiment") is None else None
-        return {"conclusive": probe is not None and isinstance(requests, int) and champion is not None,
-                "execution_id": view.get("execution_id"), "runtime": runtime, "exposure": exposure,
-                "config_sha256": view.get("config_sha256"), "served_version_probe": served,
-                "source": "GET /v1/runtime + local MLflow alias + served model digest + candidate probe"}
+        result = {"conclusive": probe is not None and isinstance(requests, int) and champion is not None,
+                  "execution_id": view.get("execution_id"), "runtime": runtime, "exposure": exposure,
+                  "config_sha256": view.get("config_sha256"), "served_version_probe": served,
+                  "source": "GET /v1/runtime + local MLflow alias + served model digest + candidate probe"}
+        return local_runtime.verify_serving(result, action, lambda: self._control_serving(action, served))
+
+    @staticmethod
+    def _control_serving(action: ex.ClaimedAction, served: str | None) -> local_runtime.ServingHealth:
+        """The restored baseline really answers: a real prediction through the Fraud API from the target's version."""
+        expected = str(((action.target_runtime or {}).get("champion") or {}).get("mlflow_version"))
+        if served is None:
+            return local_runtime.ServingHealth(False, "unavailable", {"served_version": None, "expected": expected})
+        return local_runtime.ServingHealth(served == expected, "" if served == expected else "identity_mismatch",
+                                           {"served_version": served, "expected": expected})
 
 
 # ------------------------------------------------------------------------------------------------ commands
@@ -569,35 +560,15 @@ def rollback_drill(args: argparse.Namespace) -> dict:
     conn = cli.connect("controller", os.environ)
     exp = store.load(conn, args.key)
     drill = f"{exp.definition.experiment_id}-drill.r{exp.definition.revision}"
-    runtime = LocalFraudRuntime(stack, experiment=drill)
-    baseline = runtime.readback()["runtime"]
-    if baseline != exp.baseline_snapshot:
-        raise LocalError("the live runtime is not the recorded baseline: no drill")
-    steps = []
     exposed = {**MlPlanner(lambda _: {}).target_runtime(exp, State.AB_50), "experiment": drill}
-    for name, target in (("expose", exposed), ("rollback", baseline)):
-        stamp = f"drill-{name}-{int(time.time())}"
-        action = ex.ClaimedAction("drill", stamp, drill, ActionKind.ROLLBACK, exp.state, exp.state, target,
-                                  runtime.readback()["runtime"], "drill", ApprovalMode.LOCAL_SIMULATION,
-                                  "drill", runtime.executor_id, time.time() + 300)
-        runtime.apply(action)
-        readback = runtime.readback(action)
-        steps.append({"step": name, "target": target, "readback": readback,
-                      "verified": readback["runtime"] == target and readback["execution_id"] == stamp})
-    started_candidate = stack.stop("candidate")   # the drill leaves nothing deployed behind
-    passed = all(step["verified"] for step in steps) and stack.view(drill).get("experiment") is None \
-        and stack.candidate_probe() is False
-    path = stack.dir / "drills" / f"{args.key}-rollback-drill.json"
-    _write(path, {"experiment": args.key, "drill_experiment": drill, "mode": MODE, "passed": passed, "steps": steps,
-                  "candidate_stopped_after_drill": started_candidate})
-    if not passed:
-        return {"rollback_drill": "FAILED", "evidence": str(path)}
-    digest = sha256_file(path)
-    store.record_artifact(conn, args.key, kind="executor_acceptance", uri=f"file://{path}", sha256=digest,
-                          produced_by="ab3-rollback-drill",
-                          detail={"rollback_path_kind": "automated_executor", "verified": True, "mode": MODE,
-                                  "scope": "local real processes, not GKE"})
-    return {"rollback_drill": "PASSED", "evidence": f"file://{path}", "sha256": digest}
+    try:
+        return local_runtime.rollback_drill(
+            conn, exp, LocalFraudRuntime(stack, experiment=drill), drill=drill, exposed=exposed,
+            remove_candidate=lambda: stack.stop("candidate"), candidate_gone=lambda: stack.candidate_probe() is False,
+            evidence=stack.dir / "drills" / f"{args.key}-rollback-drill.json", mode=MODE,
+            produced_by="ab3-rollback-drill")
+    except ValueError as error:
+        raise LocalError(str(error)) from error
 
 
 def tick(args: argparse.Namespace) -> dict:

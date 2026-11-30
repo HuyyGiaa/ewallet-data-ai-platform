@@ -293,8 +293,11 @@ def gate_definition(experiment_id: str, *, latency: dict, floor: int = 20):
     doc["experiment_id"] = experiment_id
     doc["stages"]["CANARY_10"] = {
         "min_duration_s": 60, "deadline_s": 3600, "freshness_max_s": 30, "min_independent_samples": floor,
-        "rules": [rule("attribution", "arm_ready", "min", 1), rule("fallback", "derived:fallback_rate", "max", 0.05),
+        "rules": [rule("attribution", "arm_ready", "min", 1, scope="all_arms"),
+                  rule("fallback", "derived:fallback_rate", "max", 0.05),
                   rule("operational", "error_rate", "delta_to_control_max", 0.02),
+                  rule("operational", "error_rate", "max", 0.02, scope="active_arms"),
+                  rule("operational", "latency_p95_s", "max", 1.0, "HOLD", scope="active_arms"),
                   rule("operational", "latency_p95_s", latency["comparator"], latency["bound"],
                        latency.get("on_violation", "FAIL")),
                   rule("resource_cost", "cpu_cores", "max", 2.0)]}

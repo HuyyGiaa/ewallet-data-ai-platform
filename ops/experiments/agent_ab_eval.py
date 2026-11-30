@@ -42,9 +42,11 @@ class RedirectTransport(httpx.AsyncBaseTransport):
         return await self._inner.handle_async_request(request)
 
 
-def planner_for(variant: AgentVariant, gateway_url: str, timeout_seconds: float) -> OpenAIToolPlanner:
-    """Build the production planner for one variant."""
+def planner_for(variant: AgentVariant, gateway_url: str, timeout_seconds: float,
+                system_prompt: str | None = None) -> OpenAIToolPlanner:
+    """Build the production planner for one variant (the pinned system prompt when given, shared by both)."""
     return OpenAIToolPlanner(
+        **({"system_prompt": system_prompt} if system_prompt is not None else {}),
         model=variant.model,
         temperature=variant.temperature,
         max_tokens=variant.max_tokens,
@@ -146,6 +148,8 @@ def main() -> int:
     parser.add_argument("--timeout-seconds", type=float, default=190.0)
     parser.add_argument("--limit", type=int, help="run the first N cases only")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--system-prompt-file", type=Path,
+                        help="the pinned system prompt the Coordinator uses (e.g. a Langfuse artifact system.md)")
     args = parser.parse_args()
     if not os.environ.get("EWALLET_LLM_API_KEY"):
         parser.error("EWALLET_LLM_API_KEY must hold the gateway client key")
@@ -153,13 +157,16 @@ def main() -> int:
     cases = [json.loads(line) for line in args.suite.read_text(encoding="utf-8").splitlines() if line.strip()]
     if args.limit:
         cases = cases[: args.limit]
-    planners = {v.name: planner_for(v, args.gateway_url, args.timeout_seconds) for v in experiment.variants}
+    system_prompt = args.system_prompt_file.read_text(encoding="utf-8") if args.system_prompt_file else None
+    planners = {v.name: planner_for(v, args.gateway_url, args.timeout_seconds, system_prompt)
+                for v in experiment.variants}
     records = asyncio.run(run_suite(planners, cases, experiment.experiment_id))
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "cases.jsonl").write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf-8")
     summary = {
         "experiment": experiment.experiment_id,
         "suite_sha256": hashlib.sha256(args.suite.read_bytes()).hexdigest(),
+        "system_prompt_sha256": next(iter(planners.values())).prompt_sha256,
         "cases": len(cases),
         "variants": {
             name: summarise_variant([row for row in records if row["variant"] == name]) for name in planners
