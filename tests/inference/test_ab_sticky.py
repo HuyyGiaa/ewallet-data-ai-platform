@@ -164,3 +164,20 @@ def test_a_restart_after_history_loss_does_not_report_zero_requests():
     assert asyncio.run(store.candidate_requests("exp")) is None
     serve(restarted, "after-loss-user")
     assert asyncio.run(store.candidate_requests("exp")) is None   # an INCR-recreated counter is not trusted
+
+
+def test_feast_online_mode_reuses_the_feast_connection_string_without_leaking_it():
+    from ai_platform.inference.ab_router import redis_kwargs_from_feast
+    from ai_platform.inference.config import InferenceSettings
+    from ai_platform.inference.errors import ConfigurationError
+
+    assert redis_kwargs_from_feast("redis.feature-store.svc.cluster.local:6379,password=s3cr3t") == {
+        "host": "redis.feature-store.svc.cluster.local", "port": 6379, "db": 0, "password": "s3cr3t"}
+    assert redis_kwargs_from_feast("h:1,db=0,ssl=true")["ssl"] is True
+    for bad in ("nohost", "h:x", "h:1,password", "h:1,socket_timeout=3"):
+        with pytest.raises(ConfigurationError):
+            redis_kwargs_from_feast(bad)
+    settings = InferenceSettings(__import__("pathlib").Path("."), 1.0, "http://127.0.0.1:1", "m", "1", 1.0,
+                                 ab_assignment_redis_url="redis://:pw-123@127.0.0.1:6379/0",
+                                 feast_redis_connection_string="h:1,password=pw-456")
+    assert "pw-123" not in repr(settings) and "pw-456" not in repr(settings)

@@ -70,6 +70,38 @@ class AssignmentStore(Protocol):
         ...
 
 
+FEAST_ONLINE = "feast-online"
+
+
+def redis_kwargs_from_feast(connection_string: str) -> dict:
+    """``redis.Redis`` arguments from Feast's ``host:port[,password=..][,ssl=..][,db=N]`` setting.
+
+    Used by ``EWALLET_AB_ASSIGNMENT_REDIS_URL=feast-online``: the assignment keys then live in the Feast online
+    database under the ``ewallet:ab:`` prefix, with the credential the Fraud API already has. Unknown options
+    are refused rather than guessed; the result is never logged.
+    """
+    host_port, *options = [part.strip() for part in connection_string.removeprefix("redis://").split(",")]
+    host, sep, port = host_port.rpartition(":")
+    if not sep or not host or not port.isdigit():
+        raise ConfigurationError("the Feast Redis connection string needs host:port")
+    kwargs: dict = {"host": host, "port": int(port), "db": 0}
+    for option in options:
+        name, sep, value = option.partition("=")
+        if not sep:
+            raise ConfigurationError("a Feast Redis option must be name=value")
+        if name == "password":
+            kwargs["password"] = value
+        elif name == "username":
+            kwargs["username"] = value
+        elif name == "db" and value.isdigit():
+            kwargs["db"] = int(value)
+        elif name == "ssl":
+            kwargs["ssl"] = value.lower() in ("true", "1", "yes")
+        else:
+            raise ConfigurationError("unsupported Feast Redis option for the assignment store")
+    return kwargs
+
+
 class RedisAssignmentStore:
     """``AssignmentStore`` on Redis: one key per unit (hashed user id), one counter per experiment.
 

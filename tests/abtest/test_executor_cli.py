@@ -259,6 +259,21 @@ class WorkflowTests(PgCase):
         exp = store.load(self.owner, key)
         self.assertEqual((effect.state, exp.verified_stage), (State.AB_50, "AB_50"))
 
+    def test_d2_crash_before_the_mutation_is_reconciled_as_not_applied(self):
+        key = self.offline()
+        self.advance(key, State.CANARY_10)
+        action = self.tick(key).action_id
+        self.approve(action)
+        store.claim(self.executor, action, executor_id="executor-crashed", lease_seconds=1)   # then the process dies
+        before = dict(self.runtime.current)
+        time.sleep(1.2)
+        self.assertIs(self.tick(key).status, ctl.TickStatus.RECONCILE_REQUIRED)
+        fake = ex.FakeExecutor(self.runtime)
+        readback = ex.reconcile_readback(self.controller, action, fake)        # read-only: nothing re-applied
+        self.assertEqual((self.runtime.current, fake.applied), (before, []))
+        effect = store.reconcile(self.controller, action, readback=readback)
+        self.assertEqual((effect.state, self.action(action)["status"]), (State.CANARY_10, "NOT_APPLIED"))
+
     def test_e_failed_rollback_is_not_rolled_back(self):
         key = self.offline()
         self.advance(key, State.CANARY_10)

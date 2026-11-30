@@ -209,3 +209,49 @@ def test_exposure_history_lost_after_candidate_traffic_reads_back_unknown_after_
     assert before[0] == before[1] and before[0] > 0   # every candidate attempt was counted
     assert after_restart is None            # unknown: never re-created as 0 by a restart
     assert after_traffic is None            # a counter re-created by INCR after the loss is not trusted either
+
+
+CONTAINER = os.environ.get("EWALLET_TEST_AB_REDIS_CONTAINER", "")
+
+
+@pytest.mark.skipif(not CONTAINER.startswith("ewallet-ab3-"), reason="needs the disposable test container name")
+def test_a_real_redis_restart_mid_experiment_falls_back_safely_then_recovers_without_trusting_lost_history(experiment):
+    import subprocess
+
+    a, b = Backend("1"), Backend("2")
+
+    async def scenario():
+        store = RedisAssignmentStore(client())      # one long-lived client on one loop, like a Fraud API pod
+
+        def router(weights, revision, **flags):
+            return ABRouter(split(experiment, weights), {"control": a.client(), "candidate": b.client()},
+                            telemetry=Recorder(), store=store, revision=revision, **flags)
+
+        async def run(r, users):
+            return [(await r.predict(vector(), correlation_id="c", routing_key=u)).attribution for u in users]
+
+        await router((100, 0), "PREPARED", initialize_exposure=True).ready()
+        half = router((50, 50), "AB_50")
+        before = await run(half, [f"u{i}" for i in range(100)])
+        exposed = await store.candidate_requests(experiment)
+        subprocess.run(["docker", "stop", "-t", "1", CONTAINER], check=True, capture_output=True)
+        during = await run(half, [f"u{i}" for i in range(100)])
+        calls = b.infer_calls
+        subprocess.run(["docker", "start", CONTAINER], check=True, capture_output=True)
+        for _ in range(100):
+            try:
+                if await store._redis.ping():
+                    break
+            except Exception:
+                await asyncio.sleep(0.2)
+        after = await run(half, [f"v{i}" for i in range(50)])
+        lost = await store.candidate_requests(experiment)
+        await store._redis.aclose()
+        return before, exposed, during, calls, after, lost
+
+    before, exposed, during, calls, after, lost = asyncio.run(scenario())
+    assert exposed and exposed > 0 and len({x.assigned_arm for x in before}) == 2
+    assert {(x.served_arm, x.cohort) for x in during} == {("control", "unknown")}   # outage: control only
+    assert b.infer_calls > calls                                                  # reconnected: candidate again
+    assert {x.cohort for x in after} == {"new"}
+    assert lost is None                     # the restart (no AOF here) lost the epoch: unknown, never 0

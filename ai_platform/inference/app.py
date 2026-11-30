@@ -11,8 +11,10 @@ from fastapi.responses import JSONResponse
 from ai_platform.inference.ab_router import (
     ABExperimentConfig,
     ABRouter,
+    FEAST_ONLINE,
     AssignmentStoreError,
     RedisAssignmentStore,
+    redis_kwargs_from_feast,
 )
 from ai_platform.inference.ab_telemetry import default_ab_telemetry
 from ai_platform.inference.assembler import CanonicalFeatureAssembler
@@ -71,6 +73,11 @@ def _build_store(settings: InferenceSettings) -> RedisAssignmentStore | None:
         return None
     import redis.asyncio
 
+    if settings.ab_assignment_redis_url == FEAST_ONLINE:
+        if not settings.feast_redis_connection_string:
+            raise ConfigurationError("feast-online needs EWALLET_REDIS_CONNECTION_STRING")
+        kwargs = redis_kwargs_from_feast(settings.feast_redis_connection_string)
+        return RedisAssignmentStore(redis.asyncio.Redis(socket_timeout=1.0, **kwargs))
     return RedisAssignmentStore(
         redis.asyncio.Redis.from_url(settings.ab_assignment_redis_url, socket_timeout=1.0)
     )

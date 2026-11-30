@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import math
 import os
@@ -95,9 +95,12 @@ class InferenceSettings:
     model_version: str
     kserve_timeout_seconds: float
     ab_config_path: Path | None = None
-    # AB-3: sticky assignment store (a Redis URL; never logged) and the release stamp of this process.
-    ab_assignment_redis_url: str | None = None
+    # AB-3: sticky assignment store and the release stamp of this process. The store is a redis:// URL, or
+    # ``feast-online``: the Feast online connection string this service already holds (same Redis, same
+    # database, keys under ``ewallet:ab:``). Credentials are never part of repr() or logs.
+    ab_assignment_redis_url: str | None = field(default=None, repr=False)
     runtime_execution_id: str | None = None
+    feast_redis_connection_string: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_env(
@@ -151,4 +154,5 @@ class InferenceSettings:
             ab_config_path=_optional_path(values, "EWALLET_AB_CONFIG_PATH"),
             ab_assignment_redis_url=values.get("EWALLET_AB_ASSIGNMENT_REDIS_URL", "").strip() or None,
             runtime_execution_id=values.get("EWALLET_RUNTIME_EXECUTION_ID", "").strip() or None,
+            feast_redis_connection_string=values.get("EWALLET_REDIS_CONNECTION_STRING", "").strip() or None,
         )

@@ -35,6 +35,7 @@ def main() -> int:
     parser.add_argument("--dataset-ref", required=True)
     parser.add_argument("--tracking-uri", required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--champion-alias", default="champion", help="alias set to the control version (v1)")
     args = parser.parse_args()
     if not args.tracking_uri.startswith("sqlite:///"):
         raise SystemExit("ml_ab_register_local: only a local sqlite:/// MLflow is allowed")
@@ -79,7 +80,10 @@ def main() -> int:
         client.set_model_version_tag("fraud-detector", registered.version, "model_tree_sha256", digest)
         out[arm] = {"mlflow_model": "fraud-detector", "mlflow_version": version, "run_id": run.info.run_id,
                     "image_digest": f"local-model@sha256:{digest}", "dataset_ref": args.dataset_ref}
-    args.out.write_text(json.dumps({"arms": out, "lineage": lineage, "tracking_uri": args.tracking_uri},
+    # the initial production state this rehearsal starts from: v1 is the champion
+    client.set_registered_model_alias("fraud-detector", args.champion_alias, out["control"]["mlflow_version"])
+    args.out.write_text(json.dumps({"arms": out, "lineage": lineage, "tracking_uri": args.tracking_uri,
+                                    "champion_alias": args.champion_alias},
                                    indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps(out))
     return 0

@@ -1,0 +1,23 @@
+# AB-3 STATIC PREPARATION — NOT APPLIED, no script applies it (only scripts/ab/gke_static_check.py reads it).
+# Apply only through an owner-approved AB-6 release. On top of fraud-api-ab.patch.yaml, turn on sticky assignment and the release
+# stamp. The assignment store reuses the Feast online Redis connection the Fraud API already reads
+# (feast-online-redis / feast-online-redis-vault, key connection_string): no new Secret, no new credential; keys
+# live under ewallet:ab:<experiment key>: in the Feast online database (option A, PENDING owner approval, after the
+# scripts/ab/redis_ab_prefix.py preflight). EWALLET_RUNTIME_EXECUTION_ID is set by the release executor to the
+# AB-2 action's execution_id at every mutation (the change of the pod template is the rollout); "none" means no
+# AB release has stamped this Deployment.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fraud-api
+  namespace: ml-platform
+spec:
+  template:
+    spec:
+      containers:
+        - name: fraud-api
+          env:
+            - name: EWALLET_AB_ASSIGNMENT_REDIS_URL
+              value: feast-online
+            - name: EWALLET_RUNTIME_EXECUTION_ID
+              value: none

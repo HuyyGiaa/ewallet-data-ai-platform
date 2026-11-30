@@ -17,7 +17,7 @@ Nothing here is a fake: ``executor.FakeExecutor`` stays in the tests.
 Commands (controller/executor commands log in with ``AB_DSN_CONTROLLER``/``AB_DSN_EXECUTOR``, see ``cli``)::
 
   db-init | stack-up | stack-down | readback | policy | offline | rollback-drill | tick | execute | reconcile
-  traffic | probe | fault
+  propose (owner-requested PROMOTE/RESTORE) | traffic | probe | fault
 """
 
 from __future__ import annotations
@@ -39,13 +39,13 @@ from typing import Any, Iterator, Mapping, Sequence
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from ops.abtest import cli
+from ops.abtest import cli, ml_config
 from ops.abtest import controller as ctl
 from ops.abtest import executor as ex
 from ops.abtest import store
 from ops.abtest.evaluate import CANDIDATE, CONTROL
-from ops.abtest.ml import HashedArtifactReader, ML_QUERIES, MlEvidenceReader, MlPlanner, offline_artifact, \
-    runtime_document, tree_sha256
+from ops.abtest.ml import HashedArtifactReader, ML_QUERIES, MlEvidenceReader, MlPlanner, champion_document, \
+    offline_artifact, promotion_target, runtime_document, tree_sha256
 from ops.abtest.state import ActionKind, ApprovalMode, State
 
 MODE = "LOCAL_REAL_PROCESSES"
@@ -175,15 +175,37 @@ class Stack:
 
     def start_predictor(self, name: str, version: str, *, port: int | None = None, model_dir: str | None = None) -> None:
         port = port or PORTS[name]
+        served = model_dir or f"{self.conf['models']}/v{version}"
         process = self.start(name, [self.conf["serving_python"], "-m", "ai_platform.serving.fraud_model_server",
-                                    "--model_name", MODEL, "--model-dir", model_dir or f"{self.conf['models']}/v{version}",
+                                    "--model_name", MODEL, "--model-dir", served,
                                     "--http_port", str(port), "--enable_grpc", "false"], self.base_env())
+        (self.dir / "pids" / f"{name}.dir").write_text(str(Path(served).resolve()))   # what this slot serves
         _wait(f"http://127.0.0.1:{port}/v2/models/{MODEL}/ready", timeout=90, process=process)
 
+    def served_dir(self, name: str) -> Path | None:
+        """The model directory a running predictor slot serves (None when the slot is down)."""
+        marker = self.dir / "pids" / f"{name}.dir"
+        return Path(marker.read_text()) if self.pid(name) and marker.exists() else None
+
+    def champion(self) -> dict[str, str]:
+        """Which predictor slot the single-model path uses, and the version it must report."""
+        path = self.dir / "runtime/champion.json"
+        return _json(path) if path.exists() else {"slot": "control", "version": "1"}
+
+    def registry(self, *args: str) -> dict:
+        """The local MLflow registry (serving interpreter, sqlite only)."""
+        result = subprocess.run([self.conf["serving_python"], "-m", "ops.experiments.ml_ab_alias_local",
+                                 "--tracking-uri", self.conf["mlflow_uri"], *args], cwd=ROOT, env=self.base_env(),
+                                capture_output=True, text=True)
+        if result.returncode:
+            raise LocalError(f"local MLflow {args[0]} failed: {result.stderr.strip()[-300:]}")
+        return json.loads(result.stdout)
+
     def fraud_env(self, execution_id: str) -> dict[str, str]:
+        champion = self.champion()
         env = {**self.base_env(), **_json(self.dir / "feast/feast-env.json"),
-               "PORT": str(PORTS["fraud"]), "EWALLET_MODEL_NAME": MODEL, "EWALLET_MODEL_VERSION": "1",
-               "EWALLET_KSERVE_BASE_URL": self.url("control"),
+               "PORT": str(PORTS["fraud"]), "EWALLET_MODEL_NAME": MODEL, "EWALLET_MODEL_VERSION": champion["version"],
+               "EWALLET_KSERVE_BASE_URL": self.url(champion["slot"]),
                "EWALLET_AB_ASSIGNMENT_REDIS_URL": f"redis://127.0.0.1:{PORTS['redis']}/1",
                "EWALLET_RUNTIME_EXECUTION_ID": execution_id}
         if (self.dir / "runtime/experiment.json").exists():
@@ -220,20 +242,19 @@ class Stack:
 
 
 def experiment_config(stack: Stack, target: Mapping[str, Any]) -> dict[str, Any]:
-    """The Fraud API AB config that realises a planned runtime document."""
-    weights, versions = target["weights"], target["versions"]
-    return {"experiment_id": target["experiment"], "salt": target["salt"], "unit": "user_id", "model_name": MODEL,
-            "revision": target["revision"], "sticky": True,
-            # a new experiment's first runtime creates its exposure history; later stages only require it
-            "initialize_exposure": target["revision"] == "PREPARED",
-            "arms": [{"name": CONTROL, "weight": weights[0], "base_url": stack.url("control"),
-                      "model_version": versions[CONTROL], "timeout_seconds": 2.0},
-                     {"name": CANDIDATE, "weight": weights[1], "base_url": stack.url("candidate"),
-                      "model_version": versions[CANDIDATE], "timeout_seconds": 1.0}]}
+    """The Fraud API AB config that realises a planned runtime document, with the local predictor URLs."""
+    return ml_config.experiment_config(target, {CONTROL: stack.url(CONTROL), CANDIDATE: stack.url(CANDIDATE)})
 
 
 class LocalFraudRuntime:
-    """The real local ``RuntimeExecutor``: precondition → config → stamped restart → readback."""
+    """The real local ``RuntimeExecutor``: precondition → (verify) → journal → mutate → stamped restart → readback.
+
+    The runtime document is the Fraud API routing (``GET /v1/runtime``) plus ``champion``: the identity fields of
+    what the single-model path really serves — the version the local MLflow ``champion`` alias points at, its run
+    and dataset, and the digest of the model directory the champion predictor slot serves. Stage targets keep the
+    baseline champion; PROMOTE targets the approved candidate; ROLLBACK/RESTORE/CLEANUP the recorded baseline.
+    Every mutation is journalled (``runtime/journal/<execution_id>.jsonl``) after a snapshot of the state before.
+    """
 
     executor_id = "ab3-local-executor"
 
@@ -251,45 +272,124 @@ class LocalFraudRuntime:
                 raise ex.ExecutionInterrupted("another executor holds the local release lock") from error
             yield
 
+    def _journal(self, action: ex.ClaimedAction, step: str, **detail: Any) -> None:
+        path = self.stack.dir / "runtime/journal" / f"{action.execution_id}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"at": time.time(), "action": action.action_id, "kind": action.kind.value,
+                                     "step": step, **detail}, sort_keys=True, default=str) + "\n")
+
+    def _slot_serving(self, version: str) -> str | None:
+        wanted = (Path(self.stack.conf["models"]) / f"v{version}").resolve()
+        return next((slot for slot in (CONTROL, CANDIDATE) if self.stack.served_dir(slot) == wanted), None)
+
+    def _identity(self, version: str | None, served: Path | None) -> dict | None:
+        """Identity fields of ``version`` (local MLflow) served from ``served`` (model directory digest)."""
+        if version is None or served is None:
+            return None
+        info = self.stack.registry("version", "--version", version)
+        return {"mlflow_model": MODEL, "mlflow_version": info["version"], "run_id": info["run_id"],
+                "image_digest": f"local-model@sha256:{tree_sha256(served)}", "dataset_ref": info["dataset_ref"]}
+
+    def champion_identity(self) -> dict | None:
+        """What really serves as champion now: the alias's version, served by the champion slot."""
+        alias = self.stack.registry("get", "--alias", "champion")["version"]
+        return self._identity(alias, self.stack.served_dir(self.stack.champion()["slot"]))
+
     def apply(self, action: ex.ClaimedAction) -> None:
         with self._lease():
-            try:
-                current = runtime_document(self.stack.view(self.experiment))
-            except (LocalError, URLError, OSError) as error:
-                raise ex.ExecutionInterrupted(f"cannot read the runtime before mutating: {error}") from error
+            current = self.readback()["runtime"]
+            if current is None:
+                raise ex.ExecutionInterrupted("cannot read the runtime before mutating")
             if current != dict(action.expected_runtime_revision):
-                return   # precondition failed: nothing is mutated; the readback shows the unchanged runtime
+                self._journal(action, "precondition_failed", observed=current)
+                return   # nothing is mutated; the readback shows the unchanged runtime
             target = dict(action.target_runtime)
-            config = self.stack.dir / "runtime/experiment.json"
             try:
                 if target.get("experiment") is None:
-                    config.unlink(missing_ok=True)        # the baseline: single-model Fraud API
+                    self._apply_single_model(action, target, current)
                 else:
-                    if action.kind is ActionKind.PREPARE or not self.stack.pid("candidate"):
-                        # PREPARE always (re)deploys the approved candidate model: never reuse whatever runs
-                        self.stack.stop("candidate")
-                        self.stack.start_predictor("candidate", target["versions"][CANDIDATE])
-                    _write(config, experiment_config(self.stack, target))
-                self.stack.restart_fraud(action.execution_id)
-                if action.kind is ActionKind.CLEANUP:
-                    self.stack.stop("candidate")
+                    self._apply_experiment(action, target, current)
             except (LocalError, OSError) as error:
+                self._journal(action, "interrupted", error=str(error))
                 raise ex.ExecutionInterrupted(f"the mutation did not complete: {error}") from error
 
+    def _apply_experiment(self, action: ex.ClaimedAction, target: dict, current: dict) -> None:
+        self._journal(action, "snapshot", before=current, champion=self.stack.champion())
+        if action.kind is ActionKind.PREPARE or not self.stack.pid("candidate"):
+            # PREPARE always (re)deploys the approved candidate model: never reuse whatever runs
+            self.stack.stop("candidate")
+            self.stack.start_predictor("candidate", target["versions"][CANDIDATE])
+            self._journal(action, "candidate_deployed", version=target["versions"][CANDIDATE])
+        _write(self.stack.dir / "runtime/champion.json", {"slot": CONTROL, "version": target["versions"][CONTROL]})
+        _write(self.stack.dir / "runtime/experiment.json", experiment_config(self.stack, target))
+        self.stack.restart_fraud(action.execution_id)
+        self._journal(action, "fraud_api_restarted", revision=target["revision"], weights=target["weights"])
+
+    def _apply_single_model(self, action: ex.ClaimedAction, target: dict, current: dict) -> None:
+        """Baseline, promoted champion or restored champion: one version behind the single-model Fraud API."""
+        version = target["versions"][CONTROL]
+        slot = self._slot_serving(version)
+        if action.kind is ActionKind.PROMOTE:
+            # verify before any mutation: the approved candidate must already serve, unchanged, from a slot
+            would_be = self._identity(version, self.stack.served_dir(slot) if slot else None)
+            if would_be != target.get("champion"):
+                self._journal(action, "refused_candidate_identity", observed=would_be, slot=slot)
+                return   # nothing mutated → the readback is unchanged (NOT_APPLIED)
+        self._journal(action, "snapshot", before=current, champion=self.stack.champion(),
+                      alias=self.stack.registry("get", "--alias", "champion")["version"])
+        if slot is None:   # nobody serves the target version: (re)start it in the control slot
+            self.stack.stop(CONTROL)
+            self.stack.start_predictor(CONTROL, version)
+            slot = CONTROL
+            self._journal(action, "predictor_started", slot=slot, version=version)
+        _write(self.stack.dir / "runtime/champion.json", {"slot": slot, "version": version})
+        (self.stack.dir / "runtime/experiment.json").unlink(missing_ok=True)
+        self.stack.restart_fraud(action.execution_id)
+        self._journal(action, "fraud_api_restarted", slot=slot, version=version)
+        alias = self.stack.registry("get", "--alias", "champion")["version"]
+        if alias != version:
+            try:   # last step: a failure here leaves a conclusive partial state for FINALIZE to judge
+                self.stack.registry("set", "--alias", "champion", "--version", version)
+                self._journal(action, "alias_moved", alias="champion", before=alias, after=version)
+            except LocalError as error:
+                self._journal(action, "alias_failed", alias="champion", stays=alias, error=str(error))
+        if action.kind is ActionKind.CLEANUP and slot != CANDIDATE:
+            self.stack.stop(CANDIDATE)
+            self._journal(action, "candidate_removed")
+
+    def _served_probe(self) -> str | None:
+        """Single-model path only: one real prediction, to see the version that really answers."""
+        entity = json.loads((self.stack.dir / "feast/entities.jsonl").open().readline())
+        try:
+            status, body = _http(self.stack.url("fraud") + "/v1/fraud/predict",
+                                 body={**entity, "transaction_id": f"readback-{time.time_ns()}"})
+        except (URLError, OSError):
+            return None
+        return str(body.get("model_version")) if status == 200 and isinstance(body, Mapping) else None
+
     def readback(self, action: ex.ClaimedAction | None = None) -> Mapping[str, Any]:
+        unreadable = {"conclusive": False, "execution_id": None, "runtime": None,
+                      "exposure": {"candidate_deployed": None, "candidate_weight": None, "candidate_requests": None}}
         try:
             view = self.stack.view(self.experiment)
         except (LocalError, URLError, OSError) as error:
-            return {"conclusive": False, "execution_id": None, "runtime": None, "detail": str(error),
-                    "exposure": {"candidate_deployed": None, "candidate_weight": None, "candidate_requests": None}}
+            return {**unreadable, "detail": str(error)}
         runtime = runtime_document(view)
+        try:
+            champion = self.champion_identity()
+        except LocalError as error:
+            champion, unreadable["detail"] = None, str(error)
+        runtime.update(champion_document(champion))   # computed from what is observed, never copied
         probe = self.stack.candidate_probe()
         requests = view.get("candidate_requests")
         exposure = {"candidate_deployed": None if probe is None else bool(probe or runtime["weights"][1] > 0),
                     "candidate_weight": runtime["weights"][1], "candidate_requests": requests}
-        return {"conclusive": probe is not None and isinstance(requests, int), "execution_id": view.get("execution_id"),
-                "runtime": runtime, "exposure": exposure, "config_sha256": view.get("config_sha256"),
-                "source": "GET /v1/runtime + candidate predictor probe"}
+        served = self._served_probe() if view.get("experiment") is None else None
+        return {"conclusive": probe is not None and isinstance(requests, int) and champion is not None,
+                "execution_id": view.get("execution_id"), "runtime": runtime, "exposure": exposure,
+                "config_sha256": view.get("config_sha256"), "served_version_probe": served,
+                "source": "GET /v1/runtime + local MLflow alias + served model digest + candidate probe"}
 
 
 # ------------------------------------------------------------------------------------------------ commands
@@ -301,8 +401,10 @@ def stack_up(args: argparse.Namespace) -> dict:
     if _docker("ps", "-aq", "--filter", f"label={LABEL}"):
         raise LocalError("an AB-3 container already exists (another run-dir?): stack-down it first")
     stack.dir.mkdir(parents=True, exist_ok=True)
+    if not args.mlflow_uri.startswith("sqlite:///"):
+        raise LocalError("the local rehearsal uses a local sqlite:/// MLflow only")
     conf = {"models": str(args.models.resolve()), "serving_python": args.serving_python,
-            "inference_python": args.inference_python, "users": args.users,
+            "inference_python": args.inference_python, "users": args.users, "mlflow_uri": args.mlflow_uri,
             "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     _write(stack.dir / "stack.json", conf)
     stack.conf = conf
@@ -330,6 +432,7 @@ def stack_up(args: argparse.Namespace) -> dict:
     os.chmod(stack.dir / "prometheus", 0o755)
     start_prometheus(stack)
     stack.start_predictor("control", "1")
+    _write(stack.dir / "runtime/champion.json", {"slot": CONTROL, "version": "1"})
     stack.restart_fraud("baseline")
     return {"stack": "UP", "run_dir": str(stack.dir), "ports": PORTS, "users": args.users,
             "readback": LocalFraudRuntime(stack, experiment="none.r1").readback()}
@@ -467,7 +570,7 @@ def rollback_drill(args: argparse.Namespace) -> dict:
     exp = store.load(conn, args.key)
     drill = f"{exp.definition.experiment_id}-drill.r{exp.definition.revision}"
     runtime = LocalFraudRuntime(stack, experiment=drill)
-    baseline = runtime_document(stack.view(drill))
+    baseline = runtime.readback()["runtime"]
     if baseline != exp.baseline_snapshot:
         raise LocalError("the live runtime is not the recorded baseline: no drill")
     steps = []
@@ -475,7 +578,7 @@ def rollback_drill(args: argparse.Namespace) -> dict:
     for name, target in (("expose", exposed), ("rollback", baseline)):
         stamp = f"drill-{name}-{int(time.time())}"
         action = ex.ClaimedAction("drill", stamp, drill, ActionKind.ROLLBACK, exp.state, exp.state, target,
-                                  runtime_document(stack.view(drill)), "drill", ApprovalMode.LOCAL_SIMULATION,
+                                  runtime.readback()["runtime"], "drill", ApprovalMode.LOCAL_SIMULATION,
                                   "drill", runtime.executor_id, time.time() + 300)
         runtime.apply(action)
         readback = runtime.readback(action)
@@ -502,7 +605,7 @@ def tick(args: argparse.Namespace) -> dict:
     conn = cli.connect("controller", os.environ)
     reader = MlEvidenceReader(HashedArtifactReader(conn),
                               ctl.PrometheusEvidenceReader(f"http://127.0.0.1:{PORTS['prometheus']}", ML_QUERIES))
-    planner = MlPlanner(lambda key: stack.view(key))
+    planner = MlPlanner(lambda key: LocalFraudRuntime(stack, experiment=key).readback()["runtime"])
     result = ctl.tick(conn, args.key, reader=reader, controller_id="ab3-local-controller", planner=planner)
     return {"experiment": args.key, "tick": result.status.value, "state_before": result.state_before.value,
             "state_after": result.state_after.value, "decision": result.decision.value if result.decision else None,
@@ -517,6 +620,21 @@ def execute(args: argparse.Namespace) -> dict:
                         lease_seconds=args.lease)
     return {"action": report.action_id, "execution_id": report.execution_id, "execution": report.status.value,
             "detail": report.detail, "readback": report.readback}
+
+
+def propose_owner(args: argparse.Namespace) -> dict:
+    """Owner-requested PROMOTE or RESTORE (the controller never proposes either); it still needs an owner approval."""
+    stack = Stack(args.run_dir)
+    conn = cli.connect("controller", os.environ)
+    exp = store.load(conn, args.key)
+    current = LocalFraudRuntime(stack, experiment=args.key).readback()["runtime"]
+    if current is None:
+        raise LocalError("the runtime cannot be read: no precondition, no proposal")
+    kind = ActionKind(args.kind)
+    target = promotion_target(exp) if kind is ActionKind.PROMOTE else {"baseline": True}
+    action = store.propose(conn, args.key, kind, target_runtime=target, expected_runtime_revision=current,
+                           proposed_by="ab3-owner-request")
+    return {"experiment": args.key, "proposed": action, "kind": kind.value, "note": "needs an owner approval"}
 
 
 def reconcile(args: argparse.Namespace) -> dict:
@@ -644,6 +762,13 @@ def fault(args: argparse.Namespace) -> dict:
     if args.fault == "prometheus-stop":
         _docker("stop", "ewallet-ab3-prom")
         return {"fault": args.fault}
+    if args.fault in ("mlflow-readonly", "mlflow-writable"):
+        # a real registry write failure: sqlite cannot write a read-only database file and directory
+        db = Path(stack.conf["mlflow_uri"].removeprefix("sqlite:///"))
+        readonly = args.fault == "mlflow-readonly"
+        os.chmod(db, 0o444 if readonly else 0o644)
+        os.chmod(db.parent, 0o555 if readonly else 0o755)
+        return {"fault": args.fault}
     if args.fault == "prometheus-start":
         start_prometheus(stack)
         return {"fault": args.fault, "note": "TSDB was on tmpfs: every earlier sample is gone"}
@@ -666,6 +791,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--serving-python", required=True)
     p.add_argument("--inference-python", required=True)
     p.add_argument("--users", type=int, required=True)
+    p.add_argument("--mlflow-uri", required=True, help="the local sqlite:/// registry of ml_ab_register_local")
     add("stack-down")
     p = add("readback")
     p.add_argument("--experiment")
@@ -689,6 +815,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     p = add("execute", "action")
     p.add_argument("--lease", type=float, default=180.0)
     add("reconcile", "action")
+    p = add("propose", "key")
+    p.add_argument("--kind", choices=["PROMOTE", "RESTORE"], required=True)
     p = add("traffic")
     p.add_argument("--new", type=int, default=0)
     p.add_argument("--sticky", type=int, default=0)
@@ -699,11 +827,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--interval", type=float, default=1.0)
     p = add("fault")
     p.add_argument("fault", choices=["candidate-down", "candidate-wrong-version", "candidate-restore", "fraud-kill",
-                                     "fraud-restart", "prometheus-stop", "prometheus-start"])
+                                     "fraud-restart", "prometheus-stop", "prometheus-start", "mlflow-readonly",
+                                     "mlflow-writable"])
     args = parser.parse_args(argv)
     handlers = {"db-init": db_init, "stack-up": stack_up, "stack-down": stack_down, "readback": readback, "policy": build_policy,
                 "offline": offline, "rollback-drill": rollback_drill, "tick": tick, "execute": execute,
-                "reconcile": reconcile, "traffic": traffic, "probe": probe, "fault": fault}
+                "reconcile": reconcile, "propose": propose_owner, "traffic": traffic, "probe": probe, "fault": fault}
     try:
         result = handlers[args.command](args)
     except (LocalError, store.StoreError, ex.ExecutorRefused, cli.CliError, ctl.EvidenceUnavailable, ValueError,

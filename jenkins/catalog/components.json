@@ -413,7 +413,10 @@
         "ops/vault",
         "scripts/vault",
         "tests/ops/test_vault_tools.py",
-        "tests/ops/test_r2_serving_identity.py"
+        "tests/ops/test_r2_serving_identity.py",
+        "scripts/ab/redis_ab_prefix.py",
+        "scripts/ab/gke_static_check.py",
+        "ops/abtest/ml_config.py"
       ],
       "dependencies": [
         "feast",
@@ -601,7 +604,8 @@
         "tests/abtest",
         "scripts/ab/pg_local.sh",
         "scripts/ab/ml_feast_fixture.py",
-        "ops/experiments/ml_ab_register_local.py"
+        "ops/experiments/ml_ab_register_local.py",
+        "ops/experiments/ml_ab_alias_local.py"
       ],
       "dependencies": [],
       "python_projects": [

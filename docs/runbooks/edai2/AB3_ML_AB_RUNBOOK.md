@@ -24,7 +24,14 @@ Rules the code enforces: a 0 % candidate never serves (rollback beats stickiness
 durably in Redis *before* the candidate is called; an assignment-store outage serves the control with cohort
 `unknown`, which the evaluator refuses (HOLD); a version mismatch is its own error and its own counter
 (`fraud_ab_version_mismatches_total`), and it FAILs the gate; PREPARE always redeploys the approved candidate;
-PROMOTE is not automated (`MlPlanner` refuses it — owner decision, MLflow/KServe release ownership).
+The controller never plans PROMOTE (`MlPlanner` refuses it); PROMOTE and RESTORE are owner-requested
+(`ml_local propose`) and owner-approved. Locally they are real: the local sqlite MLflow `champion` alias and the
+local predictor/Fraud API processes (section 7a). On GKE they are not implemented (AB-6 executor).
+
+Runtime document = Fraud API routing (`GET /v1/runtime`) + `champion`: the identity fields of what the
+single-model path really serves (the version the `champion` alias points at, its run and dataset, the digest of
+the model directory the champion predictor serves). Stage targets keep the baseline champion, so a moved alias
+or a different model mid-experiment is drift, never VERIFIED.
 
 Sticky store contract ([ab_router.py](../../../ai_platform/inference/ab_router.py) `RedisAssignmentStore`):
 keys `ewallet:ab:<experiment key>:unit:<sha256(user_id)[:32]>` = `[arm, revision]` and
@@ -123,7 +130,8 @@ scripts/ab/pg_local.sh down; scripts/ab/pg_local.sh up                # disposab
 ml db-init --admin-env ~/.local/state/ewallet-ab2/pg.env --database ab3_runbook \
   --out ~/.local/state/ewallet-ab2/ab3.roles.env | field 'd["database"]'
 set -a; . ~/.local/state/ewallet-ab2/ab3.roles.env; set +a             # AB_DSN_* (mode 600, never printed)
-ml stack-up --run-dir $RUN --models $EV/models --serving-python $SP --inference-python $IP --users 3000 \
+ml stack-up --run-dir $RUN --models $EV/models --serving-python $SP --inference-python $IP --users 4000 \
+  --mlflow-uri sqlite:///$EV/mlflow/mlflow.db \
   | field 'd["stack"], d["readback"]["execution_id"], d["readback"]["runtime"]'
 KEY=ab3-ml-fraud.r1
 ml policy --registry $EV/registry.json --numbers $EV/rehearsal-only-numbers.json --experiment-id ab3-ml-fraud \
@@ -202,6 +210,80 @@ docker exec ewallet-ab3-redis redis-cli -n 1 ttl "ewallet:ab:$KEY:candidate_requ
 After a rollback the durable `candidate_requests` keeps its value and exposure stays `EXPOSED`: a rolled-back
 candidate is removed by an owner action, never by `CLEANUP` (AB-2 rule).
 
+## 7a. PROMOTE and RESTORE (owner-requested), on two more experiments
+
+`to_pending` takes a new experiment of the same arms to PROMOTION_PENDING_APPROVAL. It reuses the first
+experiment's offline artifact bytes, which bind the same arm identities and dataset. Then:
+- r2 shows an unapproved execution refused, a digest mismatch NOT_APPLIED, an UNKNOWN promotion reconciled to
+  PROMOTED_AND_VERIFIED, and the owner RESTORE;
+- r3 shows a real registry write failure: a partial promotion → FAILED_APPLIED → ROLLBACK → ROLLED_BACK.
+
+```bash
+record_artifact() {   # $1 experiment key, $2 artifact file
+$TP - "$2" "$1" <<'PY'
+import hashlib, os, sys
+from ops.abtest import cli, store
+path = sys.argv[1]
+store.record_artifact(cli.connect("controller", os.environ), sys.argv[2], kind="offline_eval", uri="file://" + path,
+                      sha256=hashlib.sha256(open(path, "rb").read()).hexdigest(), produced_by="runbook-reuse",
+                      detail={"name": "labelled_eval", "reused_from": "ab3-ml-fraud.r1"})
+PY
+}
+to_pending() {   # $1 experiment id, $2 salt
+  KEY=$1.r1
+  ml policy --registry $EV/registry.json --numbers $EV/rehearsal-only-numbers.json --experiment-id $1 --salt $2 \
+    --created-by local-rehearsal --out $RUN/policy-$1.json >/dev/null
+  ab register $RUN/policy-$1.json >/dev/null; ab approve-policy $KEY --by owner-local --ref $1 >/dev/null
+  ml readback --run-dir $RUN --experiment $KEY --runtime-only > $RUN/baseline-$1.json
+  ab baseline $KEY $RUN/baseline-$1.json >/dev/null
+  ml rollback-drill $KEY --run-dir $RUN | field 'd["rollback_drill"]'
+  cp $RUN/offline/ab3-ml-fraud.r1/labelled_eval.json $RUN/$1-labelled_eval.json
+  record_artifact $KEY $RUN/$1-labelled_eval.json; sleep 2; tick $1-offline
+  act $1-prepare; sleep 4; ml traffic --run-dir $RUN --new 60 --tag $1-prepared >/dev/null
+  ml probe --run-dir $RUN --count 12 >/dev/null; tick $1-prepared
+  act $1-canary; sleep 4; ml traffic --run-dir $RUN --new 500 --sticky 30 --tag $1-canary >/dev/null; sleep 3; tick $1-canary
+  act $1-ab50; sleep 4; ml traffic --run-dir $RUN --new 120 --sticky 120 --tag $1-ab50 >/dev/null; sleep 3; tick $1-ab50
+  act $1-verify; sleep 4; ml traffic --run-dir $RUN --new 60 --sticky 150 --tag $1-verify >/dev/null; sleep 3
+  tick $1-verify                                                    # → PROMOTION_PENDING_APPROVAL
+}
+alias_now() { $SP -m ops.experiments.ml_ab_alias_local --tracking-uri sqlite:///$EV/mlflow/mlflow.db get --alias champion; }
+promote_request() { ml propose $KEY --run-dir $RUN --kind PROMOTE | field 'd["proposed"]'; }
+
+to_pending ab3-ml-promote ab3-promote
+A=$(promote_request)
+if ml execute $A --run-dir $RUN 2>$RUN/promote-unapproved.err; then exit 1; fi     # refused: not approved
+cat $RUN/promote-unapproved.err
+ab approve-action $A --by owner-local --ref promote-digest >/dev/null
+ml fault candidate-wrong-version --run-dir $RUN >/dev/null                 # the candidate slot serves another model
+ml execute $A --run-dir $RUN | field 'd["execution"]'; tick promote-digest  # verify fails before any mutation
+ab show $KEY | field 'd["state"], d["last_decision"]'                       # still PROMOTION_PENDING_APPROVAL
+grep -h refused_candidate_identity $RUN/runtime/journal/*.jsonl | wc -l     # journal: refused, nothing mutated
+ml fault candidate-restore --run-dir $RUN >/dev/null
+A=$(promote_request); ab approve-action $A --by owner-local --ref promote >/dev/null
+ml execute $A --run-dir $RUN --lease 2 | field 'd["execution"]'            # INTERRUPTED: outcome unknown
+tick promote-lease-expired                                                 # RECONCILE_REQUIRED
+ml reconcile $A --run-dir $RUN | field 'd["state"], d["outcome"]'           # PROMOTED_AND_VERIFIED VERIFIED
+ml readback --run-dir $RUN --experiment $KEY | field 'd["runtime"]["versions"], d["served_version_probe"], d["runtime"]["champion"]["mlflow_version"]'
+alias_now                                                                  # champion → 2
+R=$(ml propose $KEY --run-dir $RUN --kind RESTORE | field 'd["proposed"]')
+ab approve-action $R --by owner-local --ref restore >/dev/null
+ml execute $R --run-dir $RUN | field 'd["execution"]'; tick restore
+ab show $KEY | field 'd["state"]'                                          # RESTORED_AFTER_ACCEPTANCE
+alias_now                                                                  # champion → 1
+
+to_pending ab3-ml-partial ab3-partial
+A=$(promote_request); ab approve-action $A --by owner-local --ref partial >/dev/null
+ml fault mlflow-readonly --run-dir $RUN >/dev/null                         # the registry cannot be written
+ml execute $A --run-dir $RUN | field 'd["execution"]'
+grep -h '"alias_failed"' $RUN/runtime/journal/*.jsonl | wc -l               # journal: runtime switched, alias not
+tick partial-finalize                                                      # FAILED_APPLIED → ROLLBACK_PENDING
+ml fault mlflow-writable --run-dir $RUN >/dev/null
+tick partial-rollback-proposal                                             # ROLLBACK proposed
+act partial-rollback                                                       # → ROLLED_BACK
+ml readback --run-dir $RUN --experiment $KEY | field 'd["runtime"]["versions"], d["served_version_probe"]'
+alias_now                                                                  # champion → 1
+```
+
 ## 8. Offline negatives: no evidence, tampered evidence
 
 ```bash
@@ -266,5 +348,6 @@ one real Fraud API pod (concurrency is shown against one real Redis with several
 served KServe artifact identity (readback reports the Fraud API *configuration*; KServe 0.16 reports no
 version in metadata, so only per-response `model_version` is enforced — the predictor image digest must be read
 from the InferenceService on GKE), Redis persistence across a Redis restart (the local Redis is tmpfs), owner
-identity for approvals, the owner's real gate numbers, PROMOTE (MLflow alias/KServe champion change), a
-production sticky-assignment store, and online model quality (traffic uses fixture features).
+identity for approvals, the owner's real gate numbers, PROMOTE/RESTORE on GKE (production MLflow alias, KServe
+champion, the AB-6 executor, Lease and journal on the cluster), a production sticky-assignment store, and online
+model quality (traffic uses fixture features).
