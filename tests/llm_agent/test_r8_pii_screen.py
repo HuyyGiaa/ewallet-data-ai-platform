@@ -14,9 +14,10 @@ import json
 import re
 import unittest
 
-from ai_platform.llm_agent.agent_ab import ExperimentPlanner
 from ai_platform.llm_agent.nl_intake import IntakeFailure, plan
-from tests.llm_agent.test_agent_ab import Gateway, experiment
+from tests.llm_agent.test_ab4_llm_ab import MemoryRedis
+from tests.llm_agent.ab5_support import config
+from tests.llm_agent.test_agent_ab import Gateway, sticky
 from tests.llm_agent.test_b1_f6_card_masking import run_coordinator_task
 from tests.llm_agent.test_n11_a2a_streaming import terminal_states
 from tests.llm_agent.test_n11_nl_intake import PROMPT, RecordingLLM, run
@@ -100,18 +101,17 @@ class AgentAbVariantsShareTheScreenTests(unittest.TestCase):
 
     def test_baseline_and_candidate_receive_only_masked_text(self):
         gateway = Gateway()
-        config = experiment()
-        planner = ExperimentPlanner(config, gateway.planners(config))
+        planner = sticky(config((50, 50), "AB_50"), gateway, MemoryRedis())
         text = PII_PROMPTS["everything"][0]
-        contexts = [f"c{index}" for index in range(40)]
-        for context in contexts:
-            asyncio.run(plan(text, planner=planner.for_context(context), context_id=context, message_id="m"))
-        by_model = {}
+        for context in [f"c{index}" for index in range(40)]:
+            assignment = asyncio.run(planner.assign(context))
+            asyncio.run(plan(text, planner=assignment.planner, context_id=context, message_id="m"))
+        by_arm = {}
         for request in gateway.requests:
-            by_model.setdefault(request["model"], request["messages"][1]["content"])
-        self.assertEqual({"ewallet-fraud-llm", "ewallet-agent-candidate"}, set(by_model))
-        self.assertEqual(by_model["ewallet-fraud-llm"], by_model["ewallet-agent-candidate"])
-        for content in by_model.values():
+            by_arm.setdefault(request["temperature"], request["messages"][1]["content"])
+        self.assertEqual({0.0, 0.3}, set(by_arm))
+        self.assertEqual(by_arm[0.0], by_arm[0.3])
+        for content in by_arm.values():
             for secret in (CARD, PHONE, EMAIL):
                 self.assertNotIn(secret, content)
 

@@ -95,6 +95,8 @@ _AB_FAILURES = {
     "unsupported_request": "no_tool",
     "unauthorized_tool": "invalid_tool",
     "multiple_tool_calls": "invalid_tool",
+    # workflow mode: the LLM left out a tool the request needs — a tool-selection failure, never a serving error
+    "incomplete_tool_selection": "invalid_tool",
     "llm_invalid_response": "invalid_tool",
     "invalid_tool_arguments": "invalid_arguments",
     "ungrounded_argument": "invalid_arguments",

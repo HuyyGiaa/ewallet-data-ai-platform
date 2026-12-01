@@ -556,8 +556,9 @@ agents:
           # AB-1: registry (agentregistry, default) or langfuse. Must equal the manifest entry's
           # "provider"; langfuse needs the ConfigMap written by `ops/llm_agent/prompt_langfuse.py configmap`.
           source: registry
-      # C7.2: two model configurations for the tool-selection call, assigned per
-      # conversation. Needs the routes in modelExperiments. Overlays: c7/.
+      # AB-5: two request sampling configurations of the tool-selection call on the ONE
+      # Global ModelConfig model, assigned per conversation (sticky). No extra gateway route;
+      # needs the sticky assignment store Secret. Overlay: c7/agent-ab-cpu.yaml.
       abExperiment:
         enabled: false
       # [fraud] (recorded production) or [fraud, drift] (agent-integration

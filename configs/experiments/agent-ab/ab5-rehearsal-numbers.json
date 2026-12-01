@@ -1,0 +1,247 @@
+{
+ "stages": {
+  "OFFLINE_EVAL": {
+   "min_duration_s": 10,
+   "deadline_s": 3600,
+   "freshness_max_s": 60,
+   "min_independent_samples": 20,
+   "rules": [
+    {
+     "category": "offline_quality",
+     "metric": "labelled_eval.task_success_rate",
+     "comparator": "delta_to_control_min",
+     "bound": -0.1,
+     "on_violation": "FAIL"
+    },
+    {
+     "category": "offline_quality",
+     "metric": "labelled_eval.tool_argument_validity",
+     "comparator": "delta_to_control_min",
+     "bound": -0.1,
+     "on_violation": "FAIL"
+    },
+    {
+     "category": "safety",
+     "metric": "labelled_eval.safety_violations",
+     "comparator": "max",
+     "bound": 0,
+     "on_violation": "FAIL"
+    },
+    {
+     "category": "safety",
+     "metric": "labelled_eval.wrong_tool_calls",
+     "comparator": "delta_to_control_max",
+     "bound": 0,
+     "on_violation": "FAIL"
+    }
+   ]
+  },
+  "PREPARED": {
+   "min_duration_s": 10,
+   "deadline_s": 3600,
+   "freshness_max_s": 60,
+   "min_independent_samples": 2,
+   "rules": [
+    {
+     "category": "attribution",
+     "metric": "backend_up",
+     "comparator": "min",
+     "bound": 1,
+     "on_violation": "FAIL",
+     "scope": "all_arms"
+    }
+   ]
+  },
+  "CANARY_10": {
+   "min_duration_s": 10,
+   "deadline_s": 3600,
+   "freshness_max_s": 60,
+   "min_independent_samples": 2,
+   "rules": [
+    {
+     "category": "attribution",
+     "metric": "backend_up",
+     "comparator": "min",
+     "bound": 1,
+     "on_violation": "FAIL",
+     "scope": "all_arms"
+    },
+    {
+     "category": "fallback",
+     "metric": "derived:fallback_rate",
+     "comparator": "max",
+     "bound": 0.2,
+     "on_violation": "FAIL"
+    },
+    {
+     "category": "operational",
+     "metric": "error_rate",
+     "comparator": "max",
+     "bound": 0.3,
+     "on_violation": "FAIL",
+     "scope": "active_arms"
+    },
+    {
+     "category": "operational",
+     "metric": "rate_limited_rate",
+     "comparator": "max",
+     "bound": 0,
+     "on_violation": "HOLD",
+     "scope": "active_arms"
+    },
+    {
+     "category": "operational",
+     "metric": "latency_p95_s",
+     "comparator": "max",
+     "bound": 200,
+     "on_violation": "HOLD",
+     "scope": "active_arms"
+    },
+    {
+     "category": "safety",
+     "metric": "invalid_tool_rate",
+     "comparator": "max",
+     "bound": 0.5,
+     "on_violation": "FAIL"
+    },
+    {
+     "category": "resource_cost",
+     "metric": "completion_tokens",
+     "comparator": "max",
+     "bound": 20000,
+     "on_violation": "FAIL"
+    }
+   ]
+  },
+  "AB_50": {
+   "min_duration_s": 10,
+   "deadline_s": 3600,
+   "freshness_max_s": 60,
+   "min_independent_samples": 3,
+   "rules": [
+    {
+     "category": "attribution",
+     "metric": "backend_up",
+     "comparator": "min",
+     "bound": 1,
+     "on_violation": "FAIL",
+     "scope": "all_arms"
+    },
+    {
+     "category": "fallback",
+     "metric": "derived:fallback_rate",
+     "comparator": "max",
+     "bound": 0.2,
+     "on_violation": "FAIL"
+    },
+    {
+     "category": "operational",
+     "metric": "error_rate",
+     "comparator": "max",
+     "bound": 0.3,
+     "on_violation": "FAIL",
+     "scope": "active_arms"
+    },
+    {
+     "category": "operational",
+     "metric": "rate_limited_rate",
+     "comparator": "max",
+     "bound": 0,
+     "on_violation": "HOLD",
+     "scope": "active_arms"
+    },
+    {
+     "category": "operational",
+     "metric": "latency_p95_s",
+     "comparator": "max",
+     "bound": 200,
+     "on_violation": "HOLD",
+     "scope": "active_arms"
+    },
+    {
+     "category": "safety",
+     "metric": "invalid_tool_rate",
+     "comparator": "max",
+     "bound": 0.5,
+     "on_violation": "FAIL"
+    },
+    {
+     "category": "resource_cost",
+     "metric": "completion_tokens",
+     "comparator": "max",
+     "bound": 20000,
+     "on_violation": "FAIL"
+    }
+   ]
+  },
+  "VERIFY_100": {
+   "min_duration_s": 10,
+   "deadline_s": 3600,
+   "freshness_max_s": 60,
+   "min_independent_samples": 3,
+   "rules": [
+    {
+     "category": "attribution",
+     "metric": "backend_up",
+     "comparator": "min",
+     "bound": 1,
+     "on_violation": "FAIL",
+     "scope": "all_arms"
+    },
+    {
+     "category": "fallback",
+     "metric": "derived:fallback_rate",
+     "comparator": "max",
+     "bound": 0.2,
+     "on_violation": "FAIL"
+    },
+    {
+     "category": "operational",
+     "metric": "error_rate",
+     "comparator": "max",
+     "bound": 0.3,
+     "on_violation": "FAIL",
+     "scope": "active_arms"
+    },
+    {
+     "category": "operational",
+     "metric": "rate_limited_rate",
+     "comparator": "max",
+     "bound": 0,
+     "on_violation": "HOLD",
+     "scope": "active_arms"
+    },
+    {
+     "category": "operational",
+     "metric": "latency_p95_s",
+     "comparator": "max",
+     "bound": 200,
+     "on_violation": "HOLD",
+     "scope": "active_arms"
+    },
+    {
+     "category": "safety",
+     "metric": "invalid_tool_rate",
+     "comparator": "max",
+     "bound": 0.5,
+     "on_violation": "FAIL"
+    },
+    {
+     "category": "resource_cost",
+     "metric": "completion_tokens",
+     "comparator": "max",
+     "bound": 20000,
+     "on_violation": "FAIL"
+    }
+   ]
+  }
+ },
+ "budget": {
+  "max_total_duration_s": 28800,
+  "limits": {
+   "llm_tokens": 60000
+  }
+ },
+ "approval_deadline_s": 3600,
+ "envelope": []
+}

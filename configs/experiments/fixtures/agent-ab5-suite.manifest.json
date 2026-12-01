@@ -1,0 +1,11 @@
+{
+ "suite": "agent-ab5-suite.jsonl",
+ "sha256": "d703965b9d923131bddf69c80b01b52b1c18dd4976932e6723adc7457edc668c",
+ "rubric": "ab5-rubric/v1",
+ "cases": 20,
+ "llm_cases": 17,
+ "created": "2026-11-30",
+ "provenance": "Hand-written for AB-5 from the Coordinator's documented contracts (nl_intake grounding, workflow_intake drift grammar, prompt_safety screen); identifiers are uuid5 values, never real users; drift features/baselines/window are those of the synthetic fixture (ops/llm_agent/drift_artifacts.py); PII values are the test values of tests/llm_agent/test_r8_pii_screen. Only the fixture's account feature is used: the user_behavior__user_avg_amount_30d fixture baseline yields a drift finding the Coordinator rejects (invalid_specialist_evidence, a pre-existing fixture/validator mismatch outside AB-5).",
+ "labels": "Fixed before any arm was run and never changed after a result. Tools/arguments: the values written in each prompt. Outcomes of the fault cases (a2a-1, mcp-1, mcp-2, security-3) come from a deterministic dry run of typed requests through the real ProgrammaticCoordinator and the AB-5 downstream, no LLM involved (fraud ok -> status ok, drift -> complete, unrouted -> a2a_transport_error, fraud_scoring MCP error -> specialist_not_completed, drift window checksum mismatch -> completed/unavailable, unauthorized drift principal -> specialist_not_completed).",
+ "limits": "A small synthetic suite: it compares the two request configurations case by case; it is no statistical evidence and supports no significance claim."
+}

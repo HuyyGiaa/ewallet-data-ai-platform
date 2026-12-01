@@ -154,6 +154,8 @@ def main() -> int:
     if not os.environ.get("EWALLET_LLM_API_KEY"):
         parser.error("EWALLET_LLM_API_KEY must hold the gateway client key")
     experiment = AgentExperiment.from_json(args.config.read_text(encoding="utf-8"))
+    if experiment.kind != "llm":
+        parser.error("this suite compares gateway aliases (AB-4); an agent experiment uses ops.abtest.agent_eval")
     cases = [json.loads(line) for line in args.suite.read_text(encoding="utf-8").splitlines() if line.strip()]
     if args.limit:
         cases = cases[: args.limit]

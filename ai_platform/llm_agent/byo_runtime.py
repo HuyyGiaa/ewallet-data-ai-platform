@@ -33,6 +33,7 @@ AUDIT_FIELDS = frozenset({
     "request_id", "task_id", "context_id", "status", "code", "mode",
     "tool", "target_agent", "duration_ms", "prompt_tokens", "completion_tokens", "pii_types",
     "ab_variant", "served_model", "llm_backend", "capabilities",
+    "ab_config_version", "request_temperature", "request_max_tokens", "llm_response_id",
 })
 _AUDIT_PROVIDER: object | None = None
 _METER_PROVIDER: object | None = None

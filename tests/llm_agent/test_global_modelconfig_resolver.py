@@ -297,16 +297,19 @@ class PlannerFromModelConfigTests(unittest.TestCase):
         self.assertEqual(result.selection.name, TOOL_NAME)
         self.assertEqual(result.request.transaction.transaction_id, "dc58ff4e-b5f7-4486-b1f8-4c31383741a9")
 
-    def test_ab_experiment_keeps_variant_models_on_the_resolved_route(self):
-        ab = json.dumps({"experiment_id": "exp-1", "salt": "s", "variants": [
-            {"name": "baseline", "weight": 50, "model": "ewallet-fraud-llm", "temperature": 0, "max_tokens": 384},
-            {"name": "candidate", "weight": 50, "model": "ewallet-fraud-llm-candidate", "temperature": 0,
-             "max_tokens": 256}]})
+    def test_an_agent_experiment_takes_its_one_model_from_the_resolved_cr(self):
+        """AB-5: no variant names a model; both arms request the CR's model on the CR's route."""
+        from tests.llm_agent.ab5_support import config
+
         with TokenDir() as token_dir:
-            planner = self.build(token_dir, EWALLET_AGENT_AB_CONFIG=ab)
+            planner = self.build(token_dir, KubeAPI(variant(spec__model="ewallet-fraud-llm-v2")),
+                                 EWALLET_AGENT_AB_CONFIG=json.dumps(config()),
+                                 EWALLET_AB_ASSIGNMENT_REDIS_URL="redis://127.0.0.1:1/1")
         for name in ("baseline", "candidate"):
-            self.assertEqual(planner._planners[name]._url,
+            self.assertEqual(planner.planner(name)._url,
                              "http://agentgateway.ewallet-agents.svc.cluster.local:3000/v1/chat/completions")
+        self.assertEqual([planner.planner(n).request_config["model"] for n in ("baseline", "candidate")],
+                         ["ewallet-fraud-llm-v2", "ewallet-fraud-llm-v2"])
 
 
 if __name__ == "__main__":

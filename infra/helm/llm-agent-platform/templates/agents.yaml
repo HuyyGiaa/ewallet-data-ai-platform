@@ -288,12 +288,19 @@ spec:
         {{- if not $isCoordinator }}
         {{- fail "abExperiment is supported only on the Coordinator, the one BYO agent that calls an LLM" }}
         {{- end }}
-        {{- if not $.Values.modelExperiments.enabled }}
-        {{- fail "abExperiment requires modelExperiments.enabled, which declares the variant routes" }}
+        {{- $store := index $ab "assignmentStore" | default dict }}
+        {{- if not (and (index $store "secretName") (index $store "secretKey")) }}
+        {{- fail "abExperiment needs assignmentStore.secretName/secretKey: the sticky assignment Redis URL (owner-approved store)" }}
         {{- end }}
-        # Two model configurations on the same route; see ai_platform/llm_agent/agent_ab.py.
+        # AB-5: one champion (the Global ModelConfig model on both arms), one varied request sampling parameter,
+        # sticky per conversation; see ai_platform/llm_agent/agent_ab.py. The Coordinator refuses any other shape.
         - name: EWALLET_AGENT_AB_CONFIG
-          value: {{ dict "experiment_id" $ab.experimentId "salt" $ab.salt "variants" $ab.variants | toJson | quote }}
+          value: {{ dict "experiment_id" $ab.experimentId "salt" $ab.salt "kind" "agent" "sticky" true "revision" $ab.revision "variants" $ab.variants | toJson | quote }}
+        - name: EWALLET_AB_ASSIGNMENT_REDIS_URL
+          valueFrom:
+            secretKeyRef:
+              name: {{ $store.secretName }}
+              key: {{ $store.secretKey }}
         {{- end }}
         - name: EWALLET_LLM_API_KEY
           valueFrom:

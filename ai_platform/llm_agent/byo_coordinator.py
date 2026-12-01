@@ -220,23 +220,20 @@ class CoordinatorExecutor(AgentExecutor):
         self._lock = Lock()
         self._tracer = trace.get_tracer(__name__)
 
-    def _llm_experiment(self) -> ExperimentPlanner | None:
-        """The AB-4 LLM inference experiment, when one is configured."""
-        planner = self._planner
-        if isinstance(planner, ExperimentPlanner) and planner.experiment.kind == "llm":
-            return planner
-        return None
+    def _experiment(self) -> ExperimentPlanner | None:
+        """The configured A/B experiment (AB-4 LLM inference or AB-5 agent request configuration), if any."""
+        return self._planner if isinstance(self._planner, ExperimentPlanner) else None
 
     async def start_experiment(self) -> None:
         """Zero-initialise the experiment's series; a PREPARED config creates its exposure history."""
-        experiment = self._llm_experiment()
+        experiment = self._experiment()
         if experiment is None:
             return
         initialize_llm_ab(experiment.experiment.experiment_id)
         try:
             await experiment.initialize()
         except AssignmentStoreError:
-            LOGGER.warning("AB-4 exposure history could not be initialised (the readback stays unknown)")
+            LOGGER.warning("A/B exposure history could not be initialised (the readback stays unknown)")
 
     def _ensure_runtime(self) -> tuple[ProgrammaticCoordinator, IdempotencyScope]:
         """Initialize production Redis wiring lazily, without a memory fallback."""
@@ -297,11 +294,11 @@ class CoordinatorExecutor(AgentExecutor):
             TaskState.working,
             message=_agent_message("Đang dùng LLM (agentgateway → vLLM) để chọn công cụ và trích xuất tham số giao dịch…"),
         )
-        experiment = self._llm_experiment()
+        experiment = self._experiment()
         assignment = None
         store_fallback = False
         if experiment is not None:
-            # AB-4: sticky caller-side alias selection; the candidate attempt is counted before it is sent
+            # sticky per conversation; the candidate attempt is counted before it is sent
             assignment = await experiment.assign(context.context_id or "")
             planner = assignment.planner
             if assignment.created:
@@ -312,7 +309,7 @@ class CoordinatorExecutor(AgentExecutor):
                 except AssignmentStoreError:
                     planner, store_fallback = experiment.baseline(), True
         else:
-            planner = self._planner.for_context(context.context_id or "")
+            planner = self._planner
         started = time.perf_counter()
         planning = plan_workflow if self._multi_capability else plan_intake
         task = asyncio.create_task(planning(
@@ -350,7 +347,8 @@ class CoordinatorExecutor(AgentExecutor):
                 prompt_tokens=selection.prompt_tokens, completion_tokens=selection.completion_tokens,
             )
         if assignment is not None:
-            answered = experiment.attribute(assignment.variant, selection.served_model, selection.backend)
+            answered = experiment.attribute(assignment.variant, selection.served_model, selection.backend,
+                                            selection.request_sampling)
             record_llm_ab(experiment.experiment.experiment_id, cohort=assignment.cohort,
                           assigned_arm=assignment.arm, served_arm=answered.served_arm,
                           fallback=answered.fallback or store_fallback, outcome="success",
@@ -365,7 +363,10 @@ class CoordinatorExecutor(AgentExecutor):
             capabilities=",".join(f"{name}:{source}" for name, source in sorted(sources.items())),
             prompt_tokens=intake.selection.prompt_tokens, completion_tokens=intake.selection.completion_tokens,
             **({"ab_variant": selection.variant, "served_model": selection.served_model,
-                "llm_backend": selection.backend} if selection.variant else {}),
+                "llm_backend": selection.backend, "ab_config_version": planner.config_version or "-",
+                "llm_response_id": selection.response_id or "-",
+                **{f"request_{key}": value for key, value in selection.request_sampling.items()}}
+               if selection.variant else {}),
         )
         await updater.update_status(
             TaskState.working,
@@ -434,6 +435,7 @@ class CoordinatorExecutor(AgentExecutor):
                         "variant": intake.selection.variant,
                         "served_model": intake.selection.served_model,
                         "llm_backend": intake.selection.backend,
+                        "request_sampling": dict(intake.selection.request_sampling),
                     }
                 if intake is not None:
                     answer = (render_workflow_summary(result, intake) if isinstance(intake, WorkflowIntakeResult)
@@ -578,7 +580,8 @@ EXPERIMENT_KEY = re.compile(r"^[a-z0-9][a-z0-9-]{2,62}\.r[1-9][0-9]*$")
 
 
 def llm_runtime_view(executor: "CoordinatorExecutor"):
-    """What the Coordinator runs for AB-4: routing (aliases, weights, expected identities), prompt pin, stamp."""
+    """What the Coordinator runs for AB-4/AB-5: per arm the request each live planner sends (alias, sampling,
+    config version, tool contract) and the identity that must answer, plus the prompt pin and the stamp."""
     raw = os.getenv("EWALLET_AGENT_AB_CONFIG", "").strip()
     config_sha256 = hashlib.sha256(raw.encode()).hexdigest() if raw else None
     store = None
@@ -594,12 +597,10 @@ def llm_runtime_view(executor: "CoordinatorExecutor"):
               "langfuse_version": os.getenv("EWALLET_NL_PROMPT_LANGFUSE_VERSION") or None}
 
     async def read(experiment_key: str | None) -> dict:
-        planner = executor._llm_experiment()
+        planner = executor._experiment()
         exp = planner.experiment if planner is not None else None
-        arms = None if exp is None else {
-            ARM_OF[v.name]: {"alias": v.model, "served_model": v.served_model, "backend": v.backend,
-                             "weight": v.weight, "temperature": v.temperature, "max_tokens": v.max_tokens}
-            for v in exp.variants}
+        arms = None if exp is None else {ARM_OF[v.name]: _arm_view(exp.kind, v, planner.planner(v.name))
+                                         for v in exp.variants}
         name = experiment_key or (exp.experiment_id if exp else None)
         requests = None
         if store is not None and name:
@@ -607,14 +608,27 @@ def llm_runtime_view(executor: "CoordinatorExecutor"):
                 requests = await store.candidate_requests(name)
             except AssignmentStoreError:
                 requests = None   # unknown, never 0
-        model = getattr(executor._planner, "_model", None) if exp is None else None
-        return {"execution_id": os.getenv("EWALLET_RUNTIME_EXECUTION_ID") or None,
+        single = executor._planner if exp is None and isinstance(executor._planner, OpenAIToolPlanner) else None
+        model = single.request_config["model"] if single is not None else None
+        # the baseline's request sampling as it runs (a rollback restores it; never read from configuration)
+        request = {k: single.request_config[k] for k in ("temperature", "max_tokens")} if single is not None else None
+        return {"execution_id": os.getenv("EWALLET_RUNTIME_EXECUTION_ID") or None, "kind": exp.kind if exp else None,
                 "experiment": exp.experiment_id if exp else None, "revision": exp.revision if exp else None,
-                "salt": exp.salt if exp else None, "arms": arms, "model": model, "prompt": prompt,
+                "salt": exp.salt if exp else None, "arms": arms, "model": model, "request": request, "prompt": prompt,
                 "config_sha256": config_sha256, "candidate_requests": requests,
                 "candidate_requests_experiment": name if store is not None else None}
 
     return read
+
+
+def _arm_view(kind: str, variant, planner: OpenAIToolPlanner) -> dict[str, object]:
+    """One arm as it runs: the live planner's request (never the config's intent) and the expected answerer."""
+    request = planner.request_config
+    view = {"alias": request["model"], "served_model": variant.served_model, "backend": variant.backend,
+            "weight": variant.weight, "temperature": request["temperature"], "max_tokens": request["max_tokens"]}
+    if kind == "agent":
+        view.update(config_version=planner.config_version, tool_contract_sha256=planner.tool_contract_sha256)
+    return view
 
 
 def build_app(

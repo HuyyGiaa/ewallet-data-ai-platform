@@ -35,12 +35,15 @@ INFRA_ERRORS = "timeout|unavailable|invalid_response|store_error|other_error"   
 RATE_LIMITED = "rate_limited"   # the gateway's own 429 (budget): its own metric, HOLD by policy, never hidden
 
 
-def _window(series: str) -> str:
+def window_count(series: str) -> str:
     """The count of a cumulative series over the window. A series that existed at the window start counts its
     ``increase()``; one born inside the window (a new Coordinator instance: every stage change restarts it, and
     an OTel histogram cannot be zero-initialised) counts its whole value, since a new instance starts at 0 —
-    ``increase()`` alone drops everything a series held at its first scrape."""
-    return f"((increase({series}[$range]) and ({series} offset $range)) or {series})"
+    ``increase()`` alone drops everything a series held at its first scrape. The whole value is taken ONLY for a
+    series born inside the window: in a window shorter than two scrapes ``increase()`` is empty, and an older
+    series must then count nothing (the sample floor HOLDs), never its lifetime total (AB-5: a 2 s window counted
+    earlier sticky conversations as new and FAILed with ZERO_WEIGHT_LEAK)."""
+    return f"((increase({series}[$range]) and ({series} offset $range)) or ({series} unless ({series} offset $range)))"
 
 
 def _by(expr: str, label: str = "served_arm") -> str:
@@ -49,26 +52,26 @@ def _by(expr: str, label: str = "served_arm") -> str:
 
 def llm_queries(*, coordinator_job: str = "otel-collector", backend_job: str = "llm-backends") -> TrafficQueries:
     e = f'experiment="$experiment",job="{coordinator_job}"'
-    requests = _window(f"ewallet_llm_ab_requests_total{{{e}}}")
-    errors = _window(f'ewallet_llm_ab_requests_total{{{e},outcome=~"{INFRA_ERRORS}"}}')
-    invalid = _window(f'ewallet_llm_ab_requests_total{{{e},outcome=~"invalid_tool|invalid_arguments"}}')
-    limited = _window(f'ewallet_llm_ab_requests_total{{{e},outcome="{RATE_LIMITED}"}}')
+    requests = window_count(f"ewallet_llm_ab_requests_total{{{e}}}")
+    errors = window_count(f'ewallet_llm_ab_requests_total{{{e},outcome=~"{INFRA_ERRORS}"}}')
+    invalid = window_count(f'ewallet_llm_ab_requests_total{{{e},outcome=~"invalid_tool|invalid_arguments"}}')
+    limited = window_count(f'ewallet_llm_ab_requests_total{{{e},outcome="{RATE_LIMITED}"}}')
     has_requests = f"({_by(requests)} > 0)"
-    has_latency = f"({_by(_window(f'ewallet_llm_ab_latency_seconds_count{{{e}}}'))} > 0)"
+    has_latency = f"({_by(window_count(f'ewallet_llm_ab_latency_seconds_count{{{e}}}'))} > 0)"
     ts_served = f'max by (arm) (label_replace(timestamp(ewallet_llm_ab_requests_total{{{e}}}), "arm", "$1", "served_arm", "(.*)"))'
     b = f'job="{backend_job}"'
     scraped = f"max by (arm) (timestamp(up{{{b}}}))"    # every scrape attempt, also of a target that is down
     oom = f"sum by (arm) (increase(ewallet_llm_backend_oom_total{{{b}}}[$range]))"
     has_ttft = f"(sum by (arm) (increase(vllm:time_to_first_token_seconds_count{{{b}}}[$range])) > 0)"
     return TrafficQueries(
-        new_units=SeriesQuery(f"sum by (arm) ({_window(f'ewallet_llm_ab_new_units_total{{{e}}}')})",
+        new_units=SeriesQuery(f"sum by (arm) ({window_count(f'ewallet_llm_ab_new_units_total{{{e}}}')})",
                               f"max by (arm) (timestamp(ewallet_llm_ab_new_units_total{{{e}}}))"),
         served=SeriesQuery(
             f"sum by (cohort, assigned_arm, served_arm, fallback) ({requests}) > 0",
             f"max by (cohort, assigned_arm, served_arm, fallback) (timestamp(ewallet_llm_ab_requests_total{{{e}}})) "
             f"and on (cohort, assigned_arm, served_arm, fallback) "
             f"(sum by (cohort, assigned_arm, served_arm, fallback) ({requests}) > 0)"),
-        version_mismatches=SeriesQuery(f"sum({_window(f'ewallet_llm_ab_version_mismatches_total{{{e}}}')})",
+        version_mismatches=SeriesQuery(f"sum({window_count(f'ewallet_llm_ab_version_mismatches_total{{{e}}}')})",
                                        f"max(timestamp(ewallet_llm_ab_version_mismatches_total{{{e}}}))"),
         metrics={
             "error_rate": SeriesQuery(f"{_by(errors)} / {has_requests}", f"{ts_served} and on (arm) {has_requests}"),
@@ -78,7 +81,7 @@ def llm_queries(*, coordinator_job: str = "otel-collector", backend_job: str = "
                                              f"{ts_served} and on (arm) {has_requests}"),
             "latency_p95_s": SeriesQuery(
                 "histogram_quantile(0.95, sum by (arm, le) (label_replace("
-                f'{_window(f"ewallet_llm_ab_latency_seconds_bucket{{{e}}}")}, "arm", "$1", "served_arm", "(.*)")))'
+                f'{window_count(f"ewallet_llm_ab_latency_seconds_bucket{{{e}}}")}, "arm", "$1", "served_arm", "(.*)")))'
                 f" and on (arm) {has_latency}",
                 f'max by (arm) (label_replace(timestamp(ewallet_llm_ab_latency_seconds_count{{{e}}}), "arm", "$1", '
                 f'"served_arm", "(.*)")) and on (arm) {has_latency}'),
@@ -89,7 +92,7 @@ def llm_queries(*, coordinator_job: str = "otel-collector", backend_job: str = "
                 f"{scraped} and on (arm) {has_ttft}"),
             "gpu_oom_events": SeriesQuery(oom, f"{scraped} and on (arm) {oom}"),
             "completion_tokens": SeriesQuery(
-                f'{_by(_window(f"ewallet_llm_ab_tokens_total{{{e},kind=\'completion\'}}"))}',
+                f'{_by(window_count(f"ewallet_llm_ab_tokens_total{{{e},kind=\'completion\'}}"))}',
                 f'max by (arm) (label_replace(timestamp(ewallet_llm_ab_tokens_total{{{e},kind="completion"}}), "arm", '
                 f'"$1", "served_arm", "(.*)"))'),
         },
@@ -102,7 +105,8 @@ LLM_QUERIES = llm_queries()
 def runtime_document(view: Mapping[str, Any]) -> dict[str, Any]:
     """The comparable runtime from the Coordinator's ``GET /v1/runtime`` (no stamp, counters or config hash)."""
     return {"experiment": view.get("experiment"), "revision": view.get("revision"), "salt": view.get("salt"),
-            "arms": view.get("arms"), "model": view.get("model"), "prompt": view.get("prompt")}
+            "arms": view.get("arms"), "model": view.get("model"), "request": view.get("request"),
+            "prompt": view.get("prompt")}
 
 
 @dataclass(frozen=True)
@@ -130,7 +134,7 @@ class LlmPlanner:
                       "backend": self.routing[arm].backend, "weight": weights[arm], **dict(self.sampling)}
                 for arm in (CONTROL, CANDIDATE)}
         return {"experiment": exp.key, "revision": target.value, "salt": exp.definition.cohort_salt, "arms": arms,
-                "model": None, "prompt": (exp.baseline_snapshot or {}).get("prompt")}
+                "model": None, "request": None, "prompt": (exp.baseline_snapshot or {}).get("prompt")}
 
     def current_revision(self, exp: store.Experiment) -> Mapping[str, Any] | None:
         return self.current(exp.key)
@@ -207,4 +211,4 @@ def offline_artifact(exp: store.Experiment, records: Sequence[Mapping[str, Any]]
 
 
 __all__ = ["INFRA_ERRORS", "LLM_QUERIES", "RATE_LIMITED", "LlmEvidenceReader", "LlmPlanner", "OFFLINE_METRICS", "Routing",
-           "arm_summary", "llm_queries", "offline_artifact", "runtime_document"]
+           "arm_summary", "llm_queries", "offline_artifact", "runtime_document", "window_count"]

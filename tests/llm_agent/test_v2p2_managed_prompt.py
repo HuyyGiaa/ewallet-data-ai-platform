@@ -23,7 +23,7 @@ import yaml
 
 from ai_platform.llm_agent.nl_intake import SYSTEM_PROMPT, ManagedPromptError, plan, planner_from_env, system_prompt_from_env
 from ops.llm_agent.prompt_registry import PromptTampered, RegistryUnavailable, configmap, resolve
-from tests.llm_agent.test_agent_ab import CONFIG as AB_CONFIG
+from tests.llm_agent.ab5_support import config as ab_config
 from tests.llm_agent.test_n11_nl_intake import PROMPT, RecordingLLM, run
 from tests.llm_agent.test_prompt_registry import FakeRegistry
 
@@ -79,8 +79,9 @@ class ManagedPromptTests(unittest.TestCase):
         env = {"EWALLET_NL_INTAKE_ENABLED": "true", **MANAGED}
         with mock.patch.dict(os.environ, env), mock.patch("ai_platform.llm_agent.nl_intake.MANAGED_PROMPT_DIR", directory):
             planner = planner_from_env()
-            ab = mock.patch.dict(os.environ, {"EWALLET_AGENT_AB_CONFIG": json.dumps(AB_CONFIG)})
-            with ab:
+            ab = mock.patch.dict(os.environ, {"EWALLET_AGENT_AB_CONFIG": json.dumps(ab_config())})
+            store = mock.patch("ai_platform.llm_agent.nl_intake.assignment_store_from_env", return_value=object())
+            with ab, store:
                 experiment = planner_from_env()
         message = body_of(planner)["messages"][0]
         self.assertEqual(message, {"role": "system", "content": (PROMPTS / ENTRY["path"]).read_text()})

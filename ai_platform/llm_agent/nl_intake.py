@@ -12,6 +12,7 @@ unchanged deterministic Coordinator path; no business value comes from the LLM.
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping
+import dataclasses
 from dataclasses import dataclass
 from datetime import datetime
 import hashlib
@@ -167,6 +168,8 @@ class ToolSelection:
     variant: str = ""
     served_model: str = ""
     backend: str = ""
+    # The sampling the request body really carried (temperature, max_tokens): request-side attribution.
+    request_sampling: Mapping[str, float] = dataclasses.field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -181,6 +184,7 @@ class MultiSelection:
     variant: str = ""
     served_model: str = ""
     backend: str = ""
+    request_sampling: Mapping[str, float] = dataclasses.field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -216,6 +220,7 @@ class OpenAIToolPlanner:
         tools: tuple[Mapping[str, object], ...] = (TOOL_SCHEMA,),
         max_tool_calls: int = 1,
         system_prompt: str = SYSTEM_PROMPT,
+        config_version: str = "",
     ) -> None:
         # None: the agentgateway route of this process's approved Gateway environment.
         base_url = approved_llm_base_url() if base_url is None else base_url
@@ -237,6 +242,7 @@ class OpenAIToolPlanner:
         self._temperature = temperature
         self._max_tokens = max_tokens
         self.variant = variant
+        self.config_version = config_version
         self._tools = tuple(tools)
         self._tool_names = frozenset(names)
         self._max_tool_calls = max_tool_calls
@@ -244,6 +250,14 @@ class OpenAIToolPlanner:
         self._system_prompt = system_prompt
         # AB-1 attribution: the sha256 of the exact system message this planner sends, put on the LLM span.
         self.prompt_sha256 = hashlib.sha256(system_prompt.encode("utf-8")).hexdigest()
+        # AB-5 attribution: the granted tool schemas, canonical JSON (the same contract for both arms).
+        self.tool_contract_sha256 = hashlib.sha256(
+            json.dumps(list(self._tools), sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+    @property
+    def request_config(self) -> dict[str, object]:
+        """What every request of this planner carries: the model alias and the sampling (``_body``)."""
+        return {"model": self._model, "temperature": self._temperature, "max_tokens": self._max_tokens}
 
     def available(self) -> bool:
         return bool(self._key_reader().strip())
@@ -277,7 +291,7 @@ class OpenAIToolPlanner:
         }
 
     async def _complete(self, text: str, tools: tuple[Mapping[str, object], ...] | None = None,
-                        ) -> tuple[dict, dict, list, dict, httpx.Response]:
+                        ) -> tuple[dict, dict, list, dict, httpx.Response, dict]:
         key = self._key_reader().strip()
         if not key:
             raise IntakeFailure("llm_credential_unavailable", "Coordinator LLM credential is unavailable")
@@ -287,7 +301,8 @@ class OpenAIToolPlanner:
             async with httpx.AsyncClient(
                 timeout=self._timeout, follow_redirects=False, transport=self._transport,
             ) as client:
-                response = await client.post(self._url, headers=headers, json=self._body(text, tools))
+                body = self._body(text, tools)
+                response = await client.post(self._url, headers=headers, json=body)
         except httpx.TimeoutException as exc:
             raise IntakeFailure("llm_timeout", "LLM tool selection exceeded its deadline") from exc
         except httpx.HTTPError as exc:
@@ -306,10 +321,11 @@ class OpenAIToolPlanner:
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise IntakeFailure("llm_invalid_response", "LLM response is not a chat completion") from exc
         calls = message.get("tool_calls") or []
-        return payload, choice, calls, usage, response
+        sent = {"temperature": body["temperature"], "max_tokens": body["max_tokens"]}
+        return payload, choice, calls, usage, response, sent
 
     def _selection(self, call: object, payload: dict, choice: dict, usage: dict,
-                   response: httpx.Response) -> ToolSelection:
+                   response: httpx.Response, sent: Mapping[str, float]) -> ToolSelection:
         try:
             function = call["function"]  # type: ignore[index]
             name = function["name"]
@@ -334,10 +350,11 @@ class OpenAIToolPlanner:
             variant=self.variant,
             served_model=str(payload.get("model", ""))[:128],
             backend=response.headers.get(BACKEND_HEADER, "")[:64],
+            request_sampling=dict(sent),
         )
 
     async def select(self, text: str) -> ToolSelection:
-        payload, choice, calls, usage, response = await self._complete(text)
+        payload, choice, calls, usage, response, sent = await self._complete(text)
         if not calls:
             raise IntakeFailure(
                 "unsupported_request",
@@ -345,7 +362,7 @@ class OpenAIToolPlanner:
             )
         if len(calls) != 1:
             raise IntakeFailure("multiple_tool_calls", "LLM selected more than one tool")
-        return self._selection(calls[0], payload, choice, usage, response)
+        return self._selection(calls[0], payload, choice, usage, response, sent)
 
     async def select_many(self, text: str, tools: Collection[str] | None = None) -> MultiSelection:
         """One LLM call; at most ``max_tool_calls`` selections, each tool at most once.
@@ -357,10 +374,10 @@ class OpenAIToolPlanner:
 
         offered = self._offered(tools)
         offered_names = frozenset(tool["function"]["name"] for tool in offered)  # type: ignore[index]
-        payload, choice, calls, usage, response = await self._complete(text, offered)
+        payload, choice, calls, usage, response, sent = await self._complete(text, offered)
         if len(calls) > min(self._max_tool_calls, len(offered)):
             raise IntakeFailure("multiple_tool_calls", "LLM selected more tools than the Coordinator allows")
-        selections = tuple(self._selection(call, payload, choice, usage, response) for call in calls)
+        selections = tuple(self._selection(call, payload, choice, usage, response, sent) for call in calls)
         if any(item.name not in offered_names for item in selections):
             raise IntakeFailure("unauthorized_tool", "LLM selected a tool that this request does not offer")
         if len({item.name for item in selections}) != len(selections):
@@ -374,6 +391,7 @@ class OpenAIToolPlanner:
             variant=self.variant,
             served_model=str(payload.get("model", ""))[:128],
             backend=response.headers.get(BACKEND_HEADER, "")[:64],
+            request_sampling=dict(sent),
         )
 
 
@@ -395,8 +413,10 @@ def planner_from_env(
 ) -> OpenAIToolPlanner | ExperimentPlanner | None:
     """Natural-language intake is opt-in and bound to the approved LLM route.
 
-    ``EWALLET_AGENT_AB_CONFIG`` replaces the single model with two configured
-    variants on the same route; a malformed document stops the Coordinator.
+    ``EWALLET_AGENT_AB_CONFIG`` replaces the single planner with one per arm; a malformed document stops the
+    Coordinator. The model comes from the Global ModelConfig (or the single-model setting): an agent experiment
+    (AB-5) requests it on both arms and varies only the sampling; an LLM experiment (AB-4) keeps it as the
+    control's alias.
     """
 
     if os.getenv("EWALLET_NL_INTAKE_ENABLED", "false").lower() != "true":
@@ -415,9 +435,7 @@ def planner_from_env(
     raw_experiment = os.getenv("EWALLET_AGENT_AB_CONFIG", "").strip()
     if raw_experiment:
         experiment = AgentExperiment.from_json(raw_experiment)
-        store = None
-        if experiment.sticky:
-            store = assignment_store_from_env()
+        store = assignment_store_from_env()
         if experiment.kind == "llm" and experiment.variants[0].model != model:
             # AB-4: the Global ModelConfig stays authoritative: its model is the control arm's alias
             raise AgentExperimentError("the LLM A/B control alias must be the Global ModelConfig model")
@@ -426,7 +444,8 @@ def planner_from_env(
             {
                 variant.name: OpenAIToolPlanner(
                     base_url=base_url,
-                    model=variant.model,
+                    # AB-5: the ModelConfig model on both arms (the variant names none); AB-4: the arm's alias
+                    model=variant.model if experiment.kind == "llm" else model,
                     timeout_seconds=timeout_seconds,
                     temperature=variant.temperature,
                     max_tokens=variant.max_tokens,
@@ -434,6 +453,7 @@ def planner_from_env(
                     tools=tools,
                     max_tool_calls=max_tool_calls,
                     system_prompt=system_prompt,
+                    config_version=variant.config_version,
                 )
                 for variant in experiment.variants
             },
@@ -707,13 +727,24 @@ async def plan(
         span.set_attribute("gen_ai.response.finish_reasons", [selection.finish_reason])
         span.set_attribute("gen_ai.usage.input_tokens", selection.prompt_tokens)
         span.set_attribute("gen_ai.usage.output_tokens", selection.completion_tokens)
-        if selection.variant:
-            span.set_attribute("ewallet.ab.variant", selection.variant)
-            span.set_attribute("gen_ai.response.model", selection.served_model)
-            span.set_attribute("ewallet.llm.backend", selection.backend)
+        annotate_ab_span(span, planner, selection)
     arguments = ground_arguments(text, selection.arguments)
     request = business_request(text, arguments, request_id_for(context_id, message_id))
     return IntakeResult(request=request, selection=selection)
+
+
+def annotate_ab_span(span: trace.Span, planner: OpenAIToolPlanner, selection: ToolSelection | MultiSelection) -> None:
+    """A/B attribution on the LLM span: the arm, its sampling-config version, the sampling the request really
+    carried and what answered (the trace is the request-side proof; vLLM's request log is the backend side)."""
+    if not selection.variant:
+        return
+    span.set_attribute("ewallet.ab.variant", selection.variant)
+    if planner.config_version:
+        span.set_attribute("ewallet.ab.config_version", planner.config_version)
+    for key, value in selection.request_sampling.items():
+        span.set_attribute(f"gen_ai.request.{key}", value)
+    span.set_attribute("gen_ai.response.model", selection.served_model)
+    span.set_attribute("ewallet.llm.backend", selection.backend)
 
 
 def render_summary(result: Mapping[str, object], request: G3BusinessRequest, selection: ToolSelection) -> str:

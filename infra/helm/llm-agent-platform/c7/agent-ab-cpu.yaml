@@ -1,21 +1,23 @@
-# EXP-AGENT-AB on the existing CPU vLLM: same model, two model configurations of the
-# Coordinator's tool-selection call. Needs no GPU. Layer after g3/g3.yaml.
-# Variant weights are the rollback: 100/0 returns every conversation to baseline.
-modelExperiments:
-  enabled: true
-  models:
-    - {name: ewallet-agent-candidate-route, servedModel: ewallet-fraud-llm-v1, service: vllm-primary, backendLabel: agent-candidate}
-  virtualModels:
-    - name: ewallet-agent-candidate
-      targets:
-        - {model: ewallet-agent-candidate-route, weight: 100}
+# AB-5 (STATIC PREPARATION — NOT APPLIED; GKE_NOT_RUN, OWNER_APPROVAL_REQUIRED): an Agent request-configuration
+# A/B of the Coordinator's tool-selection call on ONE champion model. Both arms request the Global ModelConfig
+# model through the same authenticated agentgateway route (no extra route, no second ModelConfig, no variant
+# model); they differ only in temperature (0.0 control, 0.3 candidate: proposed calibration values, not
+# owner thresholds). Each arm's config_version is sampling_version() of its sampling (immutable).
+# served_model/backend name the champion behind the ModelConfig route: the CPU Qwen3-0.6B below; if AB-4
+# promotes Qwen3-8B, they become that backend's identity (decided by the AB-4 live acceptance, never here).
+# This file renders the PREPARED revision (100/0); stage weights and revisions are written by the AB-2
+# executor (AB-6). assignmentStore names the owner-approved sticky-store Secret (not created by this chart).
 agents:
   coordinator:
     byo:
       abExperiment:
         enabled: true
-        experimentId: agent-ab-config-v1
-        salt: c7-2-2026-11
+        experimentId: ab5-agent-temp.r1
+        salt: ab5-agent-temp
+        revision: PREPARED
+        assignmentStore: {secretName: ab-assignment-redis, secretKey: url}
         variants:
-          - {name: baseline, weight: 50, model: ewallet-fraud-llm, temperature: 0, max_tokens: 384}
-          - {name: candidate, weight: 50, model: ewallet-agent-candidate, temperature: 0.3, max_tokens: 256}
+          - {name: baseline, weight: 100, temperature: 0.0, max_tokens: 384, served_model: ewallet-fraud-llm-v1,
+             backend: primary, config_version: sc-792e3f7fcfb0}
+          - {name: candidate, weight: 0, temperature: 0.3, max_tokens: 384, served_model: ewallet-fraud-llm-v1,
+             backend: primary, config_version: sc-dd1511e9632c}

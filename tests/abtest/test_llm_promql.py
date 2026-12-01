@@ -170,6 +170,12 @@ class LlmPromqlGateTest(unittest.TestCase):
         self.assertEqual(decision, "HOLD")
         self.assertTrue({("evidence", "STALE_COUNTS", "HOLD"), ("attribution", "STALE_METRIC", "HOLD")} & reasons)
 
+    def test_9_a_window_shorter_than_a_scrape_never_counts_an_older_series_whole(self):
+        query = llm_queries().new_units.value.replace("$experiment", OK).replace("$range", "2s")
+        url = f"{self.base}/api/v1/query?" + urlencode({"query": query, "time": self.t0 + SPAN})
+        counted = sum(float(r["value"][1]) for r in json.load(urlopen(url))["data"]["result"])
+        self.assertEqual(counted, 0.0)      # nothing new in 2 s (the sample floor HOLDs), not the lifetime total
+
     def test_8_a_missing_metric_holds(self):
         with self.assertRaises(EvidenceUnavailable) as raised:      # the controller records it as HOLD:evidence
             self.gate(OK, "llm-no-oom")

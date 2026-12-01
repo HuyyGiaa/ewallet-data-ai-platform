@@ -8,6 +8,7 @@ import unittest
 
 import yaml
 
+from ai_platform.llm_agent.agent_ab import AgentExperiment
 from tests.llm_agent.test_agents_chart import CHART, ON, by_kind, render
 from tests.llm_agent.test_n11_chart import BYO, NL, env, keyed
 
@@ -39,21 +40,18 @@ class ExperimentDefaultsTests(unittest.TestCase):
         self.assertNotIn("EWALLET_AGENT_AB_CONFIG", env(by_kind(items, "Agent")["fraud-coordinator"]))
         self.assertEqual({"ewallet-fraud-llm"}, set(virtual(items)))
 
-    def test_agent_overlay_changes_only_the_gateway_config_and_the_coordinator(self):
+    def test_agent_overlay_changes_only_the_coordinator(self):
         before, after = keyed(render(ON, BYO, NL)), keyed(render(ON, BYO, NL, overlay("agent-ab-cpu.yaml")))
         self.assertEqual(set(before), set(after))
         changed = {key for key in before if before[key] != after[key]}
-        self.assertEqual(
-            {("Agent", "ewallet-agents", "fraud-coordinator"),
-             ("ConfigMap", "ewallet-agents", "agentgateway-llm-config")},
-            changed,
-        )
+        self.assertEqual({("Agent", "ewallet-agents", "fraud-coordinator")}, changed)   # no gateway route
 
 
 class DashboardTests(unittest.TestCase):
     def test_dashboard_ships_only_with_an_experiment(self):
         off = by_kind(render(ON, {"dashboards": {"enabled": True}}), "ConfigMap")["llm-agent-dashboards"]
-        on = by_kind(render(ON, BYO, NL, {"dashboards": {"enabled": True}}, overlay("agent-ab-cpu.yaml")), "ConfigMap")
+        on = by_kind(render(ON, BYO, NL, {"dashboards": {"enabled": True}}, overlay("llm-ab-cpu-gpu.yaml"),
+                            CANDIDATE_IMAGE), "ConfigMap")
         self.assertNotIn("ab-experiments.json", off["data"])
         dashboard = json.loads(on["llm-agent-dashboards"]["data"]["ab-experiments.json"])
         queries = " ".join(panel["targets"][0]["expr"] for panel in dashboard["panels"])
@@ -62,37 +60,34 @@ class DashboardTests(unittest.TestCase):
 
 
 class AgentVariantTests(unittest.TestCase):
+    """AB-5: the rendered config is the one the Coordinator accepts — the ModelConfig model, one changed parameter."""
+
     def setUp(self):
         self.items = render(ON, BYO, NL, overlay("agent-ab-cpu.yaml"))
-        self.config = json.loads(env(by_kind(self.items, "Agent")["fraud-coordinator"])["EWALLET_AGENT_AB_CONFIG"]["value"])
+        self.env = env(by_kind(self.items, "Agent")["fraud-coordinator"])
+        self.config = json.loads(self.env["EWALLET_AGENT_AB_CONFIG"]["value"])
 
-    def test_candidate_model_name_is_a_real_gateway_route(self):
-        requested = {variant["model"] for variant in self.config["variants"]}
-        self.assertLessEqual(requested, set(virtual(self.items)))
+    def test_the_rendered_config_is_a_valid_agent_experiment_without_a_model_route(self):
+        experiment = AgentExperiment.from_json(json.dumps(self.config))
+        self.assertEqual((experiment.kind, experiment.sticky), ("agent", True))
+        self.assertEqual({v.model for v in experiment.variants}, {""})
+        self.assertEqual({"ewallet-fraud-llm"}, set(virtual(self.items)))   # no candidate alias exists
 
-    def test_candidate_route_is_attributable(self):
-        route = models(self.items)["ewallet-agent-candidate-route"]
-        self.assertEqual("agent-candidate", route["responseHeaders"]["set"]["x-ewallet-backend"])
-
-    def test_variants_differ_only_in_model_configuration(self):
-        self.assertEqual({"name", "weight", "model", "temperature", "max_tokens"}, set(self.config["variants"][0]))
-        self.assertEqual([50, 50], [variant["weight"] for variant in self.config["variants"]])
-
-    def test_experiment_without_routes_is_refused(self):
+    def test_the_sticky_store_comes_from_a_secret_and_is_required(self):
+        self.assertEqual(self.env["EWALLET_AB_ASSIGNMENT_REDIS_URL"]["valueFrom"]["secretKeyRef"],
+                         {"name": "ab-assignment-redis", "key": "url"})
         spec = overlay("agent-ab-cpu.yaml")
-        spec["modelExperiments"]["enabled"] = False
+        del spec["agents"]["coordinator"]["byo"]["abExperiment"]["assignmentStore"]
         with self.assertRaises(Exception):
             render(ON, BYO, NL, spec)
 
 
 class EvaluationConfigTests(unittest.TestCase):
-    def test_eval_configs_are_the_ones_the_overlays_deploy(self):
-        root = Path(CHART).parents[2] / "configs/experiments/agent-ab"
-        for name, source in (("sampling", "agent-ab-cpu.yaml"), ("model", "agent-ab-qwen-1-7b.yaml")):
-            deployed = overlay(source)["agents"]["coordinator"]["byo"]["abExperiment"]
-            config = json.loads((root / f"{name}.json").read_text())
-            self.assertEqual(deployed["variants"], config["variants"])
-            self.assertEqual(deployed["experimentId"], config["experiment_id"])
+    def test_the_eval_config_is_the_one_the_overlay_deploys(self):
+        deployed = overlay("agent-ab-cpu.yaml")["agents"]["coordinator"]["byo"]["abExperiment"]
+        config = json.loads((Path(CHART).parents[2] / "configs/experiments/agent-ab/sampling.json").read_text())
+        self.assertEqual(deployed["variants"], config["variants"])
+        self.assertEqual((deployed["experimentId"], deployed["revision"]), (config["experiment_id"], config["revision"]))
 
 
 class LlmAbTests(unittest.TestCase):
@@ -127,8 +122,8 @@ class LlmAbTests(unittest.TestCase):
         self.assertIn("vllm-candidate:8000", on)
 
     def test_stacked_agent_overlay_keeps_the_llm_route(self):
-        items = render(ON, BYO, NL, overlay("llm-ab-cpu-gpu.yaml"), CANDIDATE_IMAGE, overlay("agent-ab-qwen-1-7b.yaml"))
-        self.assertLessEqual({"ewallet-llm-ab", "ewallet-agent-candidate"}, set(virtual(items)))
+        items = render(ON, BYO, NL, overlay("llm-ab-cpu-gpu.yaml"), CANDIDATE_IMAGE, overlay("agent-ab-cpu.yaml"))
+        self.assertLessEqual({"ewallet-llm-ab", "ewallet-fraud-llm"}, set(virtual(items)))
 
     def test_unpinned_image_is_refused(self):
         with self.assertRaises(Exception):

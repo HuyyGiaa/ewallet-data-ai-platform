@@ -57,6 +57,7 @@ from ai_platform.llm_agent.nl_intake import (
     _TIMESTAMP,
     _UUID,
     _parse_timestamp,
+    annotate_ab_span,
     business_request,
     ground_arguments,
     labelled_identifiers,
@@ -134,6 +135,7 @@ class WorkflowIntakeResult:
             variant=self.response.variant,
             served_model=self.response.served_model,
             backend=self.response.backend,
+            request_sampling=self.response.request_sampling,
         )
 
 
@@ -233,6 +235,8 @@ async def plan_workflow(
     with tracer.start_as_current_span("g3.coordinator.nl_intake.llm_tool_selection") as span:
         span.set_attribute("gen_ai.operation.name", "chat")
         span.set_attribute("gen_ai.request.model", planner._model)
+        if getattr(planner, "prompt_sha256", ""):
+            span.set_attribute("ewallet.prompt.sha256", planner.prompt_sha256)
         # The deterministic screen above fixes the scope; the LLM only extracts the arguments.
         offered = ({TOOL_NAME} if has_transaction else set()) | ({DRIFT_TOOL_NAME} if wants_drift else set())
         span.set_attribute("ewallet.intake.offered_tools", sorted(offered))
@@ -242,8 +246,7 @@ async def plan_workflow(
         span.set_attribute("gen_ai.response.finish_reasons", [response.finish_reason])
         span.set_attribute("gen_ai.usage.input_tokens", response.prompt_tokens)
         span.set_attribute("gen_ai.usage.output_tokens", response.completion_tokens)
-        if response.variant:
-            span.set_attribute("ewallet.ab.variant", response.variant)
+        annotate_ab_span(span, planner, response)
 
     # Window timestamps belong to the drift request; the fraud grounding must not
     # accept one of them as the transaction's event_timestamp or amount.

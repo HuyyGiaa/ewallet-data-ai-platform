@@ -64,7 +64,8 @@ NET = "ab4net"
 # come from the upper half only.
 SUBNET, DYNAMIC_RANGE = "172.31.44.0/24", "172.31.44.128/25"
 ADDRESSES = {name: f"172.31.44.{10 + i}" for i, name in enumerate(
-    ("redis", "vllm-primary", "agentgateway", "otel", "prometheus", "candidate-sim", "coordinator"))}
+    ("redis", "vllm-primary", "agentgateway", "otel", "prometheus", "candidate-sim", "coordinator", "downstream",
+     "kube-api"))}
 NS = "ewallet-agents.svc.cluster.local"
 RUNTIME_IMAGE = "postgres:17"     # a glibc base only: runs the repository's own uv environments read-only
 PORTS = {"vllm": 18501, "candidate": 18502, "gateway": 18503, "gateway_metrics": 18504, "otel": 18505,
@@ -93,15 +94,16 @@ def render(template: str, overlay: Path | None = None) -> list[dict]:
     return [doc for doc in yaml.safe_load_all(done.stdout) if doc]
 
 
-def chart_runtime(overlay: Path) -> dict[str, Any]:
+def chart_runtime(overlay: Path | None) -> dict[str, Any]:
     """Everything the chart owns: images, the vLLM primary container, the gateway and collector configs,
-    the experiment's candidate route and alias, the control (ModelConfig) model and the Coordinator identity."""
+    the experiment's candidate route and alias (none without an overlay: AB-5 adds no route), the control
+    (ModelConfig) model and the Coordinator identity."""
     vllm = next(d for d in render("templates/vllm.yaml") if d["kind"] == "Deployment"
                 and d["metadata"]["name"] == "vllm-primary")["spec"]["template"]["spec"]["containers"][0]
     gateway = render("templates/agentgateway.yaml", overlay)
     otel = render("templates/otel-collector.yaml")
     values = yaml.safe_load((CHART / "values.yaml").read_text())
-    experiment = yaml.safe_load(overlay.read_text())["modelExperiments"]
+    experiment = yaml.safe_load(overlay.read_text())["modelExperiments"] if overlay else None
     container = lambda docs, kind: next(d for d in docs if d["kind"] == kind)  # noqa: E731
     return {
         "vllm": {"image": vllm["image"], "args": vllm["args"],
@@ -111,9 +113,9 @@ def chart_runtime(overlay: Path) -> dict[str, Any]:
         "otel": {"image": container(otel, "Deployment")["spec"]["template"]["spec"]["containers"][0]["image"],
                  "config": container(otel, "ConfigMap")["data"]["config.yaml"]},
         "control_model": values["modelConfig"]["model"],
-        "candidate_alias": experiment["virtualModels"][0]["name"],
-        "candidate_backend": experiment["models"][0]["backendLabel"],
-        "candidate_served_model": experiment["models"][0]["servedModel"],
+        "candidate_alias": experiment["virtualModels"][0]["name"] if experiment else None,
+        "candidate_backend": experiment["models"][0]["backendLabel"] if experiment else None,
+        "candidate_served_model": experiment["models"][0]["servedModel"] if experiment else None,
         "idempotency": values["idempotencyRedis"]["coordinator"],
     }
 
@@ -261,11 +263,14 @@ class Stack:
             env["EWALLET_AGENT_AB_CONFIG"] = config.read_text().strip()
         return env
 
+    def coordinator_mounts(self) -> list[str]:
+        return [f"{self.dir / 'prompt'}:/var/run/ewallet/prompt:ro"] if (self.dir / "prompt").exists() else []
+
     def restart_coordinator(self, execution_id: str) -> None:
         self.stop("coordinator")
         (self.dir / "runtime").mkdir(parents=True, exist_ok=True)
         (self.dir / "runtime/execution_id").write_text(execution_id)
-        mounts = [f"{self.dir / 'prompt'}:/var/run/ewallet/prompt:ro"] if (self.dir / "prompt").exists() else []
+        mounts = self.coordinator_mounts()
         self.python_container("coordinator", str(ROOT / "infra/docker/g3-byo-coordinator/.venv"),
                               ["ai_platform.llm_agent.byo_coordinator"], alias=f"fraud-coordinator.{NS}",
                               port=(PORTS["coordinator"], 8080), env=self.coordinator_env(execution_id),
@@ -358,7 +363,10 @@ class LocalCoordinatorRuntime(LocalRuntimeBase):
 
 # ------------------------------------------------------------------------------------------- commands
 
-def stack_up(args: argparse.Namespace) -> dict:
+def stack_up(args: argparse.Namespace, *, vllm_extra: Sequence[str] = (), candidate: bool = True,
+             traces: str = "basic", coordinator: bool = True) -> dict:
+    """The shared local stack. AB-5 (``ops.abtest.agent_local``) reuses it with: extra vLLM flags (request logging),
+    no candidate backend scrape (one champion serves both arms), detailed collector traces and its own Coordinator."""
     stack = Stack(args.run_dir)
     if stack.conf:
         raise LocalError(f"{stack.dir} already holds a stack")
@@ -368,10 +376,16 @@ def stack_up(args: argparse.Namespace) -> dict:
     chart = chart_runtime(args.overlay)
     (stack.dir / "config").mkdir(parents=True, exist_ok=True)
     (stack.dir / "config/agentgateway.yaml").write_text(local_gateway_config(chart["gateway"]["config"]))
-    (stack.dir / "config/otel-collector.yaml").write_text(chart["otel"]["config"])
+    otel = chart["otel"]["config"]
+    if traces != "basic":   # local evidence only: the debug exporter prints span attributes (redaction still applies)
+        if otel.count("verbosity: basic") != 1:
+            raise LocalError("the rendered collector config no longer has one debug exporter")
+        otel = otel.replace("verbosity: basic", f"verbosity: {traces}")
+    (stack.dir / "config/otel-collector.yaml").write_text(otel)
     for path in (stack.dir / "config").iterdir():
         os.chmod(path, 0o644)
-    conf = {"keys_file": str(args.keys_file), "model_dir": str(args.model_dir), "overlay": str(args.overlay),
+    conf = {"keys_file": str(args.keys_file), "model_dir": str(args.model_dir),
+            "overlay": str(args.overlay) if args.overlay else None,
             "chart": {k: v for k, v in chart.items() if k not in ("gateway", "otel")} | {
                 "gateway_image": chart["gateway"]["image"], "otel_image": chart["otel"]["image"]},
             "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
@@ -385,7 +399,8 @@ def stack_up(args: argparse.Namespace) -> dict:
               env={"REDIS_PASSWORD": keys["REDIS_PASSWORD"]}, extra=["--tmpfs", "/data"])
     vllm = chart["vllm"]
     model_mount = f"{args.model_dir}:/models/{Path(vllm['args'][vllm['args'].index('--model') + 1]).parts[2]}:ro"
-    stack.run("vllm-primary", vllm["image"], vllm["args"], alias=f"vllm-primary.{NS}", port=(PORTS["vllm"], 8000),
+    stack.run("vllm-primary", vllm["image"], [*vllm["args"], *vllm_extra], alias=f"vllm-primary.{NS}",
+              port=(PORTS["vllm"], 8000),
               env={**vllm["env"], **LOCAL_VLLM_THREADS, "VLLM_API_KEY": keys["VLLM_API_KEY"]},
               mounts=[model_mount], extra=["--cpuset-cpus", "12-16", "--memory", "6g", "--shm-size", "1g"])
     stack.run("agentgateway", chart["gateway"]["image"], ["-f", "/config/config.yaml"], alias=f"agentgateway.{NS}",
@@ -400,7 +415,7 @@ def stack_up(args: argparse.Namespace) -> dict:
         {"job_name": "otel-collector", "static_configs": [{"targets": ["otel-collector:8889"]}]},
         {"job_name": "llm-backends", "static_configs": [
             {"targets": [f"vllm-primary.{NS}:8000"], "labels": {"arm": CONTROL}},
-            {"targets": [f"vllm-candidate.{NS}:8000"], "labels": {"arm": CANDIDATE}}]},
+            *([{"targets": [f"vllm-candidate.{NS}:8000"], "labels": {"arm": CANDIDATE}}] if candidate else [])]},
         {"job_name": "agentgateway", "static_configs": [{"targets": [f"agentgateway.{NS}:15020"]}]}]}
     _write(stack.dir / "prometheus/prometheus.json", prom)
     os.chmod(stack.dir / "prometheus", 0o755)
@@ -409,6 +424,8 @@ def stack_up(args: argparse.Namespace) -> dict:
         subprocess.run(["cp", "-r", str(args.prompt_dir), str(stack.dir / "prompt")], check=True)
         _write(stack.dir / "prompt-pins.json", _json(args.prompt_pins))
     wait_http(f"{stack.url('vllm')}/health", 600)
+    if not coordinator:
+        return {"stack": "UP"}
     stack.restart_coordinator("baseline")
     return {"stack": "UP", "readback": LocalCoordinatorRuntime(stack, experiment="none.r1").readback()}
 
@@ -467,8 +484,10 @@ def build_policy(args: argparse.Namespace) -> dict:
         if parent.experiment_id != args.experiment_id:
             raise LocalError("a revision keeps its parent's experiment_id")
         lineage = {"revision": parent.revision + 1, "parent_sha256": parent.policy_sha256}
-    policy = {"experiment_id": args.experiment_id, **lineage, "kind": "llm", "unit": "context_id",
-              "cohort_salt": args.salt, "source_git_sha": git.stdout.strip(), "comparison": "deployment_configuration",
+    kind = getattr(args, "kind", "llm")      # AB-5 (ops.abtest.agent_local) builds kind agent: single_change
+    policy = {"experiment_id": args.experiment_id, **lineage, "kind": kind, "unit": "context_id",
+              "cohort_salt": args.salt, "source_git_sha": git.stdout.strip(),
+              "comparison": {"llm": "deployment_configuration", "agent": "single_change"}[kind],
               "created_by": "local-rehearsal", "arms": _json(args.arms), **numbers}
     _write(args.out, policy)
     return {"policy": str(args.out), "sha256": sha256_file(args.out), "revision": lineage["revision"]}
@@ -660,11 +679,13 @@ def budget_wait(args: argparse.Namespace) -> dict:
                                 args.max_wait)))
 
 
-def traffic(args: argparse.Namespace) -> dict:
-    """``--new`` never-seen conversations and ``--sticky`` earlier ones of this experiment, ``--workers`` at once."""
+def traffic(args: argparse.Namespace, *, prompts: Sequence[str] | None = None) -> dict:
+    """``--new`` never-seen conversations and ``--sticky`` earlier ones of this experiment, ``--workers`` at once.
+    ``prompts``: the conversation texts (AB-5 passes its workflow prompts); default the AB-4 business cases."""
     stack = Stack(args.run_dir)
-    cases = [json.loads(l) for l in (ROOT / "configs/experiments/fixtures/agent-ab-suite.jsonl").read_text().splitlines()
-             if l.strip() and json.loads(l)["category"] == "business"]
+    cases = [{"prompt": text} for text in prompts] if prompts else \
+        [json.loads(l) for l in (ROOT / "configs/experiments/fixtures/agent-ab-suite.jsonl").read_text().splitlines()
+         if l.strip() and json.loads(l)["category"] == "business"]
     ledger_path = stack.dir / "traffic/ledger.json"
     ledger = _json(ledger_path) if ledger_path.exists() else {}
     mine = ledger.setdefault(args.experiment, [])
@@ -721,9 +742,14 @@ def offline(args: argparse.Namespace) -> dict:
     exp = store.load(conn, args.key)
     out = stack.dir / "offline" / args.key
     chart = stack.conf["chart"]
-    config = {"experiment_id": args.key, "salt": "offline", "variants": [
-        {"name": "baseline", "weight": 50, "model": chart["control_model"], "temperature": 0, "max_tokens": 384},
-        {"name": "candidate", "weight": 50, "model": chart["candidate_alias"], "temperature": 0, "max_tokens": 384}]}
+    control_served = yaml.safe_load((CHART / "values.yaml").read_text())["vllm"]["servedModelName"]
+    config = {"experiment_id": args.key, "salt": "offline", "kind": "llm", "sticky": True, "revision": "OFFLINE_EVAL",
+              "variants": [
+                  {"name": "baseline", "weight": 50, "model": chart["control_model"], "temperature": 0,
+                   "max_tokens": 384, "served_model": control_served, "backend": CONTROL_ROUTE},
+                  {"name": "candidate", "weight": 50, "model": chart["candidate_alias"], "temperature": 0,
+                   "max_tokens": 384, "served_model": chart["candidate_served_model"],
+                   "backend": chart["candidate_backend"]}]}
     _write(out / "eval-config.json", config)
     command = [sys.executable, "-m", "ops.experiments.agent_ab_eval", "--config", str(out / "eval-config.json"),
                "--gateway-url", stack.url("gateway"), "--out", str(out), "--timeout-seconds", "180"]
