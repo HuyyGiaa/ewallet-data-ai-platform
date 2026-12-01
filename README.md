@@ -202,6 +202,25 @@ Related documentation:
 
 ![E-Wallet Data and ML Platform Architecture](docs/architecture/ewallet_data_ml_architecture.png)
 
+### LLM & Agent Platform Architecture
+
+The following diagram presents the target LLM and Agent platform: chat and A2A
+requests reach the Fraud Coordinator agent, which delegates work to SandboxAgent
+specialists in gVisor worker pools, calls tools through the MCP Gateway, and
+sends every model call through the LLM Gateway to vLLM serving resolved by a
+global ModelConfig. A RAG pipeline publishes fraud-policy knowledge to the Feast
+online store, while OpenTelemetry, Prometheus, Loki, Tempo and Grafana provide
+observability. Some components, such as the A/B Testing V2 flows, are still
+being implemented and are not yet accepted on GKE.
+
+![E-Wallet LLM and Agent Platform Architecture](docs/architecture/ewallet_llm_agent_architecture.svg)
+
+Related documentation:
+[LLM Inference Platform](docs/edai2/llm/LLM_PLATFORM.md) ·
+[Agent Platform Architecture](docs/edai2/agents/AGENT_PLATFORM_ARCHITECTURE.md) ·
+[RAG Knowledge Pipeline](docs/edai2/rag/RAG_PIPELINE.md) ·
+[Observability](docs/edai2/observability/OBSERVABILITY.md)
+
 ---
 
 ## Technology Stack
