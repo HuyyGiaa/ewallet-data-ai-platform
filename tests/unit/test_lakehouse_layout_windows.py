@@ -95,3 +95,25 @@ class CollectedTimestampTest(unittest.TestCase):
         self.assertEqual(aware, as_utc(aware))
         self.assertEqual(UTC, as_utc(naive_local).tzinfo)
         self.assertIsNone(as_utc(None))
+
+
+class LandingSpecTest(unittest.TestCase):
+    def test_ids_are_deterministic_and_disjoint_per_kind_batch_and_dataset(self):
+        from data_platform.processing.spark.lakehouse.landing import LandingSpec
+
+        spec = LandingSpec(batch_id="accept-20261204-01", dataset_version="rehearsal-5gb-v1")
+        self.assertEqual(spec.transaction_id("new", 0),
+                         LandingSpec(batch_id="accept-20261204-01", dataset_version="rehearsal-5gb-v1").transaction_id("new", 0))
+        ids = {spec.transaction_id(kind, seq) for kind in ("new", "late") for seq in range(50)}
+        self.assertEqual(100, len(ids))
+        other = LandingSpec(batch_id="accept-20261204-02", dataset_version="rehearsal-5gb-v1")
+        self.assertNotEqual(spec.transaction_id("new", 0), other.transaction_id("new", 0))
+
+    def test_invalid_specs_are_refused(self):
+        from data_platform.processing.spark.lakehouse.landing import LandingError, LandingSpec
+
+        base = {"batch_id": "ok-batch", "dataset_version": "v"}
+        for bad in ({"batch_id": "Bad_ID"}, {"dataset_version": ""}, {"new": -1}, {"new": 200_001},
+                    {"late_days": 0}, {"late_days": 45}, {"new": 0, "duplicate": 0, "moved": 0, "late": 0}):
+            with self.assertRaises(LandingError, msg=str(bad)):
+                LandingSpec(**{**base, **bad})
