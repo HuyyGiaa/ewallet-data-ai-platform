@@ -34,6 +34,8 @@ FEAST_ONLINE_MODULES = ("ops.mlops.feast_incremental",)
 # dp2_bronze_to_curated, dp3_historical_features); its import is checked by the
 # pipeline DAG tests.
 CAMPAIGN_MODULES = ("ops.gcp.campaign_task",)
+# DATA-R1 stable-lakehouse DAG (lakehouse_incremental); plans or submits one stage.
+LAKEHOUSE_MODULES = ("ops.gcp.lakehouse_task",)
 DATAHUB_UV_ENV_VAR = "EWALLET_DATAHUB_UV"
 DATAHUB_PROJECT = Path("data_platform/metadata/datahub")
 
@@ -116,7 +118,8 @@ def python_task_environment(repository_root: str | Path) -> dict[str, str]:
 def python_module_command(module: str) -> str:
     """Build a fail-fast shell prefix for running a validated Python module."""
 
-    if module not in REQUIRED_GCP_MODULES + LLM_AGENT_MODULES + FEAST_ONLINE_MODULES + CAMPAIGN_MODULES:
+    if module not in (REQUIRED_GCP_MODULES + LLM_AGENT_MODULES + FEAST_ONLINE_MODULES + CAMPAIGN_MODULES
+                      + LAKEHOUSE_MODULES):
         raise ValueError(f"Python module is not in the Airflow allowlist: {module}")
     return (
         f'"${{{PYTHON_ENV_VAR}:?ERROR: {PYTHON_ENV_VAR} is not configured}}" '
