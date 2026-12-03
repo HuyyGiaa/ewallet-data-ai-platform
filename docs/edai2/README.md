@@ -53,4 +53,4 @@ Operating instructions for reaching the UIs are in the [UI access runbook](../ru
 
 ## Historical documents
 
-Superseded reports are listed in the [historical-document register](HISTORICAL_DOCUMENTS.md).
+Superseded reports are listed in the historical-document register.

@@ -145,7 +145,7 @@ Reaching the size target required a bounded 35-object size remediation that
 preserved the other 33,229 verified objects, so the run must not be described as
 a single uninterrupted first attempt. No result in the current reports depends on
 this dataset; its procedures are kept in the
-[100 GB readiness runbook](../../runbooks/edai1/cloud/canonical_100gb_readiness.md).
+100 GB readiness runbook.
 
 ## Skew and cardinality
 

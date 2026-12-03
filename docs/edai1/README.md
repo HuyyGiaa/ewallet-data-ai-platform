@@ -98,4 +98,4 @@ Programmatic terminal-like renders are not embedded in the final reports.
 
 ## Historical documents
 
-Superseded reports are listed in the [historical-document register](HISTORICAL_DOCUMENTS.md).
+Superseded reports are listed in the historical-document register.

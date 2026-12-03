@@ -23,14 +23,14 @@ The owner-approved architecture is available directly as
 [SVG](architecture/ewallet_system_architecture.svg). A diagram is not runtime
 evidence by itself.
 Historical documents and earlier architecture material are preserved in the
-[legacy-document archive](../archive/legacy-docs/README.md), but are not part of
+legacy-document archive, but are not part of
 this primary navigation.
 
 ## Historical documents
 
 Historical and superseded reports were relocated with history-preserving
 `git mv` operations and are catalogued in the
-[EDAI-1 historical-document register](edai1/HISTORICAL_DOCUMENTS.md) and the
-[EDAI-2 historical-document register](edai2/HISTORICAL_DOCUMENTS.md). Runtime
+EDAI-1 historical-document register and the
+EDAI-2 historical-document register. Runtime
 evidence payloads were not relocated or regenerated; only documentation links
 to those artifacts were repaired.

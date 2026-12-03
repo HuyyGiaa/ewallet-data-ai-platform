@@ -44,7 +44,7 @@ Do not use `o1_experiment.sh`, `g2_experiment.sh` or `g1_operator.sh` on this cl
 
 ## P1: Jenkins CD
 
-**Source.** Build from the merged commit. A streaming image from C-B alone lacks C-A's watermark fix, and the release gate fails it on purpose. See [the integration order](../../../../archive/legacy-docs/docs/edai2/platform/C_INTEGRATION_ORDER.md). MCP and Agents have no such dependency.
+**Source.** Build from the merged commit. A streaming image from C-B alone lacks C-A's watermark fix, and the release gate fails it on purpose. See the integration order. MCP and Agents have no such dependency.
 
 | Component | Job | Branch | Image | Objects in `ewallet-cicd` | Requests | PASS |
 |---|---|---|---|---|---|---|
@@ -71,7 +71,7 @@ The namespace quota is 2 CPU and 6 GiB, and jobs run one at a time.
 
 ## P2: EXP-V1 thread binding
 
-Read the session safety controls in [BENCHMARK_RESULTS §2.5](../../../edai2/llm/BENCHMARK_RESULTS.md#25-observability-and-safety-of-the-sessions) first (the original pre-run [safety audit](../../../../archive/legacy-docs/docs/edai2/llm/EXP_V1_V2_SAFETY_AUDIT.md) is archived).
+Read the session safety controls in [BENCHMARK_RESULTS §2.5](../../../edai2/llm/BENCHMARK_RESULTS.md#25-observability-and-safety-of-the-sessions) first (the original pre-run safety audit is archived).
 
 **Creates** `bench-pool` (1 e2-standard-4, tainted) and namespace `ewallet-bench`, and removes both. About 2.4 hours, stopping at 240 minutes.
 

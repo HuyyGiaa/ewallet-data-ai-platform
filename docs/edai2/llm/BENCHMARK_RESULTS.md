@@ -565,7 +565,7 @@ The O1 and G2 runs used a different stack (§2.6); the rehearsal used the same s
 
 **Reproduce.** The owner procedure, commands and screenshot checkpoints are in the [benchmark evidence runbook](../../runbooks/edai2/BENCHMARK_EVIDENCE_RUNBOOK.md). The runner is [`vllm_bench.sh`](../../../scripts/experiments/vllm_bench.sh) with `EXP_PROFILE=single`; the comparison is recomputed from the evidence directory with `ops.experiments.cli compare`, which selects the comparator from the session manifest.
 
-**Archived records** (historical, not current results): the earlier [methodology page](../../../archive/legacy-docs/docs/edai2/llm/BENCHMARK_METHODOLOGY.md), the [replay design and GKE validation record](../../../archive/legacy-docs/docs/edai2/llm/BENCHMARK_REPLAY.md) with measured stage durations, the pre-run [safety audit](../../../archive/legacy-docs/docs/edai2/llm/EXP_V1_V2_SAFETY_AUDIT.md), and the complete [O1](../../../archive/legacy-docs/docs/edai2/llm/vllm_cpu_o1_benchmark.md) and [G2](../../../archive/legacy-docs/docs/edai2/llm/llmd_g2_routing_benchmark.md) experiment logs.
+**Archived records** (historical, not current results): the earlier [methodology page](../../../archive/legacy-docs/docs/edai2/llm/BENCHMARK_METHODOLOGY.md), the [replay design and GKE validation record](../../../archive/legacy-docs/docs/edai2/llm/BENCHMARK_REPLAY.md) with measured stage durations, the pre-run safety audit, and the complete [O1](../../../archive/legacy-docs/docs/edai2/llm/vllm_cpu_o1_benchmark.md) and [G2](../../../archive/legacy-docs/docs/edai2/llm/llmd_g2_routing_benchmark.md) experiment logs.
 
 ### 9.1 Benchmark and production telemetry
 
