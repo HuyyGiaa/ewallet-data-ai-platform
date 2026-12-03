@@ -1,15 +1,19 @@
 """Stable-lakehouse DP1 -> DP2 -> DP3 (DATA-R1): the routine operational path.
 
-One DAG, three tasks, strictly ordered. Each task runs one stage through
+Three strictly ordered tasks. Each task runs one stage through
 ``ops.gcp.lakehouse_task`` as a single Dataproc Serverless batch (or local Spark),
 and the stage's quality gates run inside that batch: a failing gate fails the
 task, so the next stage never starts and progress is not recorded. Stages are
 idempotent, so a retry or a manual re-run is safe.
 
-* Manual trigger by default. An optional daily schedule is enabled by setting
-  ``EWALLET_LAKEHOUSE_SCHEDULE=@daily`` for the scheduler. Airflow runs on the
-  laptop, so scheduled runs only happen while the laptop and the scheduler run;
-  an incremental run after a gap simply processes all pending changes.
+* ``lakehouse_incremental`` is triggered manually (full or incremental, dry run by default).
+* ``lakehouse_incremental_daily`` runs the same incremental path ``@daily`` with
+  ``execute=true``. It is created paused: unpausing it in the Airflow UI is the
+  explicit opt-in. Airflow runs on the laptop, so scheduled runs only happen while
+  the laptop and the scheduler run; a run after a gap processes all pending
+  changes. Do not trigger the manual DAG while a daily run is active (Delta's
+  optimistic concurrency would fail one of two conflicting commits; stages are
+  idempotent, so the failed task can simply be retried).
 * ``execute=false`` (default) only renders the Dataproc commands: nothing is
   submitted and nothing is written.
 * ``mode=full`` is the initial load or an approved rebuild; it refuses to replace
@@ -22,7 +26,6 @@ dp3_historical_features) remain unchanged as the benchmark/rehearsal mode.
 
 from __future__ import annotations
 
-import os
 from datetime import timedelta
 from pathlib import Path
 
@@ -35,7 +38,6 @@ from data_platform.orchestration.airflow.python_runtime import python_module_com
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
 FEATURES_ASSET = Asset("ewallet://lakehouse/features")
-SCHEDULE = os.environ.get("EWALLET_LAKEHOUSE_SCHEDULE") or None
 STAGE_TIMEOUT = {"dp1": timedelta(hours=3), "dp2": timedelta(hours=6), "dp3": timedelta(hours=4)}
 _FLAG = "{{{{ '--{flag}' if params.{param} else '' }}}}"
 
@@ -91,18 +93,7 @@ def stage_command() -> str:
     )
 
 
-with DAG(
-    dag_id="lakehouse_incremental",
-    description="Stable Delta lakehouse: DP1 -> DP2 -> DP3, full or incremental, gated in-batch",
-    start_date=pendulum.datetime(2026, 12, 1, tz="UTC"),
-    schedule=SCHEDULE,
-    catchup=False,
-    max_active_runs=1,
-    max_active_tasks=1,
-    params=PARAMS,
-    default_args={"retries": 1, "retry_delay": timedelta(minutes=5)},
-    tags=["ewallet", "lakehouse", "data-r1", "manual" if SCHEDULE is None else "scheduled"],
-) as dag:
+def add_stage_tasks() -> None:
     previous = None
     for stage in ("dp1", "dp2", "dp3"):
         task = BashOperator(
@@ -117,3 +108,34 @@ with DAG(
         if previous is not None:
             previous >> task
         previous = task
+
+
+COMMON = {
+    "start_date": pendulum.datetime(2026, 12, 1, tz="UTC"),
+    "catchup": False,
+    "max_active_runs": 1,
+    "max_active_tasks": 1,
+    "default_args": {"retries": 1, "retry_delay": timedelta(minutes=5)},
+}
+
+with DAG(
+    dag_id="lakehouse_incremental",
+    description="Stable Delta lakehouse: DP1 -> DP2 -> DP3, full or incremental, gated in-batch (manual)",
+    schedule=None,
+    params=PARAMS,
+    tags=["ewallet", "lakehouse", "data-r1", "manual"],
+    **COMMON,
+) as dag:
+    add_stage_tasks()
+
+with DAG(
+    dag_id="lakehouse_incremental_daily",
+    description="Stable Delta lakehouse: daily incremental DP1 -> DP2 -> DP3 (created paused; unpause to opt in)",
+    schedule="@daily",
+    is_paused_upon_creation=True,
+    params={**PARAMS, "mode": Param("incremental", type="string", enum=["incremental"]),
+            "execute": Param(True, type="boolean")},
+    tags=["ewallet", "lakehouse", "data-r1", "scheduled"],
+    **COMMON,
+) as daily_dag:
+    add_stage_tasks()

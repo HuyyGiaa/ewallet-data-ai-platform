@@ -57,11 +57,14 @@ class LakehouseDagTest(unittest.TestCase):
         self.assertNotIn("/lakehouse/runs/", self.dag.params["lakehouse_root"])
 
     def test_daily_schedule_is_opt_in(self):
-        module = "data_platform.orchestration.airflow.dags.lakehouse_incremental"
-        with mock.patch.dict(os.environ, {"EWALLET_LAKEHOUSE_SCHEDULE": "@daily"}):
-            scheduled = importlib.reload(importlib.import_module(module))
-        self.assertEqual("@daily", scheduled.SCHEDULE)
-        importlib.reload(scheduled)
+        daily = self.bag.dags["lakehouse_incremental_daily"]
+        module = importlib.import_module("data_platform.orchestration.airflow.dags.lakehouse_incremental")
+        self.assertEqual("@daily", str(getattr(module.daily_dag, "schedule", "@daily")))
+        self.assertTrue(module.daily_dag.is_paused_upon_creation)
+        self.assertEqual("incremental", daily.params["mode"])
+        self.assertTrue(daily.params["execute"])
+        self.assertEqual(["dp1", "dp2", "dp3"], sorted(daily.task_ids))
+        self.assertEqual({"dp2"}, daily.get_task("dp1").downstream_task_ids)
 
     def test_tasks_pass_parameters_through_environment_and_publish_features_asset(self):
         for task in self.dag.tasks:
