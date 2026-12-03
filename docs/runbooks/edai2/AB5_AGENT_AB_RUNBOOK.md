@@ -2,7 +2,7 @@
 
 Status: **LOCAL_EXECUTED** — sections 2–8 were executed verbatim from a clean start (section 9); the code is
 uncommitted and awaits owner review. **GKE_NOT_RUN.** Design, audit and GKE proposal:
-[AB5_AGENT_AB_DESIGN.md](../../workplans/edai2/AB5_AGENT_AB_DESIGN.md). Nothing here touches GKE, the production
+[AB5_AGENT_AB_DESIGN.md](../../edai2/agents/AB5_AGENT_AB_DESIGN.md). Nothing here touches GKE, the production
 Langfuse, Vault, IAM/RBAC or any shared Redis/PostgreSQL.
 
 ## 0. What runs where

@@ -2,7 +2,7 @@
 
 How to run the four B1 experiments (coverage, mutation testing, property-based
 idempotency and load testing) and capture genuine evidence. Design and scope are
-in the archived [B1 testing work record](../../../archive/legacy-docs/docs/edai2/testing/B1_TESTING_QUALITY.md).
+in the archived [B1 testing work record](../../edai2/testing/B1_TESTING_QUALITY.md).
 
 Everything runs locally. Nothing here contacts GKE or any cloud service, and the
 current `kubectl` context does not matter.

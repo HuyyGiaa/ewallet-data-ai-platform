@@ -8,7 +8,7 @@ evidence and limitations.
 
 | Area | Entry point | Contents |
 |---|---|---|
-| System architecture | [Architecture in the root README](../README.md#system-architecture) | Owner-approved [SVG](architecture/ewallet_system_architecture.svg) and [editable Excalidraw source](architecture/ewallet_system_architecture.excalidraw) |
+| System architecture | [Architecture in the root README](../README.md#system-architecture) | Owner-approved [SVG](edai2/architecture/ewallet_system_architecture.svg) and [editable Excalidraw source](edai2/architecture/ewallet_system_architecture.excalidraw) |
 | EDAI-1 | [Data Engineering reports](edai1/README.md) | Data generation, Spark, Flink, Airflow, DataHub, schema design, storage and Docker |
 | EDAI-2 | [ML, LLM and Agent Platform reports](edai2/README.md) | Feast, Kubeflow, MLflow, KServe, LLM serving, RAG, agents, gateways, CI/CD, testing and observability |
 | Runbooks | [Operations and evidence runbooks](runbooks/README.md) | Reproducible operator procedures and evidence-collection boundaries |
@@ -20,7 +20,7 @@ path remains stable because repository contract tests and operator references
 depend on it.
 
 The owner-approved architecture is available directly as
-[SVG](architecture/ewallet_system_architecture.svg). A diagram is not runtime
+[SVG](edai2/architecture/ewallet_system_architecture.svg). A diagram is not runtime
 evidence by itself.
 Historical documents and earlier architecture material are preserved in the
 legacy-document archive, but are not part of

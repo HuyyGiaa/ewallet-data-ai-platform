@@ -1,7 +1,7 @@
 # AB-4 — LLM inference A/B (Qwen3-0.6B CPU → Qwen3-8B L4), local rehearsal on real processes
 
 Status: **implemented and rehearsed locally end to end with the owner-approved control-health fix (D1/D1b/D2/D3,
-[AB4_CONTROL_HEALTH_DECISION.md](../../workplans/edai2/AB4_CONTROL_HEALTH_DECISION.md)); uncommitted, awaiting
+[AB4_CONTROL_HEALTH_DECISION.md](../../edai2/platform/AB4_CONTROL_HEALTH_DECISION.md)); uncommitted, awaiting
 review; the 8B arm and GKE are not run.** Nothing on GKE, Vast.ai, a GPU,
 the production Langfuse, MLflow, Vault, IAM/RBAC or any shared Redis/PostgreSQL was touched. The `bash` blocks of
 sections 2–8 are the rehearsal script, run top to bottom from a clean start (section 10 records that run).
@@ -335,7 +335,7 @@ final reconcile stayed UNKNOWN because a Docker address was reused — see secti
 | agentgateway answers a backend that exceeds its route timeout (160 s) with **504**, before the Coordinator's 190 s deadline | timeouts were counted as `unavailable` | 504 → `timeout` |
 | A stopped backend made `gpu_oom_events` stale (HOLD) instead of `backend_up=0` (FAIL) | outage was a slow HOLD | backend metrics take the target's last scrape attempt (`up`) as observation time |
 | 24 000 tokens/h per requested model (chart `localRateLimit`) | ~26 control intakes/h; a full run needs two budget hours | `budget_wait`; owner decides the GKE experiment budget |
-| AB-2 evaluator: `max`/`min` rules read the candidate only; a failing control makes relative rules easier | a 100 %-rate-limited control **PASSed** CANARY_10 (r1); ROLLED_BACK finalized with the control still at 429 | **fixed** (owner-approved D1/D1b/D2/D3, [decision](../../workplans/edai2/AB4_CONTROL_HEALTH_DECISION.md)): rule scopes, control HOLD, serving-verified rollback; live in section 10 |
+| AB-2 evaluator: `max`/`min` rules read the candidate only; a failing control makes relative rules easier | a 100 %-rate-limited control **PASSed** CANARY_10 (r1); ROLLED_BACK finalized with the control still at 429 | **fixed** (owner-approved D1/D1b/D2/D3, [decision](../../edai2/platform/AB4_CONTROL_HEALTH_DECISION.md)): rule scopes, control HOLD, serving-verified rollback; live in section 10 |
 | The budget does not refill on the hour of the gateway's start (measured refill ≈ start + 64 min) | an offline run at 05:06:52 got 429 on every control case and was **recorded** | offline refuses any run with LLM call failures (`OFFLINE_INFRA_ERRORS`); `budget_wait` probes the gateway, BLOCKED after 65 min |
 | Right after a stage change the Coordinator is a new process with no series: the gate reads `evidence:EMPTY`, not `INSUFFICIENT_SAMPLES` | `until_floor` sent no traffic, the run stopped | `until_floor` treats both as "no samples yet" |
 | One control intake costs ~935 tokens (measured); CANARY_10 needs a random number of batches | one period nearly spent (23 348 / 24 000) | `budget_wait` before every batch, before AB_50 and before section 7 |
