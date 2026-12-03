@@ -9,15 +9,30 @@ reads back the batch state, failing unless it is ``SUCCEEDED``.
 
 ``--target local`` runs the same stage with the local Spark profile (``file://``
 roots), for local development of the DAG without GCP.
+
+``--stage landing`` runs ``lakehouse/landing.py`` instead: one deterministic
+landing batch for an acceptance campaign (``--batch-id`` and counts).
+
+Concurrency guard: an executed stage holds an exclusive, non-blocking lock file
+per lakehouse root (``EWALLET_LAKEHOUSE_LOCK_DIR``, default
+``~/.cache/ewallet-lakehouse/locks``) for its whole duration, including the wait
+for the Dataproc batch. Airflow runs on this one machine (owner decision H1), so
+the manual DAG, the daily DAG and any CLI run share the lock: a second stage on
+the same root fails immediately instead of writing concurrently. Dry runs take no
+lock and submit nothing.
 """
 
 from __future__ import annotations
 
 import argparse
+import fcntl
+import hashlib
 import json
+import os
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -25,16 +40,57 @@ from data_platform.processing.spark.lakehouse.layout import MODES, STAGES, Lakeh
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 STAGE_SCRIPT = REPOSITORY_ROOT / "data_platform/processing/spark/lakehouse/run_stage.py"
+LANDING_SCRIPT = REPOSITORY_ROOT / "data_platform/processing/spark/lakehouse/landing.py"
+SMOKE_SCRIPT = REPOSITORY_ROOT / "data_platform/processing/spark/lakehouse/smoke.py"
+SCRIPTS = {"landing": LANDING_SCRIPT, "smoke": SMOKE_SCRIPT}
+JOBS = (*STAGES, "landing", "smoke")
 GCP_RUNTIME_PROFILE = REPOSITORY_ROOT / "configs/environments/gcp/platform.yaml"
 DEFAULT_ARCHIVE = REPOSITORY_ROOT / "tmp/dataproc/ewallet-python.zip"
-_SPARK_STAGE = {"dp1": "dp1-bronze", "dp2": "dp2-gold", "dp3": "dp3-features"}
+_SPARK_STAGE = {"dp1": "dp1-bronze", "dp2": "dp2-gold", "dp3": "dp3-features", "landing": "dp1-bronze",
+                "smoke": "dp1-bronze"}
 
 
 class LakehouseTaskError(RuntimeError):
     pass
 
 
+def lock_path(root: str) -> Path:
+    base = Path(os.environ.get("EWALLET_LAKEHOUSE_LOCK_DIR") or Path.home() / ".cache/ewallet-lakehouse/locks")
+    return base / f"{hashlib.sha256(root.rstrip('/').encode()).hexdigest()[:24]}.lock"
+
+
+@contextmanager
+def root_lock(root: str) -> Iterator[Path]:
+    """Hold the per-root lock or fail at once (no waiting, no distributed locking)."""
+    path = lock_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a+", encoding="utf-8") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise LakehouseTaskError(f"another lakehouse stage is running on {root} (lock {path})") from error
+        handle.seek(0)
+        handle.truncate()
+        handle.write(json.dumps({"pid": os.getpid(), "root": root}) + "\n")
+        handle.flush()
+        try:
+            yield path
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def landing_arguments(args: argparse.Namespace, *, environment: str) -> list[str]:
+    return [f"--lakehouse-root={args.lakehouse_root}", f"--batch-id={args.batch_id}",
+            f"--dataset-version={args.dataset_version}", f"--new={args.new}", f"--duplicate={args.duplicate}",
+            f"--moved={args.moved}", f"--late={args.late}", f"--late-days={args.late_days}",
+            f"--environment={environment}"]
+
+
 def stage_arguments(args: argparse.Namespace, *, environment: str) -> list[str]:
+    if args.stage == "landing":
+        return landing_arguments(args, environment=environment)
+    if args.stage == "smoke":
+        return [f"--lakehouse-root={args.lakehouse_root}", f"--environment={environment}"]
     values = [
         f"--stage={args.stage}", f"--mode={args.mode}", f"--lakehouse-root={args.lakehouse_root}",
         f"--run-id={args.run_id}", f"--dataset-version={args.dataset_version}", f"--git-sha={args.git_sha}",
@@ -69,7 +125,8 @@ def dataproc_command(args: argparse.Namespace, runtime: Any, *, archive_path: Pa
         stage=_SPARK_STAGE[args.stage],
     ))
     return (
-        "gcloud", "dataproc", "batches", "submit", "pyspark", str(STAGE_SCRIPT),
+        "gcloud", "dataproc", "batches", "submit", "pyspark",
+        str(SCRIPTS.get(args.stage, STAGE_SCRIPT)),
         f"--batch={args.run_id}", f"--project={runtime.project_id}", f"--region={runtime.region}",
         "--version=2.2", f"--service-account={runtime.service_account_email}", f"--subnet={runtime.subnet}",
         "--jars=" + ",".join(str(p) for p in jar_paths), f"--py-files={archive_path}",
@@ -86,7 +143,8 @@ def dataproc_command(args: argparse.Namespace, runtime: Any, *, archive_path: Pa
 def local_command(args: argparse.Namespace) -> tuple[str, ...]:
     if not args.lakehouse_root.startswith("file:///"):
         raise LakehouseTaskError("--target local needs a file:// lakehouse root")
-    return (sys.executable, "-m", "data_platform.processing.spark.lakehouse.run_stage",
+    module = args.stage if args.stage in SCRIPTS else "run_stage"
+    return (sys.executable, "-m", f"data_platform.processing.spark.lakehouse.{module}",
             *stage_arguments(args, environment="local"))
 
 
@@ -98,8 +156,8 @@ def batch_state(args: argparse.Namespace, runtime: Any, runner: Callable[..., An
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--stage", choices=STAGES, required=True)
-    parser.add_argument("--mode", choices=MODES, required=True)
+    parser.add_argument("--stage", choices=JOBS, required=True)
+    parser.add_argument("--mode", choices=MODES, default="incremental")
     parser.add_argument("--target", choices=("dataproc", "local"), default="dataproc")
     parser.add_argument("--lakehouse-root", required=True)
     parser.add_argument("--run-id", required=True)
@@ -116,11 +174,34 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--pit-sample-modulus", type=int, default=1000)
     parser.add_argument("--ttl", default="4h")
     parser.add_argument("--terraform-output-json", type=Path)
+    parser.add_argument("--batch-id", help="landing batch id (--stage landing)")
+    parser.add_argument("--new", type=int, default=200)
+    parser.add_argument("--duplicate", type=int, default=5)
+    parser.add_argument("--moved", type=int, default=2)
+    parser.add_argument("--late", type=int, default=3)
+    parser.add_argument("--late-days", type=int, default=10)
     parser.add_argument("--execute", action="store_true", help="really submit / run; default prints the plan only")
     args = parser.parse_args(argv)
     # Validate the root and identity before anything else (same rules as the stage itself).
-    LakehouseLayout(args.lakehouse_root, allow_legacy_root=args.allow_legacy_root)
-    RunContext(stage=args.stage, mode=args.mode, run_id=args.run_id, dataset_version=args.dataset_version)
+    if args.stage == "landing":
+        from data_platform.processing.spark.lakehouse.landing import LandingSpec
+
+        if args.allow_legacy_root:
+            parser.error("--stage landing never writes below the legacy prefix")
+        LakehouseLayout(args.lakehouse_root)
+        if not args.batch_id:
+            parser.error("--stage landing needs --batch-id")
+        LandingSpec(batch_id=args.batch_id, dataset_version=args.dataset_version, new=args.new,
+                    duplicate=args.duplicate, moved=args.moved, late=args.late, late_days=args.late_days)
+        RunContext(stage="dp1", mode="incremental", run_id=args.run_id, dataset_version=args.dataset_version)
+    elif args.stage == "smoke":
+        if "smoke" not in args.lakehouse_root.rstrip("/").rsplit("/", 1)[-1]:
+            parser.error("--stage smoke needs a dedicated root whose last segment contains 'smoke'")
+        LakehouseLayout(args.lakehouse_root)
+        RunContext(stage="dp1", mode="incremental", run_id=args.run_id, dataset_version=args.dataset_version)
+    else:
+        LakehouseLayout(args.lakehouse_root, allow_legacy_root=args.allow_legacy_root)
+        RunContext(stage=args.stage, mode=args.mode, run_id=args.run_id, dataset_version=args.dataset_version)
     if args.stage == "dp1" and args.mode == "full" and not (args.source_manifest_uri or args.source_dir):
         parser.error("DP1 mode=full needs --source-manifest-uri or --source-dir")
     return args
@@ -133,7 +214,8 @@ def main(argv: Sequence[str] | None = None, *, runner: Callable[..., Any] = subp
         if not args.execute:
             print("DRY RUN (local) — not executed:\n" + " ".join(command))
             return 0
-        runner(list(command), check=True, cwd=REPOSITORY_ROOT)
+        with root_lock(args.lakehouse_root):
+            runner(list(command), check=True, cwd=REPOSITORY_ROOT)
         return 0
 
     from ops.gcp.submit_bronze_to_silver import _load_outputs
@@ -152,8 +234,9 @@ def main(argv: Sequence[str] | None = None, *, runner: Callable[..., Any] = subp
     if not args.execute:
         print("DRY RUN — no Dataproc batch was submitted and nothing was written:\n" + " ".join(command))
         return 0
-    runner(list(command), check=True)
-    state = batch_state(args, runtime, runner)
+    with root_lock(args.lakehouse_root):
+        runner(list(command), check=True)
+        state = batch_state(args, runtime, runner)
     if state != "SUCCEEDED":
         raise LakehouseTaskError(f"Dataproc batch {args.run_id} ended in state {state}")
     print(f"Dataproc batch {args.run_id} SUCCEEDED")

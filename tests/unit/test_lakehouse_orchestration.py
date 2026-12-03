@@ -82,6 +82,11 @@ class LakehouseTaskTest(unittest.TestCase):
         self.outputs = Path(directory.name) / "terraform.json"
         self.outputs.write_text(json.dumps(terraform_outputs()), encoding="utf-8")
         self.bucket = terraform_outputs()["data_bucket_name"]["value"]
+        locks = tempfile.TemporaryDirectory()  # never write lock files to the real home directory
+        self.addCleanup(locks.cleanup)
+        patcher = mock.patch.dict(os.environ, {"EWALLET_LAKEHOUSE_LOCK_DIR": locks.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def args(self, *extra):
         return ["--stage", "dp2", "--mode", "incremental", "--lakehouse-root", f"gs://{self.bucket}/lakehouse-v2",
@@ -117,6 +122,54 @@ class LakehouseTaskTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()), self.assertRaises(lakehouse_task.LakehouseTaskError):
             lakehouse_task.main(self.args()[:5] + ["gs://another-bucket/lakehouse-v2"] + self.args()[6:],
                                 runner=RecordingRunner())
+
+    def test_second_stage_on_the_same_root_fails_fast_and_the_lock_is_released(self):
+        locks = tempfile.TemporaryDirectory()
+        self.addCleanup(locks.cleanup)
+        argv = ["--stage", "dp1", "--mode", "incremental", "--target", "local", "--lakehouse-root",
+                "file:///tmp/lh-lock-test", "--run-id", "lh-dp1-lock01", "--dataset-version", "v1", "--execute"]
+        runner = RecordingRunner()
+        with mock.patch.dict(os.environ, {"EWALLET_LAKEHOUSE_LOCK_DIR": locks.name}):
+            with lakehouse_task.root_lock("file:///tmp/lh-lock-test"):
+                with self.assertRaises(lakehouse_task.LakehouseTaskError):
+                    lakehouse_task.main(argv, runner=runner)
+            self.assertEqual([], runner.calls, "a blocked stage must not run")
+            self.assertEqual(0, lakehouse_task.main(argv, runner=runner))
+            self.assertEqual(1, len(runner.calls))
+            with lakehouse_task.root_lock("file:///tmp/other-root"):  # other roots are independent
+                self.assertEqual(0, lakehouse_task.main(argv, runner=runner))
+
+    def test_landing_stage_dry_run_renders_the_landing_script_and_refuses_unsafe_roots(self):
+        runner = RecordingRunner()
+        out = io.StringIO()
+        argv = self.args()
+        argv[1] = "landing"
+        argv += ["--batch-id", "accept-batch-01", "--new", "50"]
+        with redirect_stdout(out):
+            self.assertEqual(0, lakehouse_task.main(argv, runner=runner))
+        self.assertEqual([], runner.calls)
+        self.assertIn("lakehouse/landing.py", out.getvalue())
+        self.assertIn("--batch-id=accept-batch-01", out.getvalue())
+        for bad in (argv + ["--allow-legacy-root"], argv[:-4]):
+            with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+                lakehouse_task.parse_args(bad)
+        legacy = list(argv)
+        legacy[5] = f"gs://{self.bucket}/lakehouse/runs/x"
+        with self.assertRaises(ValueError):
+            lakehouse_task.parse_args(legacy)
+
+    def test_smoke_stage_needs_a_dedicated_smoke_root_and_dry_run_submits_nothing(self):
+        argv = self.args()
+        argv[1] = "smoke"
+        argv[5] = f"gs://{self.bucket}/lakehouse-smoke-20261203"
+        runner, out = RecordingRunner(), io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(0, lakehouse_task.main(argv, runner=runner))
+        self.assertEqual([], runner.calls)
+        self.assertIn("lakehouse/smoke.py", out.getvalue())
+        argv[5] = f"gs://{self.bucket}/lakehouse-v2"
+        with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+            lakehouse_task.parse_args(argv)
 
     def test_local_target_requires_file_root_and_dp1_full_requires_a_source(self):
         with self.assertRaises(lakehouse_task.LakehouseTaskError):
