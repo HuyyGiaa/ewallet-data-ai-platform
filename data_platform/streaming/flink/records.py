@@ -23,10 +23,15 @@ class RuntimeEvent:
     logical_watermark_ms: int | None = None
     control_event_time_ms: int | None = None
     observed_watermark_ms: int | None = None
+    # CDC metadata (contracts.cdc.CdcChange.metadata(), plus "kind" once the
+    # dedup operator classified it); None for legacy generator events.
+    change: dict | None = None
 
     def to_json(self) -> str:
+        optional = {"change": self.change} if self.change is not None else {}
         return json.dumps(
             {
+                **optional,
                 "event": self.event.to_dict() if self.event else None,
                 "route": self.route,
                 "retry_count": self.retry_count,
@@ -65,6 +70,8 @@ class EntityEvent:
     retry_count: int = 0
     device_first_seen_iso: str | None = None
     account_anchor_iso: str | None = None
+    # dedup.ChangeKind value for CDC input; None for legacy events (= NEW).
+    change_kind: str | None = None
 
     @property
     def state_key(self) -> str:

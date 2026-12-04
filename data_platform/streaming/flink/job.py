@@ -5,22 +5,37 @@ from __future__ import annotations
 import argparse
 import json
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from data_platform.streaming.config.settings import OperatingMode, RuntimeSettings, load_profile, profile_by_name
+from data_platform.streaming.contracts.cdc import is_debezium_envelope, parse_debezium
 from data_platform.streaming.contracts.events import TransactionEvent
 from data_platform.streaming.contracts.topics import CONSUMER_GROUPS, TOPICS, consumer_group, topic_name
 
 
 SOURCE_NO_TIMESTAMP = -(2**63)
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _epoch_ms(value: datetime) -> int:
+    """Exact epoch milliseconds (floor), without float rounding of microseconds."""
+    return (value - _EPOCH) // timedelta(milliseconds=1)
 
 
 def source_event_time_ms(payload: str | bytes) -> int:
     """Extract canonical event time without letting bad/control rows move watermarks."""
     try:
+        if payload is None:
+            return SOURCE_NO_TIMESTAMP
         raw = json.loads(payload)
         if not isinstance(raw, dict):
             return SOURCE_NO_TIMESTAMP
+        if is_debezium_envelope(raw):
+            change = parse_debezium(payload)
+            if change is None:
+                return SOURCE_NO_TIMESTAMP
+            return _epoch_ms(change.to_event().event_time)
         kind = raw.get("kind")
         if kind == "BENCHMARK_WATERMARK":
             return int(raw["event_time_ms"])
@@ -33,7 +48,7 @@ def source_event_time_ms(payload: str | bytes) -> int:
         else:
             return SOURCE_NO_TIMESTAMP
         event = TransactionEvent.from_dict(event_payload)
-        return int(event.event_time.timestamp() * 1000)
+        return _epoch_ms(event.event_time)
     except (KeyError, TypeError, ValueError, json.JSONDecodeError):
         return SOURCE_NO_TIMESTAMP
 
@@ -181,6 +196,7 @@ def _parse_operator(settings: RuntimeSettings):
         settings.cutover_iso if bootstrap_only else None,
         bootstrap_only=bootstrap_only,
         benchmark_replay=settings.mode is OperatingMode.BENCHMARK_REPLAY,
+        cdc_barrier_lsn=None if bootstrap_only else settings.cdc_barrier_lsn,
     )
 
 
@@ -199,8 +215,8 @@ def build_executable_job(settings: RuntimeSettings) -> BuiltBlockAJob:
     from pyflink.datastream import CheckpointingMode, ExternalizedCheckpointCleanup, StreamExecutionEnvironment
     from pyflink.datastream.connectors.kafka import KafkaOffsetResetStrategy, KafkaOffsetsInitializer, KafkaSource
     from pyflink.table import StreamTableEnvironment
-    from data_platform.streaming.flink.operators import BootstrapCompletionMetric, EntityFanOut, EventTimeDisposition, HistoricalJson, InvalidJson, LateJson, ManagedDeduplicate, ManagedHistoricalFeatures
-    from data_platform.streaming.flink.records import EntityEvent, OutboundRecord, RuntimeEvent
+    from data_platform.streaming.flink.operators import BootstrapCompletionMetric, EntityFanOut, EventTimeDisposition, HistoricalJson, InvalidJson, LateJson, ManagedDeduplicate, ManagedHistoricalFeatures, SeedEntity, entity_state_key
+    from data_platform.streaming.flink.records import OutboundRecord, RuntimeEvent
 
     if not settings.kafka_connector_jar.is_file():
         raise FileNotFoundError(f"Kafka connector JAR not found: {settings.kafka_connector_jar}")
@@ -250,7 +266,12 @@ def build_executable_job(settings: RuntimeSettings) -> BuiltBlockAJob:
     late = disposed.filter(lambda raw: RuntimeEvent.from_json(raw).route == "TOO_LATE" and not RuntimeEvent.from_json(raw).bootstrap and RuntimeEvent.from_json(raw).retry_count == 0).map(LateJson(), output_type=Types.STRING())
     eligible = disposed.filter(lambda raw: RuntimeEvent.from_json(raw).route == "ELIGIBLE").set_parallelism(input_parallelism)
     entities = eligible.flat_map(EntityFanOut(), output_type=Types.STRING()).name("entity-fan-out")
-    feature_outputs = entities.key_by(lambda raw: EntityEvent.from_json(raw).state_key).process(ManagedHistoricalFeatures(int(settings.profile.event_time.allowed_lateness.total_seconds() * 1000), int(settings.profile.history_ttl.total_seconds() * 1000)), output_type=Types.STRING()).name("managed-31-feature-state").uid("block-a-managed-feature-state-v1")
+    # Device first-seen / account anchors of entities without replay-window events. Built in
+    # every mode (only the bootstrap parser emits SEED) so that bootstrap and live jobs have
+    # the same topology and the bootstrap savepoint restores into the live job.
+    seeds = parsed.filter(lambda raw: RuntimeEvent.from_json(raw).route == "SEED").map(SeedEntity(), output_type=Types.STRING()).name("bootstrap-entity-seeds")
+    entities = entities.union(seeds)
+    feature_outputs = entities.key_by(entity_state_key).process(ManagedHistoricalFeatures(int(settings.profile.event_time.allowed_lateness.total_seconds() * 1000), int(settings.profile.history_ttl.total_seconds() * 1000)), output_type=Types.STRING()).name("managed-31-feature-state").uid("block-a-managed-feature-state-v1")
 
     table_env = StreamTableEnvironment.create(env)
     statements = table_env.create_statement_set()
@@ -278,6 +299,7 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--source-run-id")
     result.add_argument("--dataset-version")
     result.add_argument("--cutover")
+    result.add_argument("--cdc-barrier-lsn", type=int, help="CutoverContract barrier; CDC at or below it is in the snapshot")
     result.add_argument("--kafka-connector-jar", default=str(Path(__file__).parents[2] / "processing/flink/jars/flink-sql-connector-kafka-3.3.0-1.19.jar"))
     return result
 
@@ -286,7 +308,7 @@ def main(argv=None) -> int:
     args = parser().parse_args(argv)
     profile = load_profile(args.profile_config) if args.profile_config else profile_by_name(args.profile)
     print(f"block-a profile={profile.name} parallelism={profile.parallelism} checkpoint_interval={profile.checkpoint_interval} state_backend={profile.state_backend} incremental={profile.incremental_checkpoints} config_sha256={profile.config_sha256}", flush=True)
-    settings = RuntimeSettings(OperatingMode(args.mode), profile, args.bootstrap_servers, Path(args.kafka_connector_jar), args.checkpoint_storage, savepoint_path=args.savepoint_path, silver_root=args.silver_root, silver_manifest_uri=args.silver_manifest_uri, source_run_id=args.source_run_id, dataset_version=args.dataset_version, cutover_iso=args.cutover, namespace=args.namespace)
+    settings = RuntimeSettings(OperatingMode(args.mode), profile, args.bootstrap_servers, Path(args.kafka_connector_jar), args.checkpoint_storage, savepoint_path=args.savepoint_path, silver_root=args.silver_root, silver_manifest_uri=args.silver_manifest_uri, source_run_id=args.source_run_id, dataset_version=args.dataset_version, cutover_iso=args.cutover, namespace=args.namespace, cdc_barrier_lsn=args.cdc_barrier_lsn)
     build_executable_job(settings).execute()
     return 0
 

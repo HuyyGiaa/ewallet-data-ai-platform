@@ -1,4 +1,10 @@
-"""Immutable accepted-event contract for the future lakehouse writer."""
+"""Durable accepted-event record (the ``accepted``/``late`` topic payload).
+
+For CDC input ``change`` carries the source change metadata (``op``, LSN
+``version``, source time, Kafka coordinates), so updates and deletes stay
+distinguishable in durable history; legacy generator records omit it and keep
+their exact previous JSON.
+"""
 
 from __future__ import annotations
 
@@ -23,9 +29,12 @@ class HistoricalRecord:
     trace_id: str
     disposition: str
     payload: dict[str, object]
+    change: dict[str, object] | None = None
 
     @classmethod
-    def from_event(cls, event: TransactionEvent, disposition: str) -> "HistoricalRecord":
+    def from_event(
+        cls, event: TransactionEvent, disposition: str, change: dict[str, object] | None = None
+    ) -> "HistoricalRecord":
         return cls(
             event_id=event.event_id,
             transaction_id=event.transaction_id,
@@ -39,12 +48,16 @@ class HistoricalRecord:
             trace_id=event.trace_id,
             disposition=disposition,
             payload=event.to_dict(),
+            change=change,
         )
 
     def to_json(self) -> str:
+        values = dict(self.__dict__)
+        if values["change"] is None:
+            del values["change"]
         return json.dumps(
             {
-                **self.__dict__,
+                **values,
                 "event_time": self.event_time.isoformat(),
                 "arrival_time": self.arrival_time.isoformat(),
             },

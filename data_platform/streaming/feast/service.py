@@ -106,18 +106,12 @@ def _require_local_boundary(
         raise ValueError("local offline Feature Store path differs from the namespace")
 
 
-def main(argv=None) -> int:
-    """Run the Feast writer as a service or a bounded verification step."""
+def prepare_online_boundary(namespace: str | None) -> None:
+    """Mirror the registry and refuse a Redis store this workload does not own.
 
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--bootstrap-servers", required=True)
-    parser.add_argument("--feast-repo", required=True)
-    parser.add_argument("--namespace", help="isolated topic and group suffix")
-    parser.add_argument("--max-idle-seconds", type=float, help="exit after this long without records")
-    args = parser.parse_args(argv)
-    from confluent_kafka import Consumer, Producer
-    from feast import FeatureStore
-
+    Shared by every online writer entrypoint (this legacy service and the
+    dual-sink ``sinks.feature_writer``).
+    """
     from ai_platform.features.feast.registry_mirror import mirror_from_environment
     from ai_platform.features.feast.online_operator import (
         require_online_store_capacity,
@@ -135,8 +129,23 @@ def main(argv=None) -> int:
             connection_string,
             registry_uri,
             os.environ.get("EWALLET_FEAST_OFFLINE_DATA_ROOT", ""),
-            args.namespace,
+            namespace,
         )
+
+
+def main(argv=None) -> int:
+    """Run the Feast writer as a service or a bounded verification step."""
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bootstrap-servers", required=True)
+    parser.add_argument("--feast-repo", required=True)
+    parser.add_argument("--namespace", help="isolated topic and group suffix")
+    parser.add_argument("--max-idle-seconds", type=float, help="exit after this long without records")
+    args = parser.parse_args(argv)
+    from confluent_kafka import Consumer, Producer
+    from feast import FeatureStore
+
+    prepare_online_boundary(args.namespace)
     consumer = Consumer({
         "bootstrap.servers": args.bootstrap_servers,
         "group.id": consumer_group("feast", args.namespace),

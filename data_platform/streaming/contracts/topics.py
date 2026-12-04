@@ -34,6 +34,10 @@ CONSUMER_GROUPS = {
     "reconciliation": "ewallet-block-a-late-reconciliation-v1",
     "feast": "ewallet-block-a-feast-online-v1",
     "offline": "ewallet-block-a-feast-offline-v1",
+    # One logical writer for both feature stores (offline Delta + Redis).
+    "feature-writer": "ewallet-feature-writer-v1",
+    # Debezium changes -> CDC landing Delta table (flink/cdc_landing_job.py).
+    "cdc-landing": "ewallet-cdc-landing-v1",
 }
 
 

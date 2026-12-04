@@ -14,6 +14,8 @@ METRIC_NAMES = (
     "late_reconciliation_total",
     "duplicates_detected_total",
     "duplicates_removed_total",
+    "stale_changes_total",
+    "corrections_total",
     "retry_total",
     "dlq_total",
     "online_updates_total",
