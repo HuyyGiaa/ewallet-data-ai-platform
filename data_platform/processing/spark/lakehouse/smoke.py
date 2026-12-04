@@ -16,13 +16,18 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Sequence
 
-from data_platform.processing.spark.lakehouse.layout import LakehouseLayout, LayoutError, RunContext
+from data_platform.processing.spark.lakehouse.layout import (
+    LakehouseLayout,
+    LayoutError,
+    RunContext,
+    add_runtime_arguments,
+    runtime_environ,
+)
 
 
 def run_checks(spark, root: str) -> list[dict]:
@@ -102,6 +107,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--lakehouse-root", required=True)
     parser.add_argument("--environment", choices=("local", "dev", "gcp"), default="local")
     parser.add_argument("--runtime-config-file")
+    add_runtime_arguments(parser)
     args = parser.parse_args(argv)
     if "smoke" not in args.lakehouse_root.rstrip("/").rsplit("/", 1)[-1]:
         parser.error("the smoke root's last path segment must contain 'smoke'")
@@ -114,8 +120,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     from data_platform.config import load_runtime_config, load_runtime_config_file
     from data_platform.processing.spark.common.spark_session import create_spark_session
 
-    base = (load_runtime_config_file(Path(args.runtime_config_file), args.environment, environ=os.environ)
-            if args.runtime_config_file else load_runtime_config(args.environment, environ=os.environ))
+    environ = runtime_environ(args)
+    base = (load_runtime_config_file(Path(args.runtime_config_file), args.environment, environ=environ)
+            if args.runtime_config_file else load_runtime_config(args.environment, environ=environ))
     layout = LakehouseLayout(args.lakehouse_root)
     spark = create_spark_session(app_name="ewallet-lakehouse-smoke", stage="dp1-bronze", optimized=True,
                                  runtime_config=layout.runtime_config(base))

@@ -55,19 +55,36 @@ def silver_results(tables: Mapping[str, "DataFrame"]) -> list[ValidationResult]:
     return results
 
 
+def silver_relationship_results(
+    silver: Mapping[str, "DataFrame"], bronze_fraud_labels: "DataFrame | None"
+) -> list[ValidationResult]:
+    """The existing cross-table Silver rules (foreign keys, fraud-label coverage, merchant history)."""
+    from data_platform.quality.validate_silver import relationship_results
+
+    return relationship_results(
+        dict(silver), bronze_fraud_labels=bronze_fraud_labels, merchant_history=silver.get("merchant_history"),
+        include_fraud_labels="fraud_labels" in silver,
+    )
+
+
 def gold_results(
     gold: Mapping[str, "DataFrame"],
     silver: Mapping[str, "DataFrame"],
     *,
     merchant_scd2: "DataFrame | None",
     merchant_history: "DataFrame | None",
+    feat_user_90d_clock: "datetime | None" = None,
 ) -> list[ValidationResult]:
-    """The existing DP2 core Gold rules on the persisted stable tables."""
+    """The existing DP2 core Gold rules on the persisted stable tables.
+
+    ``feat_user_90d_clock`` (the run clock when this run rebuilt feat_user_90d) enables
+    ``feat_user_90d.created_matches_materialization_clock``.
+    """
     from data_platform.quality.validate_gold import core_gold_results
 
     return core_gold_results(
         gold, silver, merchant_scd2=merchant_scd2, merchant_history=merchant_history,
-        require_feature_created=True,
+        require_feature_created=True, feat_user_90d_clock=feat_user_90d_clock,
     )
 
 
@@ -118,20 +135,22 @@ ENTITY_KEYS = {
 
 def feature_results_incremental(
     features: Mapping[str, "DataFrame"],
-    expected_tail_keys: Mapping[str, "DataFrame"],
+    recomputed: Mapping[str, "DataFrame"],
     silver_transactions: "DataFrame",
     *,
-    tail_start: datetime | None,
+    removed_keys: Mapping[str, "DataFrame"],
     materialized_at: datetime,
     pit_sample_modulus: int,
 ) -> list[ValidationResult]:
-    """Incremental DP3 rules.
+    """Incremental DP3 rules after reconciliation.
 
-    A full run shares one ``created`` instant across all rows; after a tail
-    rewrite rows legitimately carry the instant of the run that wrote them, so
-    the shared-instant rule does not apply. Instead: per table, the rewritten
-    tail has exactly one row per (entity, event_timestamp) of the source events,
-    the timestamp rules hold, and the sampled PIT recomputation matches.
+    The tables are shared with the streaming writer, so DP3 is checked only
+    on the keys it recomputed: each such ``(entity, event_timestamp)`` exists
+    exactly once and holds exactly the recomputed values; keys of vanished
+    transactions are gone. Rows of other keys belong to the streaming writer
+    and are not judged here. A full run's shared-``created`` rule does not apply
+    (rows carry the instant of the run that wrote them); the timestamp rules,
+    ``created`` not after this run and the sampled PIT recomputation do.
     """
     from pyspark.sql import functions as F
 
@@ -144,25 +163,27 @@ def feature_results_incremental(
     results: list[ValidationResult] = []
     run_clock = F.lit(materialized_at).cast("timestamp")
     for table, frame in features.items():
-        # created_single_materialization encodes the full-run assumption; replaced below.
+        # created_single_materialization encodes the full-run assumption.
         results.extend(r for r in feature_timestamp_results(frame, table)
                        if not r.rule_name.endswith(".created_single_materialization"))
         future = frame.filter(F.col("created") > run_clock).count()
         results.append(ValidationResult(f"{table}.created_not_after_run", future == 0, future, "0"))
-        if tail_start is not None and table in expected_tail_keys:
-            stale = frame.filter((F.col("event_timestamp") >= F.lit(tail_start))
-                                 & ~F.col("created").eqNullSafe(run_clock)).count()
-            results.append(ValidationResult(f"{table}.tail_written_by_this_run", stale == 0, stale, "0"))
-        key = ENTITY_KEYS[table]
-        expected = expected_tail_keys.get(table)
-        if expected is not None and tail_start is not None:
-            persisted = frame.filter(F.col("event_timestamp") >= F.lit(tail_start)).select(key, "event_timestamp")
-            rows, distinct = persisted.count(), persisted.distinct().count()
-            missing = expected.subtract(persisted).count()
-            extra = persisted.subtract(expected).count()
-            results.append(ValidationResult(f"{table}.tail_unique_entity_time", rows == distinct, rows - distinct, "0"))
-            results.append(ValidationResult(f"{table}.tail_matches_source_events", missing == 0 and extra == 0,
-                                            f"missing={missing} extra={extra}", "0/0"))
+        source = recomputed.get(table)
+        if source is None:
+            continue
+        keys = [ENTITY_KEYS[table], "event_timestamp"]
+        values = [c for c in source.columns if c not in keys and c != "created"]
+        persisted = frame.join(source.select(*keys), keys, "left_semi")
+        rows, distinct = persisted.count(), persisted.select(*keys).distinct().count()
+        missing = source.select(*keys).subtract(persisted.select(*keys)).count()
+        differing = persisted.select(*keys, *values).subtract(source.select(*keys, *values)).count()
+        results.append(ValidationResult(f"{table}.reconciled_keys_unique", rows == distinct, rows - distinct, "0"))
+        results.append(ValidationResult(f"{table}.reconciled_keys_present", missing == 0, missing, "0"))
+        results.append(ValidationResult(f"{table}.reconciled_values_match", differing == 0, differing, "0"))
+        gone = removed_keys.get(table)
+        if gone is not None:
+            left = frame.join(gone.join(source.select(*keys), keys, "left_anti"), keys, "left_semi").count()
+            results.append(ValidationResult(f"{table}.vanished_keys_removed", left == 0, left, "0"))
     for probe in PIT_PROBES:
         if probe.table in features:
             results.append(pit_sample_result(features[probe.table], silver_transactions, probe,

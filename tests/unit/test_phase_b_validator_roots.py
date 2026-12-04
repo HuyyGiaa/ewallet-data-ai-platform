@@ -79,6 +79,14 @@ class BronzeValidatorRootsTest(unittest.TestCase):
         bound = validate_bronze.apply_explicit_root(gcp, f"{RUNS}/b1/bronze/")
         self.assertEqual(f"{RUNS}/b1/bronze", bound.storage.bronze_root)
 
+    def test_a_stable_lakehouse_bronze_root_is_accepted_but_not_the_legacy_prefix(self):
+        gcp = load_runtime_config("gcp", environ=ENV)
+        stable = "gs://ewallet-bucket/lakehouse-v2/bronze"
+        self.assertEqual(stable, validate_bronze.apply_explicit_root(gcp, stable + "/").storage.bronze_root)
+        for bad in ("gs://ewallet-bucket/lakehouse/bronze", "gs://ewallet-bucket/lakehouse-v2/silver"):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                validate_bronze.apply_explicit_root(gcp, bad)
+
     def test_local_runs_keep_the_profile_root(self):
         local = load_runtime_config("local", environ={"MINIO_ACCESS_KEY": "x", "MINIO_SECRET_KEY": "x"})
         self.assertEqual(local, validate_bronze.apply_explicit_root(local, None))

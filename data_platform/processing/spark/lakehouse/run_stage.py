@@ -18,13 +18,19 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import sys
 from datetime import timedelta
 from pathlib import Path
 from typing import Sequence
 
-from data_platform.processing.spark.lakehouse.layout import MODES, STAGES, LakehouseLayout, RunContext
+from data_platform.processing.spark.lakehouse.layout import (
+    MODES,
+    STAGES,
+    LakehouseLayout,
+    RunContext,
+    add_runtime_arguments,
+    runtime_environ,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)-8s | %(message)s")
 logger = logging.getLogger(__name__)
@@ -42,6 +48,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--airflow-run-id")
     parser.add_argument("--environment", choices=("local", "dev", "gcp"), default="local")
     parser.add_argument("--runtime-config-file", type=Path)
+    add_runtime_arguments(parser)
     parser.add_argument("--source-dir", type=Path, help="local fixture source (DP1 full)")
     parser.add_argument("--source-manifest-uri", help="canonical source manifest (DP1 full)")
     parser.add_argument("--no-merchant-history", action="store_true")
@@ -66,8 +73,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     layout = LakehouseLayout(args.lakehouse_root, allow_legacy_root=args.allow_legacy_root)
     run = RunContext(stage=args.stage, mode=args.mode, run_id=args.run_id, dataset_version=args.dataset_version,
                      git_sha=args.git_sha, airflow_run_id=args.airflow_run_id)
-    base = (load_runtime_config_file(args.runtime_config_file, args.environment, environ=os.environ)
-            if args.runtime_config_file else load_runtime_config(args.environment, environ=os.environ))
+    environ = runtime_environ(args)
+    base = (load_runtime_config_file(args.runtime_config_file, args.environment, environ=environ)
+            if args.runtime_config_file else load_runtime_config(args.environment, environ=environ))
     spark = create_spark_session(app_name=f"ewallet-lakehouse-{args.stage}-{args.mode}",
                                  stage=_SPARK_STAGE[args.stage], optimized=True,
                                  runtime_config=layout.runtime_config(base))

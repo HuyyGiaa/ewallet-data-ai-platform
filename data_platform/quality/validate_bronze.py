@@ -602,18 +602,34 @@ def run_validation(
     return failed_count == 0
 
 
+def _stable_bronze_root(bronze_root: str) -> bool:
+    """``<stable lakehouse root>/bronze`` (DATA-R1 layout), validated by the lakehouse layout rules."""
+    from data_platform.processing.spark.lakehouse.layout import LakehouseLayout, LayoutError
+
+    root = bronze_root.rstrip("/")
+    if not root.endswith("/bronze") or "/lakehouse/runs/" in root:
+        return False
+    try:
+        LakehouseLayout(root[: -len("/bronze")])
+    except LayoutError:
+        return False
+    return root.startswith(("gs://", "file://"))
+
+
 def apply_explicit_root(config: RuntimeConfig, bronze_root: str | None) -> RuntimeConfig:
     """Bind validation to one run root; required on gcp so no default root is read."""
 
     if config.environment != "gcp" and bronze_root is None:
         return config
-    if (
-        not bronze_root
-        or not bronze_root.startswith("gs://")
-        or "/lakehouse/runs/" not in bronze_root
-        or not bronze_root.rstrip("/").endswith("/bronze")
-    ):
-        raise ValueError("--bronze-root must be a run-scoped gs://.../lakehouse/runs/<run>/bronze root")
+    run_scoped = (
+        bool(bronze_root)
+        and bronze_root.startswith("gs://")
+        and "/lakehouse/runs/" in bronze_root
+        and bronze_root.rstrip("/").endswith("/bronze")
+    )
+    if not run_scoped and not (bronze_root and _stable_bronze_root(bronze_root)):
+        raise ValueError("--bronze-root must be a run-scoped gs://.../lakehouse/runs/<run>/bronze root "
+                         "or <stable lakehouse root>/bronze")
     return replace(config, storage=replace(config.storage, bronze_root=bronze_root.rstrip("/")))
 
 

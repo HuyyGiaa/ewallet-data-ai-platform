@@ -97,8 +97,10 @@ class LakehouseIncrementalDeltaTest(unittest.TestCase):
     def land(cls, table, frame):
         """Append one landing commit (the M2 history-archiver / backfill contract)."""
         target = cls.table(cls.layout, "bronze", table)
-        columns = [c for c in target.columns if c != "_ingested_at"]
-        frame.select(*columns).write.format("delta").mode("append").save(cls.layout.landing_uri(table))
+        columns = [c for c in target.columns if c not in ("_ingested_at", "_cdc_op", "_cdc_version")]
+        cdc = [c for c in ("_cdc_op", "_cdc_version") if c in frame.columns]
+        frame.select(*columns, *cdc).write.format("delta").mode("append").option("mergeSchema", "true") \
+            .save(cls.layout.landing_uri(table))
 
     @classmethod
     def _run_scenario(cls):
@@ -141,6 +143,14 @@ class LakehouseIncrementalDeltaTest(unittest.TestCase):
                                      .cast(tx.schema["ingested_at"].dataType)))
         )
         cls.land("transactions", batch)
+        # CDC changes (Debezium semantics, contracts/cdc.py): a status update that keeps
+        # ingested_at (ordered by LSN only) and a delete; both must reach every layer.
+        cls.cdc_updated, cls.cdc_deleted = ordered[-80]["transaction_id"], ordered[-100]["transaction_id"]
+        cls.cdc_new_status = "failed" if ordered[-80]["status"] != "failed" else "success"
+        cls.land("transactions", pick(cls.cdc_updated).withColumn("status", F.lit(cls.cdc_new_status))
+                 .withColumn("_cdc_op", F.lit("u")).withColumn("_cdc_version", F.lit(9001).cast("long"))
+                 .unionByName(pick(cls.cdc_deleted).withColumn("_cdc_op", F.lit("d"))
+                              .withColumn("_cdc_version", F.lit(9002).cast("long"))))
         labels = cls.table(cls.layout, "bronze", "fraud_labels").drop("_ingested_at").limit(1)
         cls.land("fraud_labels", cls.spark.createDataFrame(
             [(i,) for i in cls.new_ids + [cls.late_id]], "transaction_id STRING")
@@ -171,6 +181,19 @@ class LakehouseIncrementalDeltaTest(unittest.TestCase):
         cls.land("devices", devices.filter(F.col("device_id") == cls.changed_device).withColumn(
             "first_seen_at", (F.col("first_seen_at").cast("timestamp") - F.expr("INTERVAL 1 DAY"))
             .cast(devices.schema["first_seen_at"].dataType)))
+
+        # The streaming feature writer shares the canonical tables: one row for a key
+        # the batch does not know (must survive DP3) and one provisional row at a key
+        # DP3 recomputes, with a wrong value (DP3 must correct it).
+        user = cls.table(cls.layout, "features", "feat_user_behavior")
+        template = user.filter(F.col("user_id") == base_row["user_id"]).limit(1)
+        cls.stream_only = (base_row["user_id"], latest + timedelta(days=5))
+        stamp = F.lit(cls.clock).cast("timestamp")
+        template.withColumn("event_timestamp", F.lit(cls.stream_only[1]).cast("timestamp")).withColumn(
+            "created", stamp).unionByName(
+            template.withColumn("event_timestamp", F.lit(latest + timedelta(minutes=3)).cast("timestamp"))
+            .withColumn("user_tx_count_5m", F.lit(999).cast("long")).withColumn("created", stamp)
+        ).write.format("delta").mode("append").save(cls.layout.table_uri("features", "feat_user_behavior"))
 
         cls.inc1 = {s: cls.run_lake(cls.layout, s, "incremental", f"m1-{s}-inc1") for s in ("dp1", "dp2", "dp3")}
         cls.versions_after_inc1 = cls.versions(cls.layout)
@@ -212,7 +235,11 @@ class LakehouseIncrementalDeltaTest(unittest.TestCase):
     def normalised(self, layout, zone, name, decimals):
         from pyspark.sql import functions as F
 
-        frame = self.table(layout, zone, name).drop("created", "created_timestamp")  # processing-time audit columns
+        frame = self.table(layout, zone, name)
+        if layout is self.layout and name == "feat_user_behavior":  # the streaming-only row, checked separately
+            frame = frame.filter(~((F.col("user_id") == self.stream_only[0])
+                                   & (F.col("event_timestamp") == F.lit(self.stream_only[1]))))
+        frame = frame.drop("created", "created_timestamp")  # processing-time audit columns
         for field in frame.schema.fields:
             if field.dataType.simpleString() in ("double", "float"):
                 frame = frame.withColumn(field.name, F.round(F.col(field.name), decimals))
@@ -274,6 +301,26 @@ class LakehouseIncrementalDeltaTest(unittest.TestCase):
         for name, key in (("feat_user_behavior", "user_id"), ("feat_merchant_behavior", "merchant_id")):
             frame = self.table(self.layout, "features", name)
             self.assertEqual(frame.count(), frame.select(key, "event_timestamp").distinct().count(), name)
+
+    def test_dp3_reconciliation_keeps_streaming_rows_and_corrects_known_keys(self):
+        from pyspark.sql import functions as F
+
+        user = self.table(self.layout, "features", "feat_user_behavior")
+        kept = user.filter((F.col("user_id") == self.stream_only[0])
+                           & (F.col("event_timestamp") == F.lit(self.stream_only[1])))
+        self.assertEqual(1, kept.count())  # outside DP3's recomputed keys: untouched
+        self.assertEqual(0, user.filter(F.col("user_tx_count_5m") == 999).count())  # corrected by DP3
+
+    def test_cdc_update_and_delete_reach_silver_gold_and_features(self):
+        from pyspark.sql import functions as F
+
+        tx = self.table(self.layout, "silver", "transactions")
+        self.assertEqual(self.cdc_new_status,
+                         tx.filter(F.col("transaction_id") == self.cdc_updated).first()["status"])
+        self.assertEqual(0, tx.filter(F.col("transaction_id") == self.cdc_deleted).count())
+        fact = self.table(self.layout, "gold", "fact_transactions")
+        self.assertEqual(0, fact.filter(F.col("transaction_id") == self.cdc_deleted).count())
+        self.assertEqual(self.inc1["dp2"].details["silver.transactions.cdc_deletes"], 1)
 
     def test_scd2_late_snapshot_keeps_contiguous_non_overlapping_versions(self):
         from pyspark.sql import Window

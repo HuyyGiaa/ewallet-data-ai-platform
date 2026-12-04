@@ -16,6 +16,7 @@ cannot overwrite each other, and it refuses the legacy campaign layout.
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
@@ -132,3 +133,29 @@ class RunContext:
             **extra,
         }
         return json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+
+
+RUNTIME_ARGUMENTS = (("project_id", "GCP_PROJECT_ID"), ("region", "GCP_REGION"),
+                     ("data_bucket", "EWALLET_DATA_BUCKET"), ("datahub_gms_url", "DATAHUB_GMS_URL"))
+
+
+def add_runtime_arguments(parser) -> None:
+    """Values the GCP runtime profile interpolates; the submitter passes them (as the DP pipelines do)."""
+    for dest, _ in RUNTIME_ARGUMENTS:
+        parser.add_argument("--" + dest.replace("_", "-"))
+
+
+def runtime_environ(args) -> dict[str, str]:
+    """Process environment plus the values passed on the command line.
+
+    A Dataproc driver has none of the variables ``configs/environments/gcp/platform.yaml``
+    needs, so the submitter passes them as arguments. Nothing is invented here: a value
+    that is neither passed nor set keeps the profile's own default (the local profile's
+    DataHub endpoint), or the profile load fails naming the missing variable.
+    """
+    environ = dict(os.environ)
+    for dest, name in RUNTIME_ARGUMENTS:
+        value = getattr(args, dest, None)
+        if value:
+            environ[name] = value
+    return environ

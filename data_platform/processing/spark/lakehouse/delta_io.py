@@ -100,12 +100,18 @@ def append_idempotent(
     txn_version: int,
     metadata: str,
     partition_by: Sequence[str] = (),
+    merge_schema: bool = False,
 ) -> None:
-    """Append once per (app_id, txn_version); Delta skips a repeated pair."""
+    """Append once per (app_id, txn_version); Delta skips a repeated pair.
+
+    ``merge_schema`` lets the append add new nullable columns (CDC metadata).
+    """
     writer = (
         df.write.format("delta").mode("append")
         .option("txnAppId", app_id).option("txnVersion", int(txn_version))
     )
+    if merge_schema:
+        writer = writer.option("mergeSchema", "true")
     if partition_by and not table_exists(spark, uri):
         writer = writer.partitionBy(*partition_by)
     with commit_metadata(spark, metadata):
@@ -127,6 +133,8 @@ def merge_upsert(
     update_condition: str | None = None,
     insert_only: bool = False,
     delete_unmatched_where: str | None = None,
+    compare_exclude: Sequence[str] = (),
+    target_condition: str | None = None,
 ) -> None:
     """MERGE ``source`` into ``uri`` on null-safe ``keys``; creates the table if missing.
 
@@ -134,16 +142,21 @@ def merge_upsert(
     column really differs, so a repeated run commits no spurious updates.
     ``delete_unmatched_where`` deletes target rows in that scope with no source
     match (entity-scoped replacement, used for SCD2 versions).
+    ``compare_exclude`` columns are written on update but do not by themselves
+    trigger one (processing-time audit columns such as ``created``).
+    ``target_condition`` is ANDed to the join condition (``t.``-qualified) so
+    Delta can skip files outside the affected range.
     """
     from delta.tables import DeltaTable
 
     if not table_exists(spark, uri):
         overwrite(spark, source, uri, metadata=metadata, partition_by=partition_by)
         return
-    non_keys = [c for c in source.columns if c not in keys]
+    non_keys = [c for c in source.columns if c not in keys and c not in compare_exclude]
     changed = " OR ".join(f"NOT (t.`{c}` <=> s.`{c}`)" for c in non_keys) or "false"
     condition = f"({changed})" + (f" AND ({update_condition})" if update_condition else "")
-    builder = DeltaTable.forPath(spark, uri).alias("t").merge(source.alias("s"), _null_safe("t", "s", keys))
+    join = _null_safe("t", "s", keys) + (f" AND ({target_condition})" if target_condition else "")
+    builder = DeltaTable.forPath(spark, uri).alias("t").merge(source.alias("s"), join)
     if not insert_only:
         builder = builder.whenMatchedUpdateAll(condition=condition)
     builder = builder.whenNotMatchedInsertAll()
@@ -153,11 +166,23 @@ def merge_upsert(
         builder.execute()
 
 
-def changes_since(spark: "SparkSession", uri: str, after_version: int | None) -> tuple["DataFrame | None", int | None]:
+def delete_keys(spark: "SparkSession", keys_df: "DataFrame", uri: str, *, keys: Sequence[str], metadata: str) -> None:
+    """Delete exactly the target rows whose ``keys`` appear in ``keys_df`` (one commit)."""
+    from delta.tables import DeltaTable
+
+    with commit_metadata(spark, metadata):
+        (DeltaTable.forPath(spark, uri).alias("t").merge(keys_df.alias("s"), _null_safe("t", "s", keys))
+         .whenMatchedDelete().execute())
+
+
+def changes_since(spark: "SparkSession", uri: str, after_version: int | None, *,
+                  allow_append_only: bool = False) -> tuple["DataFrame | None", int | None]:
     """Change Data Feed rows committed after ``after_version`` (inclusive of the latest).
 
     Returns ``(None, current)`` when nothing changed. ``after_version=None`` means the
     consumer has never processed this table: every row since version 0 is a change.
+    ``allow_append_only`` accepts a table without CDF (the CDC landing table) and reads
+    its appended files instead (:func:`appended_since`).
     """
     current = current_version(spark, uri)
     if current is None:
@@ -165,11 +190,52 @@ def changes_since(spark: "SparkSession", uri: str, after_version: int | None) ->
     start = 0 if after_version is None else int(after_version) + 1
     if start > current:
         return None, current
+    if allow_append_only and not cdf_enabled(spark, uri):
+        return appended_since(spark, uri, after_version, current), current
     df = (
         spark.read.format("delta").option("readChangeFeed", "true")
         .option("startingVersion", start).option("endingVersion", current).load(uri)
     )
     return df, current
+
+
+def cdf_enabled(spark: "SparkSession", uri: str) -> bool:
+    from delta.tables import DeltaTable
+
+    properties = DeltaTable.forPath(spark, uri).detail().select("properties").first()[0] or {}
+    return str(properties.get("delta.enableChangeDataFeed", "false")).lower() == "true"
+
+
+def appended_since(spark: "SparkSession", uri: str, after_version: int | None, current: int) -> "DataFrame":
+    """Rows of the data files added after ``after_version``, for an append-only table without CDF.
+
+    The CDC landing table (protocol (1,2), written by the Flink delta connector) has no
+    Change Data Feed. Its new rows are the rows of the files present at ``current`` but
+    not at ``after_version``. Any file removed in between means the table was not
+    append-only, which the landing contract forbids. Rows are shaped like CDF inserts.
+    """
+    from urllib.parse import unquote
+
+    from pyspark.sql import functions as F
+
+    name = uri.rstrip("/").rsplit("/", 1)[-1] + "/"
+
+    def files(version: int) -> set[str]:
+        frame = spark.read.format("delta").option("versionAsOf", version).load(uri)
+        return {unquote(path).rsplit(name, 1)[-1] for path in frame.inputFiles()}
+
+    now = files(current)
+    before = files(int(after_version)) if after_version is not None else set()
+    if before - now:
+        raise ValueError(f"{uri} is not append-only: {len(before - now)} files were removed after "
+                         f"version {after_version}")
+    added = sorted(now - before)
+    frame = spark.read.format("delta").option("versionAsOf", current).load(uri)
+    relative = F.substring_index(F.expr("url_decode(_metadata.file_path)"), name, -1)
+    return (frame.where(relative.isin(added)) if added else frame.limit(0)) \
+        .withColumn("_change_type", F.lit("insert")) \
+        .withColumn("_commit_version", F.lit(current).cast("long")) \
+        .withColumn("_commit_timestamp", F.lit(None).cast("timestamp"))
 
 
 def last_operation_metrics(spark: "SparkSession", uri: str) -> dict[str, str]:
