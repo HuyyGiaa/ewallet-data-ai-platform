@@ -49,6 +49,10 @@ resource "google_container_cluster" "platform" {
     network_policy_config {
       disabled = false
     }
+    # Cloud Storage FUSE CSI driver: read-only Feast offline-store mounts with Workload Identity.
+    gcs_fuse_csi_driver_config {
+      enabled = true
+    }
   }
 
   resource_labels = {

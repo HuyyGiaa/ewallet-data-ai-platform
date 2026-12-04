@@ -145,6 +145,11 @@ class TerraformSafetyContractTest(unittest.TestCase):
         )
         self.assertRegex(cluster, r"network_policy_config\s*\{\s*disabled\s*=\s*false\s*\}")
 
+    def test_cluster_enables_gcs_fuse_csi_driver(self) -> None:
+        # G-FEAST-1: Feast reads the canonical Delta offline store through a read-only CSI mount.
+        cluster = read("infra/terraform/gcp/modules/gke/main.tf").split('resource "google_container_node_pool"')[0]
+        self.assertRegex(cluster, r"gcs_fuse_csi_driver_config\s*\{\s*enabled\s*=\s*true\s*\}")
+
     def test_no_private_tfvars_state_or_plan_is_tracked(self) -> None:
         tracked = subprocess.run(
             ["git", "ls-files", "infra/terraform"],
