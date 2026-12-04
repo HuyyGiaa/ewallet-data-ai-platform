@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib
 import io
 import json
 import os
@@ -56,15 +55,10 @@ class LakehouseDagTest(unittest.TestCase):
         self.assertEqual(1, self.dag.max_active_runs)
         self.assertNotIn("/lakehouse/runs/", self.dag.params["lakehouse_root"])
 
-    def test_daily_schedule_is_opt_in(self):
-        daily = self.bag.dags["lakehouse_incremental_daily"]
-        module = importlib.import_module("data_platform.orchestration.airflow.dags.lakehouse_incremental")
-        self.assertEqual("@daily", str(getattr(module.daily_dag, "schedule", "@daily")))
-        self.assertTrue(module.daily_dag.is_paused_upon_creation)
-        self.assertEqual("incremental", daily.params["mode"])
-        self.assertTrue(daily.params["execute"])
-        self.assertEqual(["dp1", "dp2", "dp3"], sorted(daily.task_ids))
-        self.assertEqual({"dp2"}, daily.get_task("dp1").downstream_task_ids)
+    def test_one_lakehouse_dag_and_paid_stages_never_retry(self):
+        self.assertEqual({"lakehouse_incremental"}, {d for d in self.bag.dags if d.startswith("lakehouse")})
+        for task in self.dag.tasks:
+            self.assertEqual(0, task.retries, task.task_id)
 
     def test_tasks_pass_parameters_through_environment_and_publish_features_asset(self):
         for task in self.dag.tasks:
@@ -91,7 +85,7 @@ class LakehouseTaskTest(unittest.TestCase):
     def args(self, *extra):
         return ["--stage", "dp2", "--mode", "incremental", "--lakehouse-root", f"gs://{self.bucket}/lakehouse-v2",
                 "--run-id", "lh-dp2-20261203t080000", "--dataset-version", "canonical-test-v1",
-                "--terraform-output-json", str(self.outputs), *extra]
+                "--terraform-output-json", str(self.outputs), "--datahub-gms-url", "http://datahub.test:8080", *extra]
 
     def test_dry_run_renders_but_never_submits(self):
         runner = RecordingRunner()
@@ -170,6 +164,107 @@ class LakehouseTaskTest(unittest.TestCase):
         argv[5] = f"gs://{self.bucket}/lakehouse-v2"
         with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
             lakehouse_task.parse_args(argv)
+
+    def test_rendered_entrypoints_load_the_gcp_profile_without_driver_environment(self):
+        # A Dataproc driver has no GCP_PROJECT_ID / EWALLET_DATA_BUCKET / DATAHUB_GMS_URL:
+        # each entry point must get them from the rendered arguments.
+        import importlib as _importlib
+
+        landing = ["--batch-id", "accept-batch-01"]
+        for stage, root, extra in (("smoke", "lakehouse-smoke-20261203", []), ("landing", "lakehouse-v2", landing),
+                                   ("dp2", "lakehouse-v2", [])):
+            with self.subTest(stage=stage):
+                argv = self.args()
+                argv[1] = stage
+                argv[5] = f"gs://{self.bucket}/{root}"
+                args = lakehouse_task.parse_args(argv + extra)
+                runtime = mock.Mock(project_id="p-1", region="asia-southeast1", data_bucket=self.bucket,
+                                    temporary_bucket="tmp", service_account_email="sa@x", subnet="s",
+                                    performance_tier="standard")
+                command = lakehouse_task.dataproc_command(args, runtime, archive_path=Path("a.zip"), jar_paths=())
+                stage_args = list(command[command.index("--") + 1:])
+                stage_args = [a if not a.startswith("--runtime-config-file=") else
+                              f"--runtime-config-file={lakehouse_task.GCP_RUNTIME_PROFILE}" for a in stage_args]
+                module = _importlib.import_module("data_platform.processing.spark.lakehouse."
+                                                  + {"dp2": "run_stage"}.get(stage, stage))
+                captured = {}
+
+                def stop(**kwargs):
+                    captured.update(kwargs)
+                    raise RuntimeError("spark session not created in unit tests")
+
+                bare = {k: v for k, v in os.environ.items()
+                        if k not in ("GCP_PROJECT_ID", "EWALLET_DATA_BUCKET", "DATAHUB_GMS_URL")}
+                with mock.patch.dict(os.environ, bare, clear=True), \
+                        mock.patch("data_platform.processing.spark.common.spark_session.create_spark_session",
+                                   side_effect=stop), self.assertRaisesRegex(RuntimeError, "spark session"):
+                    module.main(stage_args)
+                config = captured["runtime_config"]
+                self.assertEqual("p-1", config.project_id)
+                self.assertEqual("http://datahub.test:8080", config.services.datahub_gms_url)
+                self.assertTrue(config.storage.bronze_root.startswith(f"gs://{self.bucket}/{root}/"))
+
+    def test_dataproc_render_needs_an_explicit_datahub_url_and_records_it(self):
+        argv = self.args()
+        argv = argv[:argv.index("--datahub-gms-url")] + argv[argv.index("--datahub-gms-url") + 2:]
+        with mock.patch.dict(os.environ, {"DATAHUB_GMS_URL": ""}), redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(lakehouse_task.LakehouseTaskError, "datahub"):
+                lakehouse_task.main(argv, runner=RecordingRunner())
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"DATAHUB_GMS_URL": "http://from-env:8080"}), redirect_stdout(out):
+            self.assertEqual(0, lakehouse_task.main(argv, runner=RecordingRunner()))
+        self.assertIn("--datahub-gms-url=http://from-env:8080", out.getvalue())
+
+    def test_runtime_environ_invents_nothing_and_keeps_the_local_profile_default(self):
+        from types import SimpleNamespace
+
+        from data_platform.config import load_runtime_config
+        from data_platform.processing.spark.lakehouse.layout import runtime_environ
+
+        none = SimpleNamespace(project_id=None, region=None, data_bucket=None, datahub_gms_url=None)
+        bare = {k: v for k, v in os.environ.items() if k != "DATAHUB_GMS_URL"}
+        with mock.patch.dict(os.environ, {**bare, "MINIO_ACCESS_KEY": "k", "MINIO_SECRET_KEY": "s"}, clear=True):
+            environ = runtime_environ(none)
+            self.assertNotIn("DATAHUB_GMS_URL", environ)
+            self.assertEqual("http://localhost:8080",
+                             load_runtime_config("local", environ=environ).services.datahub_gms_url)
+            given = runtime_environ(SimpleNamespace(project_id="p", region="r", data_bucket="b",
+                                                    datahub_gms_url="http://dh:8080"))
+        self.assertEqual(("p", "r", "b", "http://dh:8080"), tuple(given[k] for k in (
+            "GCP_PROJECT_ID", "GCP_REGION", "EWALLET_DATA_BUCKET", "DATAHUB_GMS_URL")))
+
+    def test_cohort_job_reads_the_accepted_root_and_writes_only_a_fresh_acceptance_root(self):
+        argv = self.args()
+        argv[1] = "cohort"
+        argv[5] = f"gs://{self.bucket}/m2-acceptance-test01"
+        extra = ["--source-root", f"gs://{self.bucket}/lakehouse-v2", "--silver-version-transactions", "0",
+                 "--silver-version-devices", "0", "--source-manifest-uri",
+                 f"gs://{self.bucket}/source/canonical-test-v1/_control/dataset_manifest.json"]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(0, lakehouse_task.main(argv + extra, runner=RecordingRunner()))
+        text = out.getvalue()
+        self.assertIn("lakehouse/cohort.py", text)
+        self.assertIn(f"--output-root=gs://{self.bucket}/m2-acceptance-test01", text)
+        self.assertIn(f"--source-root=gs://{self.bucket}/lakehouse-v2", text)
+        for bad in (argv + extra[:2], [*argv[:5], f"gs://{self.bucket}/lakehouse-v2", *argv[6:]] + extra):
+            with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+                lakehouse_task.parse_args(bad)
+
+    def test_clone_job_needs_a_source_root_and_a_fresh_acceptance_root(self):
+        argv = self.args()
+        argv[1] = "clone"
+        argv[5] = f"gs://{self.bucket}/lakehouse-v2-a3-acceptance"
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(0, lakehouse_task.main(argv + ["--source-root", f"gs://{self.bucket}/lakehouse-v2"],
+                                                    runner=RecordingRunner()))
+        self.assertIn("lakehouse/clone.py", out.getvalue())
+        self.assertIn(f"--source-root=gs://{self.bucket}/lakehouse-v2", out.getvalue())
+        for bad in (argv, [*argv[:5], f"gs://{self.bucket}/lakehouse-v3", *argv[6:],
+                           "--source-root", f"gs://{self.bucket}/lakehouse-v2"]):
+            with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+                lakehouse_task.parse_args(bad)
 
     def test_local_target_requires_file_root_and_dp1_full_requires_a_source(self):
         with self.assertRaises(lakehouse_task.LakehouseTaskError):
