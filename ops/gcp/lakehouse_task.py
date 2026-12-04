@@ -42,12 +42,18 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 STAGE_SCRIPT = REPOSITORY_ROOT / "data_platform/processing/spark/lakehouse/run_stage.py"
 LANDING_SCRIPT = REPOSITORY_ROOT / "data_platform/processing/spark/lakehouse/landing.py"
 SMOKE_SCRIPT = REPOSITORY_ROOT / "data_platform/processing/spark/lakehouse/smoke.py"
-SCRIPTS = {"landing": LANDING_SCRIPT, "smoke": SMOKE_SCRIPT}
-JOBS = (*STAGES, "landing", "smoke")
+COHORT_SCRIPT = REPOSITORY_ROOT / "data_platform/processing/spark/lakehouse/cohort.py"
+CLONE_SCRIPT = REPOSITORY_ROOT / "data_platform/processing/spark/lakehouse/clone.py"
+COMPARE_SCRIPT = REPOSITORY_ROOT / "data_platform/processing/spark/lakehouse/compare.py"
+BRONZE_RULES_SCRIPT = REPOSITORY_ROOT / "data_platform/quality/validate_bronze.py"
+SCRIPTS = {"landing": LANDING_SCRIPT, "smoke": SMOKE_SCRIPT, "cohort": COHORT_SCRIPT, "clone": CLONE_SCRIPT,
+           "compare": COMPARE_SCRIPT, "bronze-rules": BRONZE_RULES_SCRIPT}
+JOBS = (*STAGES, "landing", "smoke", "cohort", "clone", "compare", "bronze-rules")
 GCP_RUNTIME_PROFILE = REPOSITORY_ROOT / "configs/environments/gcp/platform.yaml"
 DEFAULT_ARCHIVE = REPOSITORY_ROOT / "tmp/dataproc/ewallet-python.zip"
 _SPARK_STAGE = {"dp1": "dp1-bronze", "dp2": "dp2-gold", "dp3": "dp3-features", "landing": "dp1-bronze",
-                "smoke": "dp1-bronze"}
+                "smoke": "dp1-bronze", "cohort": "dp2-gold", "clone": "dp1-bronze",
+                "compare": "dp2-gold", "bronze-rules": "dp1-bronze"}
 
 
 class LakehouseTaskError(RuntimeError):
@@ -91,6 +97,26 @@ def stage_arguments(args: argparse.Namespace, *, environment: str) -> list[str]:
         return landing_arguments(args, environment=environment)
     if args.stage == "smoke":
         return [f"--lakehouse-root={args.lakehouse_root}", f"--environment={environment}"]
+    if args.stage == "bronze-rules":  # the original EDAI-1 Bronze validator on <root>/bronze (read only)
+        return [f"--environment={environment}", f"--bronze-root={args.lakehouse_root.rstrip('/')}/bronze",
+                "--include-fraud-labels", "--include-merchant-history", f"--dataset-version={args.dataset_version}",
+                f"--run-id={args.run_id}", *([f"--report-uri={args.report_uri}"] if args.report_uri else [])]
+    if args.stage == "compare":  # left = --lakehouse-root (under test), right = --source-root (reference)
+        return [f"--left-root={args.lakehouse_root}", f"--right-root={args.source_root}",
+                *([f"--report-uri={args.report_uri}"] if args.report_uri else []),
+                f"--pit-modulus={args.pit_sample_modulus}", f"--environment={environment}"]
+    if args.stage == "clone":  # --lakehouse-root is the fresh acceptance root; --source-root is read only
+        return [f"--output-root={args.lakehouse_root}", f"--source-root={args.source_root}",
+                f"--zones={args.clone_zones}", *(["--no-progress"] if args.clone_no_progress else []),
+                f"--environment={environment}"]
+    if args.stage == "cohort":  # --lakehouse-root is the fresh acceptance root; --source-root is read only
+        return [f"--output-root={args.lakehouse_root}", f"--source-root={args.source_root}",
+                f"--source-manifest-uri={args.source_manifest_uri}", f"--dataset-version={args.dataset_version}",
+                f"--run-id={args.run_id}", f"--git-sha={args.git_sha}",
+                f"--silver-version-transactions={args.silver_version_transactions}",
+                f"--silver-version-devices={args.silver_version_devices}",
+                f"--user-modulus={args.user_modulus}", f"--merchant-modulus={args.merchant_modulus}",
+                f"--live-hours={args.live_hours}", f"--environment={environment}"]
     values = [
         f"--stage={args.stage}", f"--mode={args.mode}", f"--lakehouse-root={args.lakehouse_root}",
         f"--run-id={args.run_id}", f"--dataset-version={args.dataset_version}", f"--git-sha={args.git_sha}",
@@ -119,6 +145,11 @@ def dataproc_command(args: argparse.Namespace, runtime: Any, *, archive_path: Pa
 
     if not args.lakehouse_root.startswith(f"gs://{runtime.data_bucket}/"):
         raise LakehouseTaskError(f"lakehouse root must be inside gs://{runtime.data_bucket}/")
+    if not args.datahub_gms_url:
+        raise LakehouseTaskError(
+            "the GCP runtime profile needs services.datahub_gms_url: pass --datahub-gms-url (or set "
+            "DATAHUB_GMS_URL). The lakehouse stages never call DataHub; the value is recorded in the batch "
+            "arguments and no default is invented")
     properties = serialize_dataproc_batch_properties(build_dataproc_batch_properties(
         performance_tier=runtime.performance_tier, data_bucket=runtime.data_bucket,
         profile=resolve_submission_profile(spark_profile="optimized", performance_profile=None),
@@ -137,6 +168,8 @@ def dataproc_command(args: argparse.Namespace, runtime: Any, *, archive_path: Pa
         "--",
         *stage_arguments(args, environment="gcp"),
         f"--runtime-config-file={GCP_RUNTIME_PROFILE.name}",
+        f"--project-id={runtime.project_id}", f"--region={runtime.region}",
+        f"--data-bucket={runtime.data_bucket}", f"--datahub-gms-url={args.datahub_gms_url}",
     )
 
 
@@ -180,6 +213,17 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--moved", type=int, default=2)
     parser.add_argument("--late", type=int, default=3)
     parser.add_argument("--late-days", type=int, default=10)
+    parser.add_argument("--source-root", help="accepted root read by --stage cohort/clone/compare")
+    parser.add_argument("--clone-zones", default="bronze,silver,gold,features")
+    parser.add_argument("--clone-no-progress", action="store_true")
+    parser.add_argument("--report-uri", help="--stage compare: JSON report destination")
+    parser.add_argument("--silver-version-transactions", type=int)
+    parser.add_argument("--silver-version-devices", type=int)
+    parser.add_argument("--user-modulus", type=int, default=200)
+    parser.add_argument("--merchant-modulus", type=int, default=1000)
+    parser.add_argument("--live-hours", type=float, default=48.0)
+    parser.add_argument("--datahub-gms-url", default=os.environ.get("DATAHUB_GMS_URL") or None,
+                        help="services.datahub_gms_url for the GCP profile (--target dataproc); default $DATAHUB_GMS_URL")
     parser.add_argument("--execute", action="store_true", help="really submit / run; default prints the plan only")
     args = parser.parse_args(argv)
     # Validate the root and identity before anything else (same rules as the stage itself).
@@ -194,6 +238,30 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         LandingSpec(batch_id=args.batch_id, dataset_version=args.dataset_version, new=args.new,
                     duplicate=args.duplicate, moved=args.moved, late=args.late, late_days=args.late_days)
         RunContext(stage="dp1", mode="incremental", run_id=args.run_id, dataset_version=args.dataset_version)
+    elif args.stage == "bronze-rules":
+        LakehouseLayout(args.lakehouse_root)
+        RunContext(stage="dp1", mode="full", run_id=args.run_id, dataset_version=args.dataset_version)
+    elif args.stage == "compare":
+        if not args.source_root:
+            parser.error("--stage compare needs --source-root (the reference root)")
+        LakehouseLayout(args.lakehouse_root)
+        LakehouseLayout(args.source_root)
+        RunContext(stage="dp2", mode="full", run_id=args.run_id, dataset_version=args.dataset_version)
+    elif args.stage == "clone":
+        if "acceptance" not in args.lakehouse_root.rstrip("/").rsplit("/", 1)[-1] or not args.source_root:
+            parser.error("--stage clone needs --source-root and a fresh root whose last segment contains 'acceptance'")
+        LakehouseLayout(args.lakehouse_root)
+        LakehouseLayout(args.source_root)
+        RunContext(stage="dp1", mode="full", run_id=args.run_id, dataset_version=args.dataset_version)
+    elif args.stage == "cohort":
+        if "acceptance" not in args.lakehouse_root.rstrip("/").rsplit("/", 1)[-1]:
+            parser.error("--stage cohort writes a fresh root whose last segment contains 'acceptance'")
+        if not (args.source_root and args.source_manifest_uri and args.silver_version_transactions is not None
+                and args.silver_version_devices is not None):
+            parser.error("--stage cohort needs --source-root, --source-manifest-uri and both pinned Silver versions")
+        LakehouseLayout(args.lakehouse_root)
+        LakehouseLayout(args.source_root)
+        RunContext(stage="dp2", mode="full", run_id=args.run_id, dataset_version=args.dataset_version)
     elif args.stage == "smoke":
         if "smoke" not in args.lakehouse_root.rstrip("/").rsplit("/", 1)[-1]:
             parser.error("--stage smoke needs a dedicated root whose last segment contains 'smoke'")

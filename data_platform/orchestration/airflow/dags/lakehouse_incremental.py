@@ -6,16 +6,15 @@ and the stage's quality gates run inside that batch: a failing gate fails the
 task, so the next stage never starts and progress is not recorded. Stages are
 idempotent, so a retry or a manual re-run is safe.
 
-* ``lakehouse_incremental`` is triggered manually (full or incremental, dry run by default).
-* ``lakehouse_incremental_daily`` runs the same incremental path ``@daily`` with
-  ``execute=true``. It is created paused: unpausing it in the Airflow UI is the
-  explicit opt-in. Airflow runs on the laptop, so scheduled runs only happen while
-  the laptop and the scheduler run; a run after a gap processes all pending
-  changes. Do not trigger the manual DAG while a daily run is active (Delta's
-  optimistic concurrency would fail one of two conflicting commits; stages are
-  idempotent, so the failed task can simply be retried).
+* ``lakehouse_incremental`` is triggered manually (full or incremental, dry run by
+  default). A daily cadence is optional: after acceptance the owner sets
+  ``schedule="@daily"`` on this one DAG (and triggers with ``execute=true``); no
+  second scheduled DAG exists. Airflow runs on the laptop, so a run after a gap
+  processes all pending changes; stages with nothing new skip inside the batch.
 * ``execute=false`` (default) only renders the Dataproc commands: nothing is
   submitted and nothing is written.
+* Paid stages never retry automatically (``retries=0``, as the EDAI-1 DAGs): a
+  failed stage records no progress and is re-run by an explicit decision.
 * ``mode=full`` is the initial load or an approved rebuild; it refuses to replace
   existing tables unless ``overwrite_existing`` is set.
 * DP3 publishes the ``lakehouse/features`` Asset for downstream consumers (M2 Feast).
@@ -115,7 +114,7 @@ COMMON = {
     "catchup": False,
     "max_active_runs": 1,
     "max_active_tasks": 1,
-    "default_args": {"retries": 1, "retry_delay": timedelta(minutes=5)},
+    "default_args": {"retries": 0},
 }
 
 with DAG(
@@ -126,16 +125,4 @@ with DAG(
     tags=["ewallet", "lakehouse", "data-r1", "manual"],
     **COMMON,
 ) as dag:
-    add_stage_tasks()
-
-with DAG(
-    dag_id="lakehouse_incremental_daily",
-    description="Stable Delta lakehouse: daily incremental DP1 -> DP2 -> DP3 (created paused; unpause to opt in)",
-    schedule="@daily",
-    is_paused_upon_creation=True,
-    params={**PARAMS, "mode": Param("incremental", type="string", enum=["incremental"]),
-            "execute": Param(True, type="boolean")},
-    tags=["ewallet", "lakehouse", "data-r1", "scheduled"],
-    **COMMON,
-) as daily_dag:
     add_stage_tasks()
