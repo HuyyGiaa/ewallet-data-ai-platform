@@ -1,0 +1,74 @@
+# The single logical feature writer: one Deployment, every Pod writes BOTH the
+# canonical offline Delta feature tables and Feast Redis, then commits its Kafka
+# offsets (data_platform/streaming/sinks/feature_writer.py). There is no separate
+# offline or online writer workload.
+#
+# Scaling: replicas share one consumer group, so Kafka assigns each partition of
+# the online topic to exactly one Pod; replicas above the partition count (12)
+# only idle. Offline idempotency is per partition (Delta app transaction
+# "<group>/<topic>/<partition>"), so restarts and reassignments replay safely.
+# Not deployed by this repository change; rendered and applied by the owner's
+# release path after acceptance.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: feature-writer
+  namespace: ml-platform
+  labels:
+    app.kubernetes.io/name: feast-online-operator
+    app.kubernetes.io/component: feature-writer
+    app.kubernetes.io/part-of: ewallet-block-a
+spec:
+  replicas: ${FEATURE_WRITER_REPLICAS}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 1, maxSurge: 0}
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: feature-writer
+      app.kubernetes.io/part-of: ewallet-block-a
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: feast-online-operator
+        app.kubernetes.io/component: feature-writer
+        app.kubernetes.io/part-of: ewallet-block-a
+    spec:
+      serviceAccountName: training
+      terminationGracePeriodSeconds: 60
+      nodeSelector:
+        iam.gke.io/gke-metadata-server-enabled: "true"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: feature-writer
+          image: ${SINKS_IMAGE}
+          args:
+            - python
+            - -m
+            - data_platform.streaming.sinks.feature_writer
+            - --bootstrap-servers=${BROKER}
+            - --lakehouse-root=${LAKEHOUSE_ROOT}
+            - --feast-repo=${ONLINE_REPO}
+          env:
+            - {name: EWALLET_FEAST_REGISTRY, value: "${ONLINE_REGISTRY_URI}"}
+            - {name: EWALLET_DATASET_VERSION, value: "${DATASET_VERSION}"}
+            - {name: EWALLET_GIT_SHA, value: "${GIT_SHA}"}
+            - {name: HOME, value: /tmp}
+            - name: EWALLET_REDIS_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef: {name: ${FEAST_REDIS_SECRET}, key: connection_string}
+          resources:
+            requests: {cpu: 250m, memory: 768Mi}
+            limits: {cpu: "1", memory: 1536Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}

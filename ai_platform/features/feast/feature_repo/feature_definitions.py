@@ -1,4 +1,19 @@
-"""Feast entities and FeatureViews for the four F5 Gold feature tables."""
+"""Feast entities and FeatureViews for the four F5 Gold feature tables.
+
+Two offline source formats:
+
+* ``parquet`` (default, the accepted EDAI-2 path): Gold snapshots exported to
+  Parquet, read by the Dask offline store (``feature_store.yaml``);
+* ``delta`` (DATA-R1 target): the canonical offline Delta feature tables
+  (``<lakehouse-v2>/features/<feat_view>``, written by DP3 and the streaming
+  feature writer) read in place by the DuckDB offline store
+  (``feature_store.duckdb.yaml``), with no export copy. ``created`` is the
+  created-timestamp column, so of two rows with the same entity and
+  ``event_timestamp`` point-in-time retrieval returns the later-written one.
+
+Select with ``EWALLET_FEAST_SOURCE_FORMAT`` (``parquet``|``delta``) and point
+``EWALLET_FEAST_OFFLINE_DATA_ROOT`` at the export root or at ``<root>/features``.
+"""
 
 from __future__ import annotations
 
@@ -14,12 +29,15 @@ from ai_platform.features.feast.repository import join_data_root
 from ai_platform.features.feast.schema import FEATURE_SPECS
 
 
-def build_feature_objects(data_root: str | Path | None = None):
-    """Build definitions against a selectable Parquet snapshot root."""
+def build_feature_objects(data_root: str | Path | None = None, source_format: str | None = None):
+    """Build definitions against a Parquet snapshot root or the canonical Delta tables."""
     root = data_root or os.getenv(
         "EWALLET_FEAST_OFFLINE_DATA_ROOT",
         str(OFFLINE_DATA_ROOT),
     )
+    source_format = source_format or os.getenv("EWALLET_FEAST_SOURCE_FORMAT", "parquet")
+    if source_format not in {"parquet", "delta"}:
+        raise ValueError(f"unsupported EWALLET_FEAST_SOURCE_FORMAT {source_format!r}")
 
     entities = {}
     views = {}
@@ -31,11 +49,22 @@ def build_feature_objects(data_root: str | Path | None = None):
             value_type=ValueType.STRING,
             description=f"E-Wallet {spec['entity_name']} entity",
         )
-        source = FileSource(
-            name=f"{view_name}_source",
-            path=join_data_root(root, spec["table"]),
-            timestamp_field="event_timestamp",
-        )
+        if source_format == "delta":
+            from feast.data_format import DeltaFormat
+
+            source = FileSource(
+                name=f"{view_name}_source",
+                path=join_data_root(root, spec["table"]),
+                file_format=DeltaFormat(),
+                timestamp_field="event_timestamp",
+                created_timestamp_column="created",
+            )
+        else:
+            source = FileSource(
+                name=f"{view_name}_source",
+                path=join_data_root(root, spec["table"]),
+                timestamp_field="event_timestamp",
+            )
         integer_features = set(spec["integer_features"])
         view = FeatureView(
             name=view_name,

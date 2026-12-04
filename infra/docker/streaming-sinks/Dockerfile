@@ -1,5 +1,5 @@
-# Block A sinks: the accepted-history writer, the Feast online writer and the
-# consistency validator. Kept apart from the Flink image so Feast and GCS clients
+# Block A sinks: the feature writer (offline Delta + Feast online in one worker),
+# the accepted-history writer and the consistency validator. Kept apart from the Flink image so Feast and GCS clients
 # never enter the TaskManager environment. Build context: repository root.
 FROM python:3.10-slim-bookworm@sha256:5be5aaecb962a41567bc8041f1e9e3432cb085b037fe057f9a562630b2e4b370
 
@@ -38,4 +38,8 @@ COPY data_platform/generation/__init__.py data_platform/generation/__init__.py
 COPY data_platform/generation/src/__init__.py data_platform/generation/src/fintech_schema.py data_platform/generation/src/
 COPY data_platform/streaming data_platform/streaming
 COPY configs/streaming configs/streaming
+# Stable lakehouse layout rules, shared by the feature writer and the Silver bootstrap.
+COPY data_platform/processing/__init__.py data_platform/processing/__init__.py
+COPY data_platform/processing/spark/__init__.py data_platform/processing/spark/__init__.py
+COPY data_platform/processing/spark/lakehouse/__init__.py data_platform/processing/spark/lakehouse/layout.py data_platform/processing/spark/lakehouse/
 USER 65532:65532

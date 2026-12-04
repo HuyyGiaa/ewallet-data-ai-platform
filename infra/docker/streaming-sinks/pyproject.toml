@@ -1,10 +1,11 @@
 [project]
 name = "ewallet-streaming-sinks"
 version = "0.1.0"
-description = "Block A history writer, Feast online writer and consistency validator"
+description = "Block A sinks: feature writer (offline Delta + Feast online), history writer and consistency validator"
 requires-python = ">=3.10,<3.11"
 dependencies = [
   "confluent-kafka==2.6.1",
+  "deltalake==0.25.5",
   "feast[redis]==0.67.0",
   "gcsfs==2026.10.1",
   "pandas==2.3.3",

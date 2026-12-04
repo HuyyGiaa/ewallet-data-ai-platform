@@ -82,6 +82,26 @@ class HistoricalFeatureState:
                 self._account_anchors[item.account_id] = item.event_time
         self._events = retained
 
+    def apply_correction(self, event: TransactionEvent, *, delete: bool) -> bool:
+        """Apply a CDC update/delete of a transaction to the retained history.
+
+        The previous version is replaced (update) or removed (delete), so later
+        snapshots count the transaction once, in its latest business state. No
+        snapshot is emitted for the corrected transaction itself: its own
+        features read ``[T-window, T)`` and do not depend on it. Rows already
+        emitted for later transactions are corrected by DP3's bounded recompute
+        (reconciliation), not by rewriting online history here.
+        Returns whether a previous version was held in state.
+        """
+        before = len(self._events)
+        self._events = [item for item in self._events if item.transaction_id != event.transaction_id]
+        held = len(self._events) != before
+        if not delete:
+            self._events.append(event)
+            self._events.sort(key=lambda item: (item.event_time, item.transaction_id))
+            self._observe_device(event)
+        return held
+
     def _observe_device(self, event: TransactionEvent) -> None:
         first_seen = self._observed_device_first_seen.get(event.device_id)
         if first_seen is None or event.event_time < first_seen:

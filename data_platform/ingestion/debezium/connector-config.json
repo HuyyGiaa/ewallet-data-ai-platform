@@ -7,11 +7,20 @@
     "database.user": "postgres",
     "database.password": "postgres",
     "database.dbname": "ewallet",
-    "database.server.name": "ewallet_db",
     "table.include.list": "public.transactions",
     "plugin.name": "pgoutput",
     "topic.prefix": "ewallet",
     "slot.name": "ewallet_slot",
-    "publication.autocreate.mode": "filtered"
+    "publication.autocreate.mode": "filtered",
+    "tombstones.on.delete": "false",
+    "time.precision.mode": "adaptive_time_microseconds",
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": "false",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter.schemas.enable": "false",
+    "transforms": "route",
+    "transforms.route.type": "org.apache.kafka.connect.transforms.RegexRouter",
+    "transforms.route.regex": "ewallet\\.public\\.transactions",
+    "transforms.route.replacement": "ewallet.transactions.raw.v1"
   }
 }

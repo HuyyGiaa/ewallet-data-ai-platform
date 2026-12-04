@@ -109,6 +109,9 @@ class RuntimeSettings:
     dataset_version: str | None = None
     cutover_iso: str | None = None
     namespace: str | None = None
+    # CutoverContract.cdc_barrier_lsn: CDC changes at or below it are already in
+    # the bootstrapped snapshot (stable-layout bootstrap only).
+    cdc_barrier_lsn: int | None = None
 
     def __post_init__(self) -> None:
         if not self.bootstrap_servers:
