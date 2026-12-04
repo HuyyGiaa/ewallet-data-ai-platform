@@ -151,6 +151,33 @@ class LakehouseCloneTest(unittest.TestCase):
         self.assertEqual((1, 1, 0, True), (result["left_only"], result["right_only"],
                                            result["tolerant_differences"], result["pass"]))
 
+    def test_a4_compare_tolerance_never_hides_a_business_difference(self):
+        # The tolerance applies only to doubles, relative 1e-12: counts, strings, keys and any
+        # larger double change still fail the table.
+        from pyspark.sql import functions as F
+
+        from data_platform.processing.spark.lakehouse import compare
+        from data_platform.processing.spark.lakehouse.layout import LakehouseLayout
+
+        uri = f"{self.reference.root}/gold/opt_merchant_performance"
+        frame = self.spark.read.format("delta").load(uri)
+        victim = frame.select("merchant_id").orderBy("merchant_id").first()[0]
+        hit = F.col("merchant_id") == victim
+        cases = {
+            "count": frame.withColumn("transaction_count", F.when(hit, F.col("transaction_count") + 1)
+                                      .otherwise(F.col("transaction_count"))),
+            "string": frame.withColumn("merchant_name", F.when(hit, F.lit("changed")).otherwise(F.col("merchant_name"))),
+            "double-1e-9": frame.withColumn("total_amount", F.when(hit, F.col("total_amount") * (1 + 1e-9) + 1e-9)
+                                            .otherwise(F.col("total_amount"))),
+            "key": frame.withColumn("merchant_id", F.when(hit, F.lit("not-a-merchant")).otherwise(F.col("merchant_id"))),
+        }
+        for name, changed in cases.items():
+            root = LakehouseLayout((self.directory / f"a4-guard-{name}").as_uri()).root
+            changed.write.format("delta").save(f"{root}/gold/opt_merchant_performance")
+            result = compare.compare_table(self.spark, self.reference.root, root, "gold.opt_merchant_performance", 6)
+            self.assertFalse(result["pass"], name)
+            self.assertGreater(result["tolerant_differences"], 0, name)
+
     def test_second_incremental_run_is_a_no_op(self):
         # No table gets a new Delta version (stages still report the current versions).
         self.assertEqual(self.versions_before_noop, self.versions_after_noop)
