@@ -30,6 +30,7 @@ def add_cloud_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--run-id", help="Recorded in the validation report.")
     parser.add_argument("--report-uri", help="Write a JSON report here; refuses to overwrite.")
     parser.add_argument("--execution-record-uri", help="Write the Spark execution record here at startup.")
+    parser.add_argument("--datahub-gms-url", help="services.datahub_gms_url of the gcp profile, when passed explicitly")
 
 
 def cloud_environ(args: argparse.Namespace) -> Mapping[str, str]:
@@ -42,7 +43,8 @@ def cloud_environ(args: argparse.Namespace) -> Mapping[str, str]:
         "GCP_PROJECT_ID": args.project_id,
         "GCP_REGION": args.region or "",
         "EWALLET_DATA_BUCKET": args.data_bucket or "",
-        "DATAHUB_GMS_URL": os.environ.get("DATAHUB_GMS_URL", "http://datahub-gms.invalid:8080"),
+        "DATAHUB_GMS_URL": getattr(args, "datahub_gms_url", None)
+        or os.environ.get("DATAHUB_GMS_URL", "http://datahub-gms.invalid:8080"),
     }
 
 

@@ -710,6 +710,49 @@ def validate_bronze_silver_fraud_population(
     )
 
 
+def relationship_results(
+    tables: dict[str, DataFrame],
+    *,
+    bronze_fraud_labels: DataFrame | None = None,
+    merchant_history: DataFrame | None = None,
+    include_fraud_labels: bool = False,
+) -> list[ValidationResult]:
+    """Cross-table Silver rules: foreign keys, fraud-label coverage and merchant history.
+
+    Shared by this validator and the stable-lakehouse DP2 gate (same rule names).
+    """
+    results = [
+        validate_foreign_key(tables["accounts"], tables["users"], "user_id", "user_id",
+                             "accounts.user_id_exists_in_users"),
+        validate_foreign_key(tables["devices"], tables["users"], "user_id", "user_id",
+                             "devices.user_id_exists_in_users"),
+        validate_foreign_key(tables["transactions"], tables["users"], "user_id", "user_id",
+                             "transactions.user_id_exists_in_users"),
+        validate_foreign_key(tables["transactions"], tables["accounts"], "account_id", "account_id",
+                             "transactions.account_id_exists_in_accounts"),
+        validate_foreign_key(tables["transactions"], tables["devices"], "device_id", "device_id",
+                             "transactions.device_id_exists_in_devices"),
+        validate_foreign_key(tables["transactions"], tables["merchants"], "merchant_id", "merchant_id",
+                             "transactions.merchant_id_exists_in_merchants"),
+        validate_foreign_key(tables["transactions"], tables["accounts"], "counterparty_account_id", "account_id",
+                             "transactions.counterparty_account_id_exists_in_accounts"),
+        validate_foreign_key(tables["balance_snapshots"], tables["accounts"], "account_id", "account_id",
+                             "balance_snapshots.account_id_exists_in_accounts"),
+        validate_foreign_key(tables["login_events"], tables["users"], "user_id", "user_id",
+                             "login_events.user_id_exists_in_users"),
+        validate_foreign_key(tables["login_events"], tables["devices"], "device_id", "device_id",
+                             "login_events.device_id_exists_in_devices"),
+    ]
+    if include_fraud_labels:
+        results.extend(validate_exact_transaction_coverage(tables["fraud_labels"], tables["transactions"],
+                                                           "fraud_labels"))
+        if bronze_fraud_labels is not None:
+            results.append(validate_bronze_silver_fraud_population(bronze_fraud_labels, tables["fraud_labels"]))
+    if merchant_history is not None:
+        results.extend(merchant_history_results(merchant_history, tables["merchants"]))
+    return results
+
+
 def log_results(results: list[ValidationResult],) -> bool:
     all_passed = True
 
@@ -831,89 +874,14 @@ def run_validation(
             "========== VALIDATE RELATIONSHIPS ==========",
         )
 
-        all_results.extend([
-            validate_foreign_key(
-                tables["accounts"], tables["users"],
-                "user_id", "user_id",
-                "accounts.user_id_exists_in_users",
-            ),
-            validate_foreign_key(
-                tables["devices"], tables["users"],
-                "user_id", "user_id",
-                "devices.user_id_exists_in_users",
-            ),
-            validate_foreign_key(
-                tables["transactions"], tables["users"],
-                "user_id", "user_id",
-                "transactions.user_id_exists_in_users",
-            ),
-            validate_foreign_key(
-                tables["transactions"], tables["accounts"],
-                "account_id", "account_id",
-                "transactions.account_id_exists_in_accounts",
-            ),
-            validate_foreign_key(
-                tables["transactions"], tables["devices"],
-                "device_id", "device_id",
-                "transactions.device_id_exists_in_devices",
-            ),
-            validate_foreign_key(
-                tables["transactions"], tables["merchants"],
-                "merchant_id", "merchant_id",
-                "transactions.merchant_id_exists_in_merchants",
-            ),
-            validate_foreign_key(
-                tables["transactions"], tables["accounts"],
-                "counterparty_account_id", "account_id",
-                (
-                    "transactions.counterparty_account_id_"
-                    "exists_in_accounts"
-                ),
-            ),
-            validate_foreign_key(
-                tables["balance_snapshots"], tables["accounts"],
-                "account_id", "account_id",
-                "balance_snapshots.account_id_exists_in_accounts",
-            ),
-            validate_foreign_key(
-                tables["login_events"], tables["users"],
-                "user_id", "user_id",
-                "login_events.user_id_exists_in_users",
-            ),
-            validate_foreign_key(
-                tables["login_events"], tables["devices"],
-                "device_id", "device_id",
-                "login_events.device_id_exists_in_devices",
-            ),
-        ])
-
-        if include_fraud_labels:
-            all_results.extend(
-                validate_exact_transaction_coverage(
-                    tables["fraud_labels"],
-                    tables["transactions"],
-                    "fraud_labels",
-                )
-            )
-            bronze_fraud_labels = read_bronze(
-                spark,
-                "fraud_labels",
-                storage=config.storage,
-            )
-            all_results.append(
-                validate_bronze_silver_fraud_population(
-                    bronze_fraud_labels,
-                    tables["fraud_labels"],
-                )
-            )
-
-        if include_merchant_history:
-            all_results.extend(
-                merchant_history_results(
-                    read_silver(spark, "merchant_history", storage=config.storage),
-                    tables["merchants"],
-                )
-            )
+        all_results.extend(relationship_results(
+            tables,
+            bronze_fraud_labels=(read_bronze(spark, "fraud_labels", storage=config.storage)
+                                 if include_fraud_labels else None),
+            merchant_history=(read_silver(spark, "merchant_history", storage=config.storage)
+                              if include_merchant_history else None),
+            include_fraud_labels=include_fraud_labels,
+        ))
 
         passed = log_results(
             all_results

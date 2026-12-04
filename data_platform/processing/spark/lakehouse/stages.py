@@ -14,7 +14,11 @@ DP2 Silver             full: overwrite; incremental: MERGE of the cleaned change
 DP2 Gold               dimensions/snapshots are recomputed when their inputs changed;
                        facts and OBT replace only affected date partitions; SCD2 is
                        recomputed per affected merchant from its full history
-DP3 features           tail recompute ``event_timestamp >= A`` (see ``windows.py``)
+DP3 features           full: overwrite; incremental: recompute ``event_timestamp >= A``
+                       (``windows.py``) and *reconcile* it into the canonical tables
+                       (MERGE on entity + event_timestamp, exact deletes of vanished
+                       keys): rows another writer (the streaming feature writer)
+                       added for keys the batch does not know are preserved
 =====================  ===============================================================
 
 Change detection is Delta Change Data Feed between the versions recorded in the
@@ -55,6 +59,9 @@ REFERENCE_KEYS: dict[str, tuple[str, ...]] = {
 SILVER_PARTITIONS = {"transactions": ("event_date",), "balance_snapshots": ("snapshot_date",),
                      "login_events": ("login_date",)}
 MERCHANT_HISTORY = "merchant_history"
+# Optional Bronze CDC metadata (contracts/cdc.py): Debezium op and source LSN.
+CDC_OP, CDC_VERSION = "_cdc_op", "_cdc_version"
+CDC_COLUMNS = (CDC_OP, CDC_VERSION)
 MERCHANT_SCD2 = "dim_merchant_scd2"
 FEATURE_TABLES = ("feat_user_behavior", "feat_account_behavior", "feat_device_behavior", "feat_merchant_behavior")
 FEATURE_TRANSACTION_COLUMNS = ("user_id", "account_id", "device_id", "merchant_id", "timestamp",
@@ -111,6 +118,46 @@ def _latest_per_key(df: "DataFrame", keys: tuple[str, ...]) -> "DataFrame":
         return df
     window = Window.partitionBy(*keys).orderBy(F.col(INGESTED_AT).desc())
     return df.withColumn("_rank", F.row_number().over(window)).filter("_rank = 1").drop("_rank")
+
+
+def resolve_transaction_changes(bronze: "DataFrame") -> tuple["DataFrame", "DataFrame | None"]:
+    """Apply the CDC contract to Bronze transaction rows: ``(upserts, deleted ids)``.
+
+    Without CDC columns the rows pass through unchanged (batch/legacy semantics:
+    the newest ``ingested_at`` wins in the Silver cleaner). With them, one row per
+    ``transaction_id`` survives: the highest source LSN (``_cdc_version``); rows
+    without a version (batch loads) rank below any CDC change of the same id. A
+    surviving ``d`` is a delete: the id is returned in ``deleted ids`` and dropped
+    from the upserts. ``ingested_at`` is not used to order CDC changes, because an
+    update keeps the original ingestion time.
+    """
+    from pyspark.sql import Window
+    from pyspark.sql import functions as F
+
+    if CDC_OP not in bronze.columns:
+        return bronze, None
+    # Batch rows keep the Silver cleaner's rule (newest business ingested_at);
+    # _ingested_at (the DP1 load stamp) only breaks remaining ties.
+    keys = [F.col(CDC_VERSION).desc_nulls_last(), F.col("ingested_at").desc()]
+    if INGESTED_AT in bronze.columns:
+        keys.append(F.col(INGESTED_AT).desc())
+    order = Window.partitionBy("transaction_id").orderBy(*keys)
+    latest = bronze.withColumn("_rank", F.row_number().over(order)).filter("_rank = 1").drop("_rank")
+    deleted = latest.filter(F.col(CDC_OP) == "d").select("transaction_id")
+    return latest.filter(F.col(CDC_OP).isNull() | (F.col(CDC_OP) != "d")), deleted
+
+
+def _require_cdc_contract(batch: "DataFrame", source: str) -> None:
+    from pyspark.sql import functions as F
+
+    if CDC_OP not in batch.columns:
+        return
+    if CDC_VERSION not in batch.columns:
+        raise StageError(f"{source}: {CDC_OP} requires {CDC_VERSION}")
+    bad = batch.filter(F.col(CDC_OP).isNotNull() & (~F.col(CDC_OP).isin("c", "r", "u", "d")
+                                                    | F.col(CDC_VERSION).isNull())).limit(1).count()
+    if bad:
+        raise StageError(f"{source}: CDC rows need op in c/r/u/d and a source version")
 
 
 def prepare_silver(table: str, bronze: "DataFrame") -> "DataFrame":
@@ -208,7 +255,10 @@ def dp1_incremental(spark, layout, run: RunContext, progress: dict | None,
     for table in bronze_tables:
         landing = layout.landing_uri(table)
         key = f"bronze.{table}_cdc"
-        changes, version = dio.changes_since(spark, landing, previous.get(key))
+        try:  # a (1,2) CDC landing table has no CDF: its appended files are the changes
+            changes, version = dio.changes_since(spark, landing, previous.get(key), allow_append_only=True)
+        except ValueError as error:
+            raise StageError(str(error)) from error
         result.source_versions[key] = version if version is not None else previous.get(key)
         if changes is None:
             continue
@@ -219,21 +269,62 @@ def dp1_incremental(spark, layout, run: RunContext, progress: dict | None,
         if not dio.table_exists(spark, target_uri):
             raise StageError(f"bronze.{table} does not exist; run DP1 mode=full first")
         target = dio.read_at(spark, target_uri)
-        batch = _drop_internal(_inserts(changes))
-        missing = sorted(set(target.columns) - {INGESTED_AT} - set(batch.columns))
-        extra = sorted(set(batch.columns) - set(target.columns))
+        inserts = _inserts(changes)
+        cdc = [c for c in CDC_COLUMNS if c in inserts.columns] if table == "transactions" else []
+        batch = inserts.drop(*[c for c in inserts.columns if c.startswith("_") and c not in cdc])
+        _require_cdc_contract(batch, landing)
+        missing = sorted(set(target.columns) - {INGESTED_AT, *CDC_COLUMNS} - set(batch.columns))
+        extra = sorted(set(batch.columns) - set(target.columns) - set(cdc))
         if missing or extra:
             raise StageError(f"{landing} does not match bronze.{table}: missing={missing} extra={extra}")
-        aligned = batch.withColumn(INGESTED_AT, stamp).select(
-            *[F.col(f.name).cast(f.dataType) for f in target.schema.fields])
+        types = {f.name: f.dataType for f in target.schema.fields}
+        columns = [f.name for f in target.schema.fields] + [c for c in cdc if c not in types]
+        if cdc:
+            batch, duplicates = _new_cdc_changes(batch, target, landing)
+            result.details[f"bronze.{table}.cdc_duplicates_skipped"] = duplicates
+        batch = batch.withColumn(INGESTED_AT, stamp)
+        for name in columns:
+            if name not in batch.columns:  # CDC columns of the table, absent from a batch load
+                batch = batch.withColumn(name, F.lit(None).cast(types[name]))
+        aligned = batch.select(*[F.col(c).cast(types[c]) if c in types else F.col(c) for c in columns])
         rows = aligned.count()
+        if rows == 0:  # every change was already in Bronze: nothing to commit, progress still advances
+            continue
         dio.append_idempotent(spark, aligned, target_uri, app_id=f"ewallet-dp1:{table}", txn_version=version,
-                              metadata=run.commit_metadata(table=f"bronze.{table}", landing_version=version))
+                              metadata=run.commit_metadata(table=f"bronze.{table}", landing_version=version),
+                              merge_schema=bool(set(cdc) - set(types)))
         result.output_versions[f"bronze.{table}"] = dio.current_version(spark, target_uri)
         result.details[f"bronze.{table}.appended_rows"] = rows
     if not result.output_versions:
         result.skipped = True
     return result
+
+
+def _new_cdc_changes(batch: "DataFrame", target: "DataFrame", source: str) -> tuple["DataFrame", int]:
+    """Keep each source change ``(transaction_id, _cdc_version)`` once.
+
+    A change is identified by its transaction and source LSN (contracts/cdc.py). Kafka
+    redelivery or a landing replay repeats it: the copy inside the batch and any change
+    Bronze already holds (a rerun after a crash between the Bronze commit and the
+    progress record) are skipped. Two different rows with the same identity break the
+    contract and stop the stage. Ordering between versions stays the LSN, applied when
+    DP2 resolves the changes (``resolve_transaction_changes``).
+    """
+    from pyspark.sql import functions as F
+
+    key = ["transaction_id", CDC_VERSION]
+    changes = batch.filter(F.col(CDC_VERSION).isNotNull())
+    conflicts = (changes.groupBy(*key).agg(F.countDistinct(F.sha2(F.to_json(F.struct(*changes.columns)), 256))
+                                           .alias("images")).filter("images > 1").limit(1).collect())
+    if conflicts:
+        raise StageError(f"{source}: change {conflicts[0]['transaction_id']}@{conflicts[0][CDC_VERSION]} "
+                         "has two different row images")
+    unique = changes.dropDuplicates(key)
+    if CDC_VERSION in target.columns:
+        known = target.filter(F.col(CDC_VERSION).isNotNull()).select(*key)
+        unique = unique.join(known.join(unique.select(*key), key, "left_semi"), key, "left_anti")
+    kept = unique.unionByName(batch.filter(F.col(CDC_VERSION).isNull()))
+    return kept, batch.count() - kept.count()
 
 
 # =====================================================================  DP2 Silver
@@ -247,6 +338,7 @@ def dp2_silver(spark, layout, run: RunContext, progress: dict | None, *,
     if run.mode == "full":
         _require_target_absent(spark, layout, "silver", tables, overwrite_existing)
     touched: dict[str, "DataFrame"] = {}
+    cdc_deleted = None  # transaction ids deleted by CDC: their fraud labels go too (no orphan labels)
     for table in tables:
         bronze_uri = layout.table_uri("bronze", table)
         if not dio.table_exists(spark, bronze_uri):
@@ -255,7 +347,12 @@ def dp2_silver(spark, layout, run: RunContext, progress: dict | None, *,
         meta = run.commit_metadata(table=f"silver.{table}")
         if run.mode == "full":
             version = dio.current_version(spark, bronze_uri)
-            cleaned = prepare_silver(table, dio.read_at(spark, bronze_uri, version))
+            bronze = dio.read_at(spark, bronze_uri, version)
+            if table == "transactions":
+                bronze, cdc_deleted = resolve_transaction_changes(bronze)  # deleted ids are simply absent
+            elif table == "fraud_labels" and cdc_deleted is not None:
+                bronze = bronze.join(cdc_deleted, "transaction_id", "left_anti")
+            cleaned = prepare_silver(table, bronze)
             dio.overwrite(spark, cleaned, silver_uri, metadata=meta, partition_by=SILVER_PARTITIONS.get(table, ()))
             result.source_versions[f"bronze.{table}"] = version
             touched[table] = dio.read_at(spark, silver_uri)
@@ -264,22 +361,53 @@ def dp2_silver(spark, layout, run: RunContext, progress: dict | None, *,
         result.source_versions[f"bronze.{table}"] = version
         if changes is None:
             continue
-        cleaned = prepare_silver(table, _inserts(changes))
         if table == "transactions":
+            upserts, deleted = resolve_transaction_changes(_inserts(changes))
+            versioned = upserts.filter(F.col(CDC_VERSION).isNotNull()) if deleted is not None else None
+            legacy = upserts.filter(F.col(CDC_VERSION).isNull()) if deleted is not None else upserts
+            cleaned = prepare_silver(table, legacy)
             dio.merge_upsert(spark, cleaned, silver_uri, keys=("transaction_id",), metadata=meta,
                              partition_by=SILVER_PARTITIONS[table], update_condition="s.ingested_at > t.ingested_at")
-            keys = cleaned.select("transaction_id").distinct()
-            touched[table] = dio.read_at(spark, silver_uri).join(keys, "transaction_id", "left_semi")
+            keys = cleaned.select("transaction_id")
+            if versioned is not None:
+                # Source order is the LSN (already resolved): apply regardless of ingested_at.
+                corrected = prepare_silver(table, versioned)
+                dio.merge_upsert(spark, corrected, silver_uri, keys=("transaction_id",), metadata=meta,
+                                 partition_by=SILVER_PARTITIONS[table])
+                if not deleted.isEmpty():
+                    dio.delete_keys(spark, deleted, silver_uri, keys=("transaction_id",), metadata=meta)
+                    cdc_deleted = deleted
+                result.details["silver.transactions.cdc_deletes"] = deleted.count()
+                keys = keys.unionByName(corrected.select("transaction_id"))
+                cleaned = cleaned.unionByName(corrected)
+            touched[table] = dio.read_at(spark, silver_uri).join(keys.distinct(), "transaction_id", "left_semi")
         elif table == MERCHANT_HISTORY:
+            cleaned = prepare_silver(table, _inserts(changes))
             dio.merge_upsert(spark, cleaned, silver_uri, keys=tuple(cleaned.columns), metadata=meta, insert_only=True)
         else:
+            cleaned = prepare_silver(table, _inserts(changes))
             dio.merge_upsert(spark, cleaned, silver_uri, keys=REFERENCE_KEYS[table], metadata=meta,
                              partition_by=SILVER_PARTITIONS.get(table, ()))
             touched[table] = dio.read_at(spark, silver_uri)  # small tables: validate whole
         result.details[f"silver.{table}.changed_bronze_rows"] = cleaned.count()
+    labels_uri = layout.table_uri("silver", "fraud_labels")
+    if run.mode != "full" and cdc_deleted is not None and dio.table_exists(spark, labels_uri):
+        dio.delete_keys(spark, cdc_deleted, labels_uri, keys=("transaction_id",),
+                        metadata=run.commit_metadata(table="silver.fraud_labels", cascade="cdc_delete"))
+        result.details["silver.fraud_labels.cdc_cascade_deletes"] = cdc_deleted.count()
+        touched["fraud_labels"] = dio.read_at(spark, labels_uri)
     for table in tables:
         result.output_versions[f"silver.{table}"] = dio.current_version(spark, layout.table_uri("silver", table))
     gates.require(gates.silver_results(touched), f"dp2-silver-{run.mode}")
+    if touched:  # cross-table rules on the persisted Silver tables
+        current = {t: dio.read_at(spark, layout.table_uri("silver", t)) for t in tables}
+        bronze_fraud = None
+        if "fraud_labels" in tables:
+            bronze_fraud = dio.read_at(spark, layout.table_uri("bronze", "fraud_labels"))
+            _, all_deleted = resolve_transaction_changes(dio.read_at(spark, layout.table_uri("bronze", "transactions")))
+            if all_deleted is not None:  # the Bronze label population of transactions that still exist
+                bronze_fraud = bronze_fraud.join(all_deleted, "transaction_id", "left_anti")
+        gates.require(gates.silver_relationship_results(current, bronze_fraud), f"dp2-silver-{run.mode}")
     return result
 
 
@@ -403,7 +531,9 @@ def dp2_gold(spark, layout, run: RunContext, progress: dict | None, *, include_m
                           replace_where=_date_list_predicate("event_date", tx_dates))
         details["obt"] = "rebuilt" if obt_rebuild else f"{len(tx_dates)} dates"
 
+    feat_user_90d_clock = None
     if full or changed["transactions"] or changed["users"]:
+        feat_user_90d_clock = run.started_at
         fact = gold("fact_transactions").persist(StorageLevel.DISK_ONLY)
         try:
             reference = fact.agg(F.max("timestamp").alias("m")).first()["m"]
@@ -421,7 +551,7 @@ def dp2_gold(spark, layout, run: RunContext, progress: dict | None, *, include_m
     results = gates.gold_results(
         persisted, silver,
         merchant_scd2=gold(MERCHANT_SCD2) if include_merchant_history else None,
-        merchant_history=silver.get(MERCHANT_HISTORY),
+        merchant_history=silver.get(MERCHANT_HISTORY), feat_user_90d_clock=feat_user_90d_clock,
     )
     if not full:
         results += gates.date_partition_integrity(persisted["fact_transactions"], silver["transactions"],
@@ -463,6 +593,49 @@ def _tail_keys(silver_tx: "DataFrame", tail_start: datetime) -> dict[str, "DataF
         "feat_merchant_behavior": pick(tail.filter((F.col("type") == "payment") & F.col("merchant_id").isNotNull()),
                                        "merchant_id"),
     }
+
+
+def _removed_feature_keys(changed_rows: "DataFrame", silver_tx: "DataFrame", tail_start: datetime) -> dict:
+    """(entity, event_timestamp) keys that changed transactions vacated.
+
+    A deleted transaction, or one whose timestamp/entity moved, leaves feature
+    rows at keys no current Silver transaction produces. Only those keys are
+    deleted; every other row (including streaming rows for keys the batch does
+    not know yet) is left alone.
+    """
+    changed = _tail_keys(changed_rows.select(*FEATURE_TRANSACTION_COLUMNS), tail_start)
+    current = _tail_keys(silver_tx, tail_start)
+    return {table: keys.subtract(current[table]) for table, keys in changed.items()}
+
+
+def reconcile_features(spark, source: "DataFrame", uri: str, table: str, removed: "DataFrame | None", *,
+                       metadata: str, target_condition: str | None) -> "DataFrame":
+    """Controlled commit of DP3 corrections into one canonical feature table.
+
+    1. MERGE on ``(entity, event_timestamp)``: insert missing rows; update a row
+       only when a feature value differs (``created`` is rewritten with it but
+       does not by itself cause an update, so an unchanged tail is a no-op);
+    2. delete exactly the ``removed`` keys absent from ``source``.
+
+    DP3 is authoritative for every key it recomputes (the batch saw the final
+    business state, so a stale or provisional streaming row at that key is
+    corrected). Keys it does not recompute are never touched. Retrying after a
+    failure is safe: both steps converge to the same state.
+    """
+    from pyspark import StorageLevel
+
+    key = (gates.ENTITY_KEYS[table], "event_timestamp")
+    # Materialize once: the commit and the gate must see the same float values
+    # (window sums over same-microsecond ties are not order-stable across runs).
+    source = source.persist(StorageLevel.DISK_ONLY)
+    source.count()
+    dio.merge_upsert(spark, source, uri, keys=key, metadata=metadata, compare_exclude=("created",),
+                     target_condition=target_condition)
+    if removed is not None:
+        vanished = removed.join(source.select(*key), list(key), "left_anti")
+        if not vanished.isEmpty():
+            dio.delete_keys(spark, vanished, uri, keys=key, metadata=metadata)
+    return source
 
 
 def dp3_features(spark, layout, run: RunContext, progress: dict | None, *, overwrite_existing: bool = False,
@@ -509,28 +682,32 @@ def dp3_features(spark, layout, run: RunContext, progress: dict | None, *, overw
             result.skipped = True
             result.details["reason"] = "no transaction or device changes"
         else:
-            tail_tables: dict[str, "DataFrame"] = {}
-            if plan.tail_start is not None:
-                inputs = _feature_inputs(silver_tx, plan.tail_start)
-                tail_tables = _tail_keys(silver_tx, plan.tail_start)
+            inputs = _feature_inputs(silver_tx, plan.tail_start) if plan.tail_start is not None else None
             definitions = feature_definitions(
-                inputs if plan.tail_start is not None else silver_tx.select(*FEATURE_TRANSACTION_COLUMNS),
+                inputs if inputs is not None else silver_tx.select(*FEATURE_TRANSACTION_COLUMNS),
                 devices, materialized_at=run.started_at)
+            removed = (_removed_feature_keys(_changed_rows(tx_changes), silver_tx, plan.tail_start)
+                       if tx_changes is not None and plan.tail_start is not None else {})
+            recomputed: dict[str, "DataFrame"] = {}
             for table, frame, required in definitions:
                 validate_feature_columns(frame, table, required)
                 if table == "feat_device_behavior" and plan.rebuild_device_table:
-                    full_frame = dict((t, f) for t, f, _ in feature_definitions(
-                        silver_tx.select(*FEATURE_TRANSACTION_COLUMNS), devices,
-                        materialized_at=run.started_at))[table]
-                    dio.overwrite(spark, full_frame, feat_uri(table), metadata=meta(table, rebuilt=True))
-                    tail_tables.pop(table, None)
+                    if inputs is not None:  # the tail input lacks older history: recompute all
+                        frame = dict((t, f) for t, f, _ in feature_definitions(
+                            silver_tx.select(*FEATURE_TRANSACTION_COLUMNS), devices,
+                            materialized_at=run.started_at))[table]
+                    source, scope, tail = frame, None, None
                 elif plan.tail_start is not None:
-                    dio.overwrite(spark, frame.filter(F.col("event_timestamp") >= F.lit(plan.tail_start)),
-                                  feat_uri(table), metadata=meta(table, tail_start=plan.tail_start.isoformat()),
-                                  replace_where=plan.predicate())
+                    source = frame.filter(F.col("event_timestamp") >= F.lit(plan.tail_start))
+                    scope, tail = "t." + plan.predicate(), plan.tail_start.isoformat()
+                else:
+                    continue
+                recomputed[table] = reconcile_features(
+                    spark, source, feat_uri(table), table, removed.get(table),
+                    metadata=meta(table, tail_start=tail, rebuilt=scope is None), target_condition=scope)
             features = {t: dio.read_at(spark, feat_uri(t)) for t in FEATURE_TABLES}
-            gates.require(gates.feature_results_incremental(features, tail_tables, silver_tx,
-                                                            tail_start=plan.tail_start,
+            gates.require(gates.feature_results_incremental(features, recomputed, silver_tx,
+                                                            removed_keys=removed,
                                                             materialized_at=run.started_at,
                                                             pit_sample_modulus=pit_sample_modulus),
                           "dp3-incremental")

@@ -39,7 +39,12 @@ from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Sequence
 
 from data_platform.processing.spark.lakehouse import delta_io as dio
-from data_platform.processing.spark.lakehouse.layout import INGESTED_AT, LakehouseLayout
+from data_platform.processing.spark.lakehouse.layout import (
+    INGESTED_AT,
+    LakehouseLayout,
+    add_runtime_arguments,
+    runtime_environ,
+)
 from data_platform.processing.spark.lakehouse.windows import DEFAULT_MAX_LATENESS
 
 if TYPE_CHECKING:
@@ -231,11 +236,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--silver-version", type=int)
     parser.add_argument("--environment", choices=("local", "dev", "gcp"), default="local")
     parser.add_argument("--runtime-config-file")
+    add_runtime_arguments(parser)
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    import os
     from pathlib import Path
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)-8s | %(message)s")
@@ -246,8 +251,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     from data_platform.config import load_runtime_config, load_runtime_config_file
     from data_platform.processing.spark.common.spark_session import create_spark_session
 
-    base = (load_runtime_config_file(Path(args.runtime_config_file), args.environment, environ=os.environ)
-            if args.runtime_config_file else load_runtime_config(args.environment, environ=os.environ))
+    environ = runtime_environ(args)
+    base = (load_runtime_config_file(Path(args.runtime_config_file), args.environment, environ=environ)
+            if args.runtime_config_file else load_runtime_config(args.environment, environ=environ))
     spark = create_spark_session(app_name=f"ewallet-lakehouse-landing-{spec.batch_id}", stage="dp1-bronze",
                                  optimized=True, runtime_config=layout.runtime_config(base))
     try:
