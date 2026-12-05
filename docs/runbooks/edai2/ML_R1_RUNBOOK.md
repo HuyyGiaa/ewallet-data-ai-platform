@@ -85,6 +85,9 @@ gcloud container clusters resize ewallet-dev --node-pool cpu-pool --num-nodes 5 
   --zone asia-southeast1-b --project ewallet-data-ai-platform-hg26 --quiet
 kubectl --context $KUBE_CONTEXT apply -f infra/kubernetes/kfp/canonical-data.yaml
 kubectl --context $KUBE_CONTEXT apply -f infra/kubernetes/kfp/mlflow-from-kfp-network-policy.yaml
+# KFP's own pods (persistence agent, run drivers) must reach the KFP API: the agents'
+# otel ingress policy otherwise blocks them (found in the 2026-12-05 campaign).
+kubectl --context $KUBE_CONTEXT apply -f infra/kubernetes/kfp/kfp-components-to-api-network-policy.yaml
 ```
 
 ### 2.4 G-1: KFP on canonical data, MLflow `latest`
@@ -111,6 +114,7 @@ PYTHONPATH=. ai_platform/ml/.venv/bin/python ops/mlops/bake_serving_image.py \
   --tracking-uri http://127.0.0.1:5000 --model-name fraud-detector --version <G-1 version> \
   --image-repository $AR/fraud-detector-predictor --git-sha $(git rev-parse HEAD) \
   --context-dir /tmp/ml-r1-bake --evidence ~/ewallet-evidence/ml-r1/<campaign>/g2/bake.json --execute
+export PATH=~/miniconda3/envs/fintech/bin:$PATH   # serve_model.sh predict calls uv
 scripts/mlops/serve_model.sh plan $AR/fraud-detector-predictor@sha256:<digest> <version>
 SERVE_APPROVED=yes scripts/mlops/serve_model.sh deploy $AR/fraud-detector-predictor@sha256:<digest> <version>
 gcloud storage cp <G-1 training_set artifact>/split=test/part-00000.parquet /tmp/ml-r1-test.parquet
@@ -139,6 +143,8 @@ kubectl --context $KUBE_CONTEXT -n kubeflow logs job/ml-r1-online-parity > ~/ewa
 Canonical data on the laptop: gcsfuse 4.0.0 (release .deb, sha256
 `6745fb8d09466d7f091a60f3482fb2481de139bc3655dd11a39b628fd37e6256`), user ADC,
 read-only: `gcsfuse -o ro --implicit-dirs --only-dir lakehouse-v2 <bucket> ~/mnt/ewallet-canonical`.
+Without gcsfuse, a read-only local copy of the three prefixes (about 6 GB, `gcloud storage cp -r`,
+then `chmod -R a-w`) reads the same data; delete it after the campaign.
 
 ```bash
 export AIRFLOW_HOME=/tmp/ml-r1-airflow AIRFLOW__CORE__DAGS_FOLDER=/tmp/ml-r1-dags AIRFLOW__CORE__LOAD_EXAMPLES=false
