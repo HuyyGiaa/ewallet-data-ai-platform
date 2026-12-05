@@ -1,7 +1,7 @@
 """Bake one registered MLflow model version into the KServe predictor image.
 
-Resolves ``models:/<name>@<alias>`` (default alias ``candidate``), downloads
-that exact version, writes ``model_identity.json`` and assembles a minimal
+Resolves ``--version`` or ``models:/<name>@<alias>`` (default alias
+``challenger``), downloads that exact version, writes ``model_identity.json`` and assembles a minimal
 build context (Dockerfile, serving uv project, ai_platform Python modules,
 model). With ``--execute`` it runs Cloud Build and records the image digest.
 """
@@ -36,7 +36,11 @@ def assemble(args: argparse.Namespace) -> dict[str, object]:
 
     mlflow.set_tracking_uri(args.tracking_uri)
     client = MlflowClient()
-    version = client.get_model_version_by_alias(args.model_name, args.alias)
+    version = (
+        client.get_model_version(args.model_name, args.version)
+        if args.version
+        else client.get_model_version_by_alias(args.model_name, args.alias)
+    )
     context = args.context_dir
     if context.exists():
         raise FileExistsError(f"build context already exists: {context}")
@@ -48,7 +52,7 @@ def assemble(args: argparse.Namespace) -> dict[str, object]:
     identity = {
         "registered_model_name": args.model_name,
         "registered_model_version": str(version.version),
-        "resolved_alias": args.alias,
+        "resolved_alias": None if args.version else args.alias,
         "run_id": version.run_id,
         "source": version.source,
         "tags": dict(version.tags),
@@ -69,7 +73,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tracking-uri", required=True)
     parser.add_argument("--model-name", required=True)
-    parser.add_argument("--alias", default="candidate")
+    parser.add_argument("--alias", default="challenger")
+    parser.add_argument("--version", help="exact registered version; overrides --alias")
     parser.add_argument("--image-repository", required=True)
     parser.add_argument("--git-sha", required=True)
     parser.add_argument("--context-dir", type=Path, required=True)

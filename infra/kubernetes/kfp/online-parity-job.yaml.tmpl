@@ -1,0 +1,101 @@
+# ML-R1 B3: Redis Online vs canonical Delta Offline (ops/mlops/online_parity.py).
+# One pod, so the Feast registry is a temporary file:
+#   1. compare the existing DB 0 read-only (records what production-like Redis holds),
+#   2. materialize one bounded canonical window into the isolated DB ${PARITY_REDIS_DB},
+#   3. compare that window, 4. empty the isolated DB again.
+# Runs as kubeflow/pipeline-runner and reads canonical features through the
+# ml-canonical-features PVC (canonical-data.yaml). Redis connection string from
+# Secret ml-r1-parity-redis (a copy of ml-platform/feast-online-redis; the DB
+# number is overridden here, never 0 for writes).
+# Render: envsubst '${F9_FEAST_IMAGE} ${PARITY_REDIS_DB} ${PARITY_START} ${PARITY_END}'
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ml-r1-online-parity
+  namespace: kubeflow
+  labels:
+    app.kubernetes.io/name: ml-r1-online-parity
+    app.kubernetes.io/part-of: ewallet-mlops
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ml-r1-online-parity
+      annotations:
+        gke-gcsfuse/volumes: "true"
+    spec:
+      serviceAccountName: pipeline-runner
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: parity
+          image: ${F9_FEAST_IMAGE}
+          command: ["bash", "-c"]
+          args:
+            - |
+              set -u
+              P="python -m ops.mlops.online_parity --features-root /data/features --registry /tmp/registry.db"
+              echo "== db0-readonly"; $P compare --as-of "$PARITY_END" --sample-size 20
+              echo "== materialize"; $P --db "$PARITY_REDIS_DB" materialize --start "$PARITY_START" --end "$PARITY_END" || exit 1
+              echo "== compare"; $P --db "$PARITY_REDIS_DB" compare --as-of "$PARITY_END" --since "$PARITY_START" --sample-size 20; rc=$?
+              echo "== drop"; $P --db "$PARITY_REDIS_DB" drop
+              exit $rc
+          env:
+            - name: PARITY_REDIS_DB
+              value: "${PARITY_REDIS_DB}"
+            - name: PARITY_START
+              value: "${PARITY_START}"
+            - name: PARITY_END
+              value: "${PARITY_END}"
+            - name: EWALLET_REDIS_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: ml-r1-parity-redis
+                  key: connection_string
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {cpu: "2", memory: 4Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: features
+              mountPath: /data/features
+              readOnly: true
+      volumes:
+        - name: features
+          persistentVolumeClaim:
+            claimName: ml-canonical-features
+            readOnly: true
+---
+# The parity Job may reach Redis (in addition to redis-clients in feast-online/).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-clients-ml-r1-parity
+  namespace: feature-store
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kubeflow
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ml-r1-online-parity
+      ports:
+        - port: 6379
+          protocol: TCP
