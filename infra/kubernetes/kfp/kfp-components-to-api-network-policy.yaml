@@ -1,0 +1,25 @@
+# ML-R1: KFP's own pods (persistence agent, scheduled workflow, run drivers and
+# launchers) reach the KFP API server. allow-ewallet-agents-otel-to-kfp (llm-agent
+# release) is an Ingress policy selecting app=ml-pipeline, so without this every
+# other client is blocked; allow-kfp-ui-to-ml-pipeline (N10-E2) admits only the UI.
+# Same-namespace pods only, API ports only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-kfp-components-to-ml-pipeline
+  namespace: kubeflow
+  labels:
+    app.kubernetes.io/part-of: ewallet-mlops
+spec:
+  podSelector:
+    matchLabels:
+      app: ml-pipeline
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - port: 8887
+          protocol: TCP
+        - port: 8888
+          protocol: TCP

@@ -4,6 +4,8 @@
 # objectViewer, see docs/runbooks/edai2/ML_R1_RUNBOOK.md). Same mount options as
 # the accepted G-FEAST-1 Pod: the bucket-root checks are skipped because the
 # identity cannot list the bucket root, and the bucket is flat (no HNS).
+# Each PV needs its own volumeHandle (<bucket>:<suffix>, GKE >= 1.33): with one
+# shared handle a Pod mounting all three gets the same volume three times.
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -26,7 +28,7 @@ spec:
     - enable-hns=false
   csi:
     driver: gcsfuse.csi.storage.gke.io
-    volumeHandle: ewallet-data-ai-platform-hg26-rehearsal-5gb-data
+    volumeHandle: ewallet-data-ai-platform-hg26-rehearsal-5gb-data:features
     readOnly: true
     volumeAttributes:
       skipCSIBucketAccessCheck: "true"
@@ -68,7 +70,7 @@ spec:
     - enable-hns=false
   csi:
     driver: gcsfuse.csi.storage.gke.io
-    volumeHandle: ewallet-data-ai-platform-hg26-rehearsal-5gb-data
+    volumeHandle: ewallet-data-ai-platform-hg26-rehearsal-5gb-data:silver-transactions
     readOnly: true
     volumeAttributes:
       skipCSIBucketAccessCheck: "true"
@@ -110,7 +112,7 @@ spec:
     - enable-hns=false
   csi:
     driver: gcsfuse.csi.storage.gke.io
-    volumeHandle: ewallet-data-ai-platform-hg26-rehearsal-5gb-data
+    volumeHandle: ewallet-data-ai-platform-hg26-rehearsal-5gb-data:silver-fraud-labels
     readOnly: true
     volumeAttributes:
       skipCSIBucketAccessCheck: "true"
