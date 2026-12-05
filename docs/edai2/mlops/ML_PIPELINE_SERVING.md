@@ -3,10 +3,13 @@
 This report describes the machine-learning path of the platform:
 
 1. the historical features produced by the data platform are published to Feast;
-2. a Kubeflow pipeline trains and selects a fraud model from an immutable training snapshot;
-3. MLflow records the model together with its data and code lineage;
+2. a Kubeflow pipeline builds a point-in-time training set from the canonical
+   Delta lakehouse through Feast, then trains and selects a fraud model;
+3. MLflow records the model together with its data and code lineage, and an
+   evaluation gate decides whether it becomes the `challenger`;
 4. KServe serves the selected model from a digest-pinned image;
-5. the Fraud API combines online features and the model into a prediction service.
+5. the Fraud API combines online features and the model into a prediction service;
+6. a batch monitoring DAG measures drift and triggers the same pipeline on a breach.
 
 ## 1. Overview and motivation
 
@@ -23,14 +26,15 @@ The design therefore links every boundary with immutable identifiers and digests
 
 ```mermaid
 flowchart LR
-    DP3["(1) DP3 historical features<br/>4 Gold feat_ tables"] -->|"(2) immutable Parquet snapshot"| OFFLINE["Feast Offline Store (GCS)"]
+    DP3["(1) canonical Delta lakehouse<br/>4 feat_ tables + Silver transactions + labels"] -->|"(2) Feast definitions"| OFFLINE["Feast Offline Store (DuckDB over Delta)"]
     OFFLINE -->|"(3) materialize / materialize-incremental"| REDIS["Feast Online Store (Redis)"]
-    OFFLINE -->|"(4) versioned training snapshot + SHA-256"| KFP["Kubeflow Pipelines"]
+    OFFLINE -->|"(4) point-in-time training set (KFP artifact)"| KFP["Kubeflow Pipelines"]
     KFP -->|"(5) runs, metrics, model, lineage"| MLFLOW["MLflow tracking + registry"]
     MLFLOW -->|"(6) registered version"| BAKE["Serving image bake"]
     BAKE -->|"(7) digest-pinned predictor image"| KSERVE["KServe fraud-detector"]
     REDIS -->|"(8) online features"| API["Fraud API (FastAPI)"]
     API -->|"(9) V2 infer"| KSERVE
+    MON["(10) model_monitoring DAG"] -->|"(11) only on PSI breach"| KFP
 ```
 
 Training never reads from the online store, and serving never recomputes historical aggregates. The two paths share only the FeatureView definitions and the 41-input model contract:
@@ -67,16 +71,35 @@ In brief:
 
 The pipeline is defined in [`ai_platform/ml/pipelines/pipeline.py`](../../../ai_platform/ml/pipelines/pipeline.py); its step implementations are in [`runtime.py`](../../../ai_platform/ml/pipelines/runtime.py). It is compiled into a versioned package ([`compiled/`](../../../ai_platform/ml/pipelines/compiled)) and submitted to a standalone Kubeflow Pipelines 2.17.3 installation.
 
-**Steps:**
+**Steps (ML-R1 canonical pipeline):**
 
-1. **Load and validate** the immutable training snapshot from the offline store. The pipeline downloads it and checks its manifest SHA-256.
-2. **Split.** Verify the chronological train / validation / test split.
+1. **Build the training set** ([`training/canonical.py`](../../../ai_platform/ml/training/canonical.py), Feast image).
+   Reads Silver transactions and fraud labels and retrieves the 31 historical
+   features point-in-time with Feast 0.68 (DuckDB offline store over the
+   canonical Delta tables). Labels are joined after retrieval, never passed to
+   Feast. The output is a KFP `Dataset` artifact (Parquet per split plus a
+   manifest of Delta versions, Feast registry fingerprint, schema and file
+   checksums). Nothing is written back to the lakehouse.
+2. **Split.** Verify that every row is on the right side of the chronological
+   boundaries recorded in the manifest.
 3. **Train** four candidates in parallel: a dummy baseline, logistic regression, random forest and histogram gradient boosting.
 4. **Select** the winner by validation PR-AUC, then F1. The test set is not used.
 5. **Evaluate** only the winner on the held-out test set.
-6. **Publish** the winner, its metrics and its lineage to MLflow.
+6. **Publish** the winner, its metrics, its lineage and the evaluation gate to MLflow.
 
-Run `dc29f5cc-cc9e-49ae-b861-eacddd6269b5` (`f9-training-20261031-151638-ml2-r3`):
+| Choice | Value | Why |
+|---|---|---|
+| Sample | `pmod(xxhash64(event_timestamp_us), 100) = 0` (about 1 %, ~186k rows) | label-independent and identical to Spark's `xxhash64`, so it can be reproduced in SQL |
+| Labels | known as of `2026-05-31T23:59:59Z`, transactions at least 7 days older | the labels have no timestamp: the 7-day maturity is measured from the transaction time (a proxy) |
+| Split | validation from `2026-04-16 12:14:11Z`, test from `2026-05-09 02:38:44Z` | unchanged defaults; retraining may pass other boundaries |
+| Images | Feast step: Python 3.11, Feast 0.68 ([`Dockerfile.feast`](../../../infra/kubernetes/kfp/image/Dockerfile.feast)); other steps: the unchanged Python 3.10 runtime | Feast 0.68 needs Python 3.11; the trained model keeps its MLflow/scikit-learn environment |
+| Canonical data | three read-only GCS FUSE volumes ([`canonical-data.yaml`](../../../infra/kubernetes/kfp/canonical-data.yaml)), only on step 1 | the KFP service account reads exactly three managed folders |
+
+Locally the whole pipeline runs with the same images through `kfp.local`
+([`ops/mlops/run_local_pipeline.py`](../../../ops/mlops/run_local_pipeline.py)).
+
+**Historical ML-1 run (snapshot pipeline).** Before ML-R1 the first step read
+an exported Parquet training snapshot. Run `dc29f5cc-cc9e-49ae-b861-eacddd6269b5` (`f9-training-20261031-151638-ml2-r3`):
 
 | Field | Value |
 |---|---|
@@ -107,18 +130,34 @@ PR-AUC is used instead of accuracy because fraud labels are rare: a model that p
 
 [`ai_platform/ml/tracking/mlflow_tracker.py`](../../../ai_platform/ml/tracking/mlflow_tracker.py) records one parent run per training execution and one child run per candidate.
 
-**Every run is tagged with:**
+**Every canonical run records** (as run parameters, as tags on the registered
+version, and as the MLflow dataset input):
 
-- the dataset version;
-- the Silver and feature run IDs;
-- the training snapshot ID and digest;
-- the DVC data revision;
-- the Git commit;
-- the runtime image digest.
+- the dataset version and the training-set checksum;
+- the Delta versions of the four feature tables, Silver transactions and labels;
+- the Feast registry fingerprint, `label_as_of` and the sample modulus;
+- the Git commit and both image references (runtime and Feast).
 
-The model and the data it was trained on are therefore versioned together.
+The parent run also holds `reports/training_set_manifest.json`,
+`reports/evaluation_gate.json` and `monitoring/baseline.json` (PSI reference
+bins of the training split). The model and the data it was trained on are
+therefore versioned together.
 
-**Registration.** The winner was registered as `fraud-detector` version 1, from parent run `fd639926e00d43ea9c111f29ad03fab1`, with the alias `candidate`. Promotion to a production alias is deliberately a separate, reviewed step.
+**Aliases.**
+
+| Name | Set by | When |
+|---|---|---|
+| `latest` | MLflow (reserved name) | always the newest version: `models:/fraud-detector/latest` |
+| `challenger` | the pipeline | only when the evaluation gate passes |
+| `production` | the owner, by hand | after review; no pipeline can set it (the tracker refuses) |
+
+**Evaluation gate.** On the same validation rows the new winner is compared
+with the `production` model, or with the dummy baseline while no compatible
+production model exists. PASS requires a strictly higher PR-AUC and a recall
+at 1 % false-positive rate that is not lower. The decision and both sets of
+metrics are logged to MLflow.
+
+**Historical registration (ML-1).** The winner was registered as `fraud-detector` version 1, from parent run `fd639926e00d43ea9c111f29ad03fab1`, with the alias `candidate`. Promotion to a production alias is deliberately a separate, reviewed step.
 
 ![MLflow experiments](../../evidence/edai2/screenshots/mlops/04_mlflow_experiments.png)
 
@@ -209,7 +248,55 @@ UI evidence for serving. The N13 transcript is supporting evidence only.
 
 *Live Ubuntu terminal capture: the Fraud API returns HTTP 200 with probability `0.0639895560144887`, and the predictor log contains the same correlation ID `n15-live-20261105T180757Z`. This proves the request reached KServe; it does not establish offline/online feature parity.*
 
-## 7. Limitations
+### Owner-run promotion and rollback (ML-R1)
+
+[`scripts/mlops/serve_model.sh`](../../../scripts/mlops/serve_model.sh) deploys a
+baked, digest-pinned image into the acceptance slot `fraud-detector-v2`
+(`inferenceservice-candidate.yaml.tmpl`). It remembers the previous image and
+version, waits for Ready, and reads back the running image digest. `rollback`
+restores the remembered image; `predict` sends one canonical row through
+[`ops/mlops/predict_row.py`](../../../ops/mlops/predict_row.py), which reuses
+the Fraud API's KServe client and fails if the response carries another model
+version. The production `fraud-detector` and the Fraud API are not touched.
+
+### Online parity (ML-R1)
+
+[`ops/mlops/online_parity.py`](../../../ops/mlops/online_parity.py) compares
+Redis with the canonical Delta tables for a deterministic entity sample:
+values at the online timestamp, missing entities and stale rows. On GKE it
+runs as one Job ([`online-parity-job.yaml.tmpl`](../../../infra/kubernetes/kfp/online-parity-job.yaml.tmpl)):
+a read-only comparison of DB 0, then Feast materialization of one bounded
+window into an isolated, empty database, its comparison, and emptying that
+database. It refuses to write to DB 0.
+
+## 7. Model monitoring and retraining (ML-R1)
+
+The Airflow DAG [`model_monitoring`](../../../data_platform/orchestration/airflow/dags/model_monitoring.py)
+(manual; a daily schedule is optional) has three tasks:
+
+1. **prepare_window** rebuilds one bounded canonical window with the training
+   preparation code (once per window);
+2. **evaluate_window** scores it with the monitored model and computes the PSI
+   of every numeric input and of the score against the model's training
+   baseline (WARNING ≥ 0.1, BREACH ≥ 0.2), plus PR-AUC and recall at 1 % FPR
+   when the window has both classes; the result is an MLflow run in
+   `fraud-monitoring`;
+3. **trigger_retraining** submits the same KFP pipeline only on BREACH. The
+   run name is derived from the window, so repeating the trigger follows the
+   existing run instead of creating a second one. Without a breach the task
+   is skipped.
+
+This is batch monitoring of canonical data, not of live prediction traffic.
+`synthetic_amount_factor` scales `amount` inside the evaluation only, to
+demonstrate a breach. Retraining registers a new version and never moves
+`production`.
+
+## 8. Limitations
 
 - **Feature Store.** See [FEATURE_STORE.md §11](FEATURE_STORE.md#11-limitations-and-future-improvements).
-- **Model promotion.** The registry assigns the `candidate` alias automatically. A `latest` or `production` alias is not assigned automatically, because production promotion is designed as a reviewed step.
+- **Label maturity.** Labels have no timestamp, so maturity is a proxy:
+  7 days after the transaction, as of a fixed date.
+- **Monitoring.** Batch windows of canonical data only; there is no
+  prediction log yet. Thresholds are initial values, not tuned.
+- **Promotion.** `production` is set by the owner; serving promotion uses the
+  acceptance slot, without traffic splitting.
