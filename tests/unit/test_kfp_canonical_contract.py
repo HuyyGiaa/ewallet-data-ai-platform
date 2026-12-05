@@ -14,6 +14,10 @@ TEST_IMAGE = (
     "asia-southeast1-docker.pkg.dev/test-project/ewallet-platform/"
     "f9-kfp-runtime:kfp-2.17.3-f9-v1"
 )
+TEST_FEAST_IMAGE = (
+    "asia-southeast1-docker.pkg.dev/test-project/ewallet-platform/"
+    "f9-feast-prep:feast-0.68.0-v1"
+)
 CANONICAL_GENERATED_IMAGE = (
     "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/"
     "ewallet-platform/f9-kfp-runtime@sha256:"
@@ -24,7 +28,9 @@ CANONICAL_GENERATED_IMAGE = (
 class KfpCanonicalCompileTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        with patch.dict(os.environ, {"F9_RUNTIME_IMAGE": TEST_IMAGE}):
+        with patch.dict(os.environ, {"F9_RUNTIME_IMAGE": TEST_IMAGE,
+                                     "F9_FEAST_IMAGE": TEST_FEAST_IMAGE,
+                                     "F9_MOUNT_CANONICAL_DATA": "true"}):
             cls.pipeline_module = importlib.import_module(
                 "ai_platform.ml.pipelines.pipeline"
             )
@@ -36,29 +42,34 @@ class KfpCanonicalCompileTest(unittest.TestCase):
                 pipeline_func=self.pipeline_module.f9_canonical_pipeline,
                 package_path=str(output),
             )
-            document = yaml.safe_load(output.read_text(encoding="utf-8"))
+            document = next(yaml.safe_load_all(output.read_text(encoding="utf-8")))
 
         parameters = document["root"]["inputDefinitions"]["parameters"]
         for name in (
             "dataset_version",
-            "silver_run_id",
-            "feature_run_id",
-            "snapshot_id",
-            "snapshot_uri",
-            "snapshot_manifest_sha256",
+            "features_root",
+            "transactions_root",
+            "labels_root",
+            "label_as_of",
+            "maturity_days",
+            "sample_modulus",
+            "validation_start",
+            "test_start",
             "mlflow_tracking_uri",
             "runtime_image",
             "experiment_name",
             "registered_model_name",
             "git_commit_sha",
-            "dvc_revision",
         ):
             self.assertIn(name, parameters)
+        self.assertEqual(100, parameters["sample_modulus"]["defaultValue"])
+        self.assertEqual("2026-05-31T23:59:59Z", parameters["label_as_of"]["defaultValue"])
+        self.assertEqual("", parameters["validation_start"]["defaultValue"])
 
         task_names = set(document["root"]["dag"]["tasks"])
         self.assertEqual(
             {
-                "validate-snapshot",
+                "build-training-set",
                 "verify-chronological-splits",
                 "train-dummy-baseline",
                 "train-logistic-regression",
@@ -92,10 +103,32 @@ class KfpCanonicalCompileTest(unittest.TestCase):
             rendered = output.read_text(encoding="utf-8")
 
         self.assertIn(TEST_IMAGE, rendered)
+        self.assertIn(TEST_FEAST_IMAGE, rendered)
         self.assertIn("cpuLimit", rendered)
         self.assertIn("memoryLimit", rendered)
         self.assertNotIn("nvidia.com/gpu", rendered)
         self.assertNotIn("minio", rendered.lower())
+
+    def test_only_the_preparation_step_mounts_canonical_data(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output = Path(temporary_directory) / "pipeline.yaml"
+            compiler.Compiler().compile(
+                pipeline_func=self.pipeline_module.f9_canonical_pipeline,
+                package_path=str(output),
+            )
+            documents = list(yaml.safe_load_all(output.read_text(encoding="utf-8")))
+        executors = documents[0]["deploymentSpec"]["executors"]
+        platform = documents[1]["platforms"]["kubernetes"]["deploymentSpec"]["executors"]
+        self.assertEqual({"exec-build-training-set"}, set(platform))
+        claims = {item["constant"] for item in (
+            pvc["pvcNameParameter"]["runtimeValue"] for pvc in platform["exec-build-training-set"]["pvcMount"])}
+        self.assertEqual(
+            {"ml-canonical-features", "ml-canonical-transactions", "ml-canonical-fraud-labels"}, claims
+        )
+        self.assertEqual(TEST_FEAST_IMAGE, executors["exec-build-training-set"]["container"]["image"])
+        for name, executor in executors.items():
+            if name != "exec-build-training-set":
+                self.assertEqual(TEST_IMAGE, executor["container"]["image"])
 
     def test_checked_in_versions_and_image_are_reproducibly_pinned(self) -> None:
         root = Path(__file__).resolve().parents[2]
@@ -108,8 +141,12 @@ class KfpCanonicalCompileTest(unittest.TestCase):
         self.assertIn("KFP_VERSION=2.17.3", versions)
         self.assertIn("KFP_SDK_VERSION=2.17.3", versions)
         self.assertIn('kfp==2.17.3', package)
+        feast_dockerfile = (root / "infra/kubernetes/kfp/image/Dockerfile.feast").read_text()
+        self.assertIn('kfp-kubernetes==2.17.3', package)
         self.assertIn("FROM python:3.10.19-slim-bookworm", dockerfile)
-        self.assertNotIn(":latest", versions + dockerfile)
+        self.assertIn("FROM python:3.11.14-slim-bookworm", feast_dockerfile)
+        self.assertIn("uv sync --locked", feast_dockerfile)
+        self.assertNotIn(":latest", versions + dockerfile + feast_dockerfile)
 
     def test_user_generated_pipeline_preserves_canonical_contract(self) -> None:
         root = Path("ai_platform/ml/pipelines/compiled")
@@ -154,6 +191,40 @@ class KfpCanonicalCompileTest(unittest.TestCase):
             "2258fa2ab811150f626c3072ec13e254124ed00be422d1aef7a65c930e275f70",
             status,
         )
+
+
+class RetrainingTriggerIdempotencyTest(unittest.TestCase):
+    """The monitoring DAG names the retraining run after its window; a repeat
+    trigger for the same window follows the existing run."""
+
+    def test_same_run_name_never_submits_twice(self) -> None:
+        from types import SimpleNamespace
+
+        from ops.mlops.submit_f9_run import submit_once
+
+        class FakeKfp:
+            def __init__(self) -> None:
+                self.runs = []
+
+            def create_experiment(self, name):
+                return SimpleNamespace(experiment_id="e1")
+
+            def list_runs(self, experiment_id, page_size, filter):
+                return SimpleNamespace(runs=list(self.runs))
+
+            def create_run_from_pipeline_package(self, package, arguments, run_name, **kwargs):
+                run = SimpleNamespace(run_id=f"r{len(self.runs) + 1}", display_name=run_name)
+                self.runs.append(run)
+                return run
+
+        client = FakeKfp()
+        first = submit_once(client, "p.yaml", "f9", "f9-retrain-w1", {})
+        repeat = submit_once(client, "p.yaml", "f9", "f9-retrain-w1", {})
+        other = submit_once(client, "p.yaml", "f9", "f9-retrain-w2", {})
+        self.assertEqual(("r1", "e1", False), first)
+        self.assertEqual(("r1", "e1", True), repeat)
+        self.assertEqual(("r2", "e1", False), other)
+        self.assertEqual(2, len(client.runs))
 
 
 if __name__ == "__main__":

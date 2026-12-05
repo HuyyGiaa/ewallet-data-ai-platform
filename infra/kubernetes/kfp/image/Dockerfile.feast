@@ -1,0 +1,28 @@
+# KFP step 1 (build_training_set) and the ML-R1 online parity Job:
+# Feast 0.68 + DuckDB reading the canonical Delta tables. Python 3.11 because
+# Feast 0.68 needs it; the training steps keep the Python 3.10 runtime image.
+FROM python:3.11.14-slim-bookworm
+
+WORKDIR /workspace
+RUN pip install --no-cache-dir uv==0.9.5
+COPY ai_platform/ml/feast_prep/pyproject.toml ai_platform/ml/feast_prep/uv.lock /opt/feast-prep/
+RUN cd /opt/feast-prep && uv sync --locked --no-dev
+ENV PATH=/opt/feast-prep/.venv/bin:$PATH \
+    PYTHONPATH=/workspace \
+    PYTHONUNBUFFERED=1 \
+    HOME=/home/feast
+# Same non-root user as the training runtime image, so both write one artifact tree.
+RUN groupadd -g 65532 feast && useradd -u 65532 -g 65532 -m feast
+USER 65532:65532
+# Bake the DuckDB delta extension: pods have no internet egress at runtime.
+RUN python -c "import duckdb; c = duckdb.connect(); c.execute('INSTALL delta'); c.execute('LOAD delta')"
+
+COPY ai_platform /workspace/ai_platform
+COPY data_platform/__init__.py /workspace/data_platform/__init__.py
+COPY data_platform/config /workspace/data_platform/config
+COPY ops/__init__.py /workspace/ops/__init__.py
+COPY ops/mlops/__init__.py ops/mlops/online_parity.py /workspace/ops/mlops/
+RUN python -m ai_platform.ml.training.canonical --help > /dev/null \
+ && python -m ops.mlops.online_parity --help > /dev/null && echo F9_FEAST_IMPORT_PASS
+
+ENTRYPOINT ["python", "-m", "ai_platform.ml.training.canonical"]

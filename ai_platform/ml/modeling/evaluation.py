@@ -14,6 +14,7 @@ from sklearn.metrics import (
     precision_score,
     recall_score,
     roc_auc_score,
+    roc_curve,
 )
 
 
@@ -124,3 +125,39 @@ def scenario_report(
         ),
     }
     return result
+
+
+GATE_FPR = 0.01
+
+
+def recall_at_fpr(y_true: np.ndarray, scores: np.ndarray, fpr: float = GATE_FPR) -> float:
+    """Highest recall reachable while the false-positive rate stays <= ``fpr``."""
+    false_positive_rates, true_positive_rates, _ = roc_curve(
+        np.asarray(y_true, dtype=int), np.asarray(scores, dtype=float)
+    )
+    return float(true_positive_rates[false_positive_rates <= fpr].max())
+
+
+def gate_metrics(y_true: np.ndarray, scores: np.ndarray) -> dict[str, float]:
+    return {
+        "pr_auc": float(average_precision_score(np.asarray(y_true, dtype=int), scores)),
+        "recall_at_fpr_1pct": recall_at_fpr(y_true, scores),
+    }
+
+
+def challenger_gate(
+    challenger: dict[str, float], reference: dict[str, float], reference_name: str
+) -> dict[str, object]:
+    """PASS only if the challenger beats the reference on validation PR-AUC
+    and does not lose recall at 1% FPR. One decision, no composite score."""
+    passed = (
+        challenger["pr_auc"] > reference["pr_auc"]
+        and challenger["recall_at_fpr_1pct"] >= reference["recall_at_fpr_1pct"]
+    )
+    return {
+        "decision": "PASS" if passed else "FAIL",
+        "data": "validation",
+        "reference": reference_name,
+        "challenger_metrics": challenger,
+        "reference_metrics": reference,
+    }

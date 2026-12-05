@@ -1,0 +1,131 @@
+# ML-R1: the canonical Delta tables KFP step 1 (build_training_set) reads, as
+# read-only GCS FUSE volumes. One PV/PVC per prefix: ``only-dir`` keeps gcsfuse
+# inside the prefix, which is all the KFP identity may read (managed-folder
+# objectViewer, see docs/runbooks/edai2/ML_R1_RUNBOOK.md). Same mount options as
+# the accepted G-FEAST-1 Pod: the bucket-root checks are skipped because the
+# identity cannot list the bucket root, and the bucket is flat (no HNS).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: ml-canonical-features
+  labels:
+    app.kubernetes.io/part-of: ewallet-mlops
+spec:
+  capacity:
+    storage: 100Gi
+  accessModes: ["ReadOnlyMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: kubeflow
+    name: ml-canonical-features
+  mountOptions:
+    - implicit-dirs
+    - only-dir=lakehouse-v2/features
+    - enable-sidecar-bucket-access-check=false
+    - enable-hns=false
+  csi:
+    driver: gcsfuse.csi.storage.gke.io
+    volumeHandle: ewallet-data-ai-platform-hg26-rehearsal-5gb-data
+    readOnly: true
+    volumeAttributes:
+      skipCSIBucketAccessCheck: "true"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ml-canonical-features
+  namespace: kubeflow
+  labels:
+    app.kubernetes.io/part-of: ewallet-mlops
+spec:
+  accessModes: ["ReadOnlyMany"]
+  storageClassName: ""
+  volumeName: ml-canonical-features
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: ml-canonical-transactions
+  labels:
+    app.kubernetes.io/part-of: ewallet-mlops
+spec:
+  capacity:
+    storage: 100Gi
+  accessModes: ["ReadOnlyMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: kubeflow
+    name: ml-canonical-transactions
+  mountOptions:
+    - implicit-dirs
+    - only-dir=lakehouse-v2/silver/transactions
+    - enable-sidecar-bucket-access-check=false
+    - enable-hns=false
+  csi:
+    driver: gcsfuse.csi.storage.gke.io
+    volumeHandle: ewallet-data-ai-platform-hg26-rehearsal-5gb-data
+    readOnly: true
+    volumeAttributes:
+      skipCSIBucketAccessCheck: "true"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ml-canonical-transactions
+  namespace: kubeflow
+  labels:
+    app.kubernetes.io/part-of: ewallet-mlops
+spec:
+  accessModes: ["ReadOnlyMany"]
+  storageClassName: ""
+  volumeName: ml-canonical-transactions
+  resources:
+    requests:
+      storage: 100Gi
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: ml-canonical-fraud-labels
+  labels:
+    app.kubernetes.io/part-of: ewallet-mlops
+spec:
+  capacity:
+    storage: 100Gi
+  accessModes: ["ReadOnlyMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: kubeflow
+    name: ml-canonical-fraud-labels
+  mountOptions:
+    - implicit-dirs
+    - only-dir=lakehouse-v2/silver/fraud_labels
+    - enable-sidecar-bucket-access-check=false
+    - enable-hns=false
+  csi:
+    driver: gcsfuse.csi.storage.gke.io
+    volumeHandle: ewallet-data-ai-platform-hg26-rehearsal-5gb-data
+    readOnly: true
+    volumeAttributes:
+      skipCSIBucketAccessCheck: "true"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ml-canonical-fraud-labels
+  namespace: kubeflow
+  labels:
+    app.kubernetes.io/part-of: ewallet-mlops
+spec:
+  accessModes: ["ReadOnlyMany"]
+  storageClassName: ""
+  volumeName: ml-canonical-fraud-labels
+  resources:
+    requests:
+      storage: 100Gi

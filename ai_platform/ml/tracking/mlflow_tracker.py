@@ -7,7 +7,7 @@ import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Mapping
+from typing import Mapping, Sequence
 
 import mlflow
 import pandas as pd
@@ -32,9 +32,22 @@ REQUIRED_PROVENANCE = {
     "dvc_revision",
     "runtime_image",
 }
-# Registered automatically for downstream staging deploys. Production is a
-# separate, human-approved alias and is never set by the pipeline.
+LEGACY_VERSION_TAGS = (
+    "dataset_version",
+    "feature_run_id",
+    "snapshot_id",
+    "snapshot_manifest_sha256",
+    "git_commit_sha",
+    "dvc_revision",
+    "runtime_image",
+)
+# Legacy snapshot path alias. ``latest`` is not set: MLflow reserves that name
+# and ``models:/<name>/latest`` already resolves to the newest version. The
+# canonical pipeline sets ``challenger`` only when the evaluation gate passes;
+# ``production`` is a separate, owner-approved promotion that no pipeline sets.
 CANDIDATE_ALIAS = "candidate"
+CHALLENGER_ALIAS = "challenger"
+PRODUCTION_ALIAS = "production"
 
 
 @dataclass(frozen=True)
@@ -88,8 +101,21 @@ class MlflowTracker:
         *,
         input_example: pd.DataFrame,
         provenance: Mapping[str, object],
+        required_provenance: frozenset[str] | set[str] = frozenset(REQUIRED_PROVENANCE),
+        version_tag_keys: Sequence[str] = LEGACY_VERSION_TAGS,
+        aliases: Sequence[str] = (CANDIDATE_ALIAS,),
+        dataset: object | None = None,
+        reports: Mapping[str, object] | None = None,
+        metrics: Mapping[str, float] | None = None,
     ) -> TrackingResult:
-        missing = sorted(REQUIRED_PROVENANCE.difference(provenance))
+        """Log parent/child runs and the winner; register it in winner_only mode.
+
+        ``dataset`` is an ``mlflow.data`` dataset logged as the run input;
+        ``reports`` maps artifact paths to JSON documents for the parent run.
+        """
+        if PRODUCTION_ALIAS in aliases:
+            raise ValueError("training never sets the production alias")
+        missing = sorted(set(required_provenance).difference(provenance))
         if missing:
             raise ValueError(f"Missing required MLflow provenance: {missing}")
         mlflow.set_tracking_uri(self.tracking_uri)
@@ -111,6 +137,12 @@ class MlflowTracker:
             )
             mlflow.log_params({key: str(value) for key, value in provenance.items()})
             mlflow.log_dict(result.test_report, "reports/winner_test.json")
+            if dataset is not None:
+                mlflow.log_input(dataset, context="training")
+            for path, document in (reports or {}).items():
+                mlflow.log_dict(document, path)
+            if metrics:
+                mlflow.log_metrics({key: float(value) for key, value in metrics.items()})
             for candidate in result.candidates:
                 with mlflow.start_run(
                     experiment_id=experiment.experiment_id,
@@ -213,24 +245,17 @@ class MlflowTracker:
                 )
                 version = str(registered.version)
                 client = mlflow.MlflowClient()
-                for key in (
-                    "dataset_version",
-                    "feature_run_id",
-                    "snapshot_id",
-                    "snapshot_manifest_sha256",
-                    "git_commit_sha",
-                    "dvc_revision",
-                    "runtime_image",
-                ):
+                for key in version_tag_keys:
                     client.set_model_version_tag(
                         self.registered_model_name,
                         version,
                         key,
                         str(provenance[key]),
                     )
-                client.set_registered_model_alias(
-                    self.registered_model_name, CANDIDATE_ALIAS, version
-                )
+                for alias in aliases:
+                    client.set_registered_model_alias(
+                        self.registered_model_name, alias, version
+                    )
             return TrackingResult(
                 experiment_id=experiment.experiment_id,
                 parent_run_id=parent.info.run_id,

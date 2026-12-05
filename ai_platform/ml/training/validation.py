@@ -16,6 +16,8 @@ from ai_platform.ml.training.temporal import assign_temporal_split
 def validate_training_frame(
     frame: pd.DataFrame,
     source: pd.DataFrame,
+    validation_start: object = None,
+    test_start: object = None,
 ) -> dict[str, object]:
     checks: dict[str, bool] = {}
     checks["row_count_parity"] = len(frame) == len(source)
@@ -34,7 +36,9 @@ def validate_training_frame(
     checks["post_transaction_columns_absent"] = not bool(
         FORBIDDEN_OUTPUT_COLUMNS.intersection(frame.columns)
     )
-    expected_split = assign_temporal_split(frame["event_timestamp"])
+    expected_split = assign_temporal_split(
+        frame["event_timestamp"], validation_start, test_start
+    )
     checks["temporal_split_deterministic"] = frame["split"].astype(
         "string"
     ).equals(expected_split)

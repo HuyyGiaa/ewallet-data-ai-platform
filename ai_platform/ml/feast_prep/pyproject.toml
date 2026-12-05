@@ -1,0 +1,19 @@
+[project]
+name = "ewallet-ml-feast-prep"
+version = "0.1.0"
+description = "KFP build_training_set step: Feast 0.68 DuckDB over canonical Delta (pins match the G-FEAST-1 image)."
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "dask==2026.11.0",
+  "deltalake==0.25.5",
+  "duckdb==2.0.1",
+  "feast[duckdb,redis]==0.68.0",
+  "ibis-framework==12.0.0",
+  "numpy==2.4.6",
+  "pandas==2.3.3",
+  "pyarrow==26.0.1",
+  "PyYAML==6.0.3",
+]
+
+[tool.uv]
+package = false

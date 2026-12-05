@@ -21,8 +21,14 @@ def main() -> int:
         required=True,
         help="Explicit non-latest image used by every KFP runtime component.",
     )
+    parser.add_argument(
+        "--feast-image",
+        required=True,
+        help="Explicit non-latest image of the build_training_set step (Feast 0.68).",
+    )
     args = parser.parse_args()
     os.environ["F9_RUNTIME_IMAGE"] = args.runtime_image
+    os.environ["F9_FEAST_IMAGE"] = args.feast_image
     from ai_platform.ml.pipelines.pipeline import f9_canonical_pipeline
 
     args.output.parent.mkdir(parents=True, exist_ok=True)

@@ -36,6 +36,7 @@ PROJECTS = (
     "ai_platform/inference",
     "ai_platform/ml",
     "ai_platform/ml/pipelines",
+    "ai_platform/ml/feast_prep",
     "ai_platform/ml/dvc-operator",
     "ai_platform/serving",
     "data_platform/generation",

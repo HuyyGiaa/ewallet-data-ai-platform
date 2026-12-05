@@ -11,11 +11,6 @@ from pathlib import Path
 import pandas as pd
 import pyarrow.parquet as pq
 
-from ai_platform.features.feast import FEATURE_REPO
-from ai_platform.features.feast.retrieval.historical import (
-    get_store,
-    retrieve_combined,
-)
 from ai_platform.ml import ML_DATA_ROOT
 from ai_platform.ml.training.contract import (
     DERIVED_FEATURE_COLUMNS,
@@ -66,6 +61,8 @@ def read_parquet_parts(path: Path, max_rows: int) -> pd.DataFrame:
 def assemble_training_frame(
     source: pd.DataFrame,
     historical: pd.DataFrame,
+    validation_start: object = None,
+    test_start: object = None,
 ) -> pd.DataFrame:
     """Combine request/label rows with Feast output and shared transforms."""
     if len(source) != len(historical):
@@ -78,7 +75,9 @@ def assemble_training_frame(
     result = pd.concat(
         [source, historical[list(HISTORICAL_FEATURE_COLUMNS)]], axis=1
     )
-    result["split"] = assign_temporal_split(result["event_timestamp"])
+    result["split"] = assign_temporal_split(
+        result["event_timestamp"], validation_start, test_start
+    )
     result = add_derived_features(result)
     return result[list(OUTPUT_COLUMNS)]
 
@@ -116,6 +115,12 @@ def build_dataset(source_path: Path, output_path: Path, max_rows: int) -> dict:
         raise ValueError("Source sample has missing or invalid labels")
 
     # Labels and evaluation metadata never enter the Feast entity dataframe.
+    from ai_platform.features.feast import FEATURE_REPO
+    from ai_platform.features.feast.retrieval.historical import (
+        get_store,
+        retrieve_combined,
+    )
+
     entity_frame = source[list(FEAST_ENTITY_COLUMNS)].copy()
     retrieved = retrieve_combined(get_store(FEATURE_REPO), entity_frame)
     frame = assemble_training_frame(source, retrieved)

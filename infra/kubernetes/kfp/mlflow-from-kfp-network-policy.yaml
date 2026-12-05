@@ -1,0 +1,23 @@
+# ML-R1: KFP run pods (publish step) log runs and register models in MLflow.
+# Run pods carry no stable label across KFP pod types, so the kubeflow namespace
+# is the unit admitted.
+# MLflow's only other ingress policy admits the agents' otel-collector, which
+# otherwise blocks every other client of port 5000.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-kfp-runs-to-mlflow
+  namespace: ml-platform
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mlflow
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kubeflow
+      ports:
+        - port: 5000
+          protocol: TCP

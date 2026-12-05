@@ -62,7 +62,7 @@ class ExperimentConfig:
     seed: int
     primary_metric: str
     tie_breaker_metric: str
-    snapshot: SnapshotConfig
+    snapshot: SnapshotConfig | None
     tracking: TrackingConfig
     candidates: tuple[CandidateConfig, ...]
 
@@ -112,18 +112,59 @@ def _path(
     return path if path.is_absolute() else root / path
 
 
+def _snapshot_config(top: dict[str, Any], runtime: Mapping[str, str]) -> SnapshotConfig:
+    snapshot_raw = _mapping(top.get("snapshot"), "snapshot")
+    snapshot = SnapshotConfig(
+        training_snapshot_uri=_runtime_text(
+            snapshot_raw.get("training_snapshot_uri"),
+            "snapshot.training_snapshot_uri",
+            runtime,
+        ),
+        dataset_version=_runtime_text(
+            snapshot_raw.get("dataset_version"), "snapshot.dataset_version", runtime
+        ),
+        silver_run_id=_runtime_text(
+            snapshot_raw.get("silver_run_id"), "snapshot.silver_run_id", runtime
+        ),
+        feature_run_id=_runtime_text(
+            snapshot_raw.get("feature_run_id"), "snapshot.feature_run_id", runtime
+        ),
+        snapshot_id=_runtime_text(
+            snapshot_raw.get("snapshot_id"), "snapshot.snapshot_id", runtime
+        ),
+        manifest_sha256=_runtime_text(
+            snapshot_raw.get("manifest_sha256"),
+            "snapshot.manifest_sha256",
+            runtime,
+        ),
+    )
+    if not re.fullmatch(r"[0-9a-f]{64}", snapshot.manifest_sha256):
+        raise ValueError("snapshot.manifest_sha256 must be 64 lowercase hex digits")
+    expected_suffix = f"/{snapshot.dataset_version}/{snapshot.snapshot_id}"
+    if not snapshot.training_snapshot_uri.startswith("gs://") or not (
+        snapshot.training_snapshot_uri.rstrip("/").endswith(expected_suffix)
+    ):
+        raise ValueError(
+            "snapshot.training_snapshot_uri must be the immutable GCS training "
+            "snapshot for dataset_version/snapshot_id"
+        )
+    return snapshot
+
+
 def load_experiment_config(
     path: Path,
     *,
     repo_root: Path | None = None,
     environment: Mapping[str, str] | None = None,
+    require_snapshot: bool = True,
 ) -> ExperimentConfig:
+    """Load the F9 matrix. The canonical KFP path passes ``require_snapshot=False``:
+    its data lineage comes from the prepared dataset manifest, not a snapshot."""
     root = Path.cwd() if repo_root is None else Path(repo_root)
     runtime = os.environ if environment is None else environment
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     top = _mapping(raw, "F9 configuration")
     selection = _mapping(top.get("selection"), "selection")
-    snapshot_raw = _mapping(top.get("snapshot"), "snapshot")
     tracking_raw = _mapping(top.get("tracking"), "tracking")
     registry_mode = _text(tracking_raw.get("registry_mode"), "tracking.registry_mode")
     if registry_mode not in {"manual", "winner_only"}:
@@ -179,40 +220,7 @@ def load_experiment_config(
     )
     if (primary_metric, tie_breaker_metric) != ("pr_auc", "f1"):
         raise ValueError("Canonical F9 selection must be validation PR-AUC then F1")
-    snapshot = SnapshotConfig(
-        training_snapshot_uri=_runtime_text(
-            snapshot_raw.get("training_snapshot_uri"),
-            "snapshot.training_snapshot_uri",
-            runtime,
-        ),
-        dataset_version=_runtime_text(
-            snapshot_raw.get("dataset_version"), "snapshot.dataset_version", runtime
-        ),
-        silver_run_id=_runtime_text(
-            snapshot_raw.get("silver_run_id"), "snapshot.silver_run_id", runtime
-        ),
-        feature_run_id=_runtime_text(
-            snapshot_raw.get("feature_run_id"), "snapshot.feature_run_id", runtime
-        ),
-        snapshot_id=_runtime_text(
-            snapshot_raw.get("snapshot_id"), "snapshot.snapshot_id", runtime
-        ),
-        manifest_sha256=_runtime_text(
-            snapshot_raw.get("manifest_sha256"),
-            "snapshot.manifest_sha256",
-            runtime,
-        ),
-    )
-    if not re.fullmatch(r"[0-9a-f]{64}", snapshot.manifest_sha256):
-        raise ValueError("snapshot.manifest_sha256 must be 64 lowercase hex digits")
-    expected_suffix = f"/{snapshot.dataset_version}/{snapshot.snapshot_id}"
-    if not snapshot.training_snapshot_uri.startswith("gs://") or not (
-        snapshot.training_snapshot_uri.rstrip("/").endswith(expected_suffix)
-    ):
-        raise ValueError(
-            "snapshot.training_snapshot_uri must be the immutable GCS training "
-            "snapshot for dataset_version/snapshot_id"
-        )
+    snapshot = _snapshot_config(top, runtime) if require_snapshot else None
     return ExperimentConfig(
         dataset_path=_path(top.get("dataset_path"), root, "dataset_path", runtime),
         output_path=_path(top.get("output_path"), root, "output_path", runtime),
