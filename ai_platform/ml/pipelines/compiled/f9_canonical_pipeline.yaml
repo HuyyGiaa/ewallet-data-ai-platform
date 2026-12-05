@@ -1,20 +1,50 @@
 # PIPELINE DEFINITION
 # Name: f9-canonical-bounded-experiment
-# Description: Validation-only selection and winner-only test/MLflow registration.
+# Description: Feast PIT over canonical Delta, validation-only selection, winner-only test, MLflow registration with the challenger gate.
 # Inputs:
-#    dataset_version: str
-#    dvc_revision: str
-#    experiment_name: str
-#    feature_run_id: str
+#    dataset_version: str [Default: 'rehearsal-5gb-v1']
+#    experiment_name: str [Default: 'f9-fraud-canonical']
+#    features_root: str [Default: '/data/features']
 #    git_commit_sha: str
+#    label_as_of: str [Default: '2026-05-31T23:59:59Z']
+#    labels_root: str [Default: '/data/silver/fraud_labels']
+#    maturity_days: int [Default: 7.0]
 #    mlflow_tracking_uri: str
-#    registered_model_name: str
+#    registered_model_name: str [Default: 'fraud-detector']
 #    runtime_image: str
-#    silver_run_id: str
-#    snapshot_id: str
-#    snapshot_manifest_sha256: str
-#    snapshot_uri: str
+#    sample_modulus: int [Default: 100.0]
+#    test_start: str [Default: '']
+#    transactions_root: str [Default: '/data/silver/transactions']
+#    validation_start: str [Default: '']
 components:
+  comp-build-training-set:
+    executorLabel: exec-build-training-set
+    inputDefinitions:
+      parameters:
+        dataset_version:
+          parameterType: STRING
+        features_root:
+          parameterType: STRING
+        label_as_of:
+          parameterType: STRING
+        labels_root:
+          parameterType: STRING
+        maturity_days:
+          parameterType: NUMBER_INTEGER
+        sample_modulus:
+          parameterType: NUMBER_INTEGER
+        test_start:
+          parameterType: STRING
+        transactions_root:
+          parameterType: STRING
+        validation_start:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        training_set:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
   comp-evaluate-test-winner:
     executorLabel: exec-evaluate-test-winner
     inputDefinitions:
@@ -35,30 +65,16 @@ components:
           artifactType:
             schemaTitle: system.Model
             schemaVersion: 0.0.1
+        training_set:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
         winner:
           artifactType:
             schemaTitle: system.Artifact
             schemaVersion: 0.0.1
       parameters:
-        dataset_version:
-          parameterType: STRING
-        experiment_name:
-          parameterType: STRING
-        feature_run_id:
-          parameterType: STRING
-        mlflow_tracking_uri:
-          parameterType: STRING
-        registered_model_name:
-          parameterType: STRING
         runtime_image:
-          parameterType: STRING
-        silver_run_id:
-          parameterType: STRING
-        snapshot_id:
-          parameterType: STRING
-        snapshot_manifest_sha256:
-          parameterType: STRING
-        snapshot_uri:
           parameterType: STRING
     outputDefinitions:
       artifacts:
@@ -74,14 +90,12 @@ components:
           artifactType:
             schemaTitle: system.Artifact
             schemaVersion: 0.0.1
+        training_set:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
       parameters:
-        dataset_version:
-          parameterType: STRING
-        dvc_revision:
-          parameterType: STRING
         experiment_name:
-          parameterType: STRING
-        feature_run_id:
           parameterType: STRING
         git_commit_sha:
           parameterType: STRING
@@ -90,14 +104,6 @@ components:
         registered_model_name:
           parameterType: STRING
         runtime_image:
-          parameterType: STRING
-        silver_run_id:
-          parameterType: STRING
-        snapshot_id:
-          parameterType: STRING
-        snapshot_manifest_sha256:
-          parameterType: STRING
-        snapshot_uri:
           parameterType: STRING
     outputDefinitions:
       artifacts:
@@ -134,26 +140,13 @@ components:
   comp-train-dummy-baseline:
     executorLabel: exec-train-dummy-baseline
     inputDefinitions:
+      artifacts:
+        training_set:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
       parameters:
-        dataset_version:
-          parameterType: STRING
-        experiment_name:
-          parameterType: STRING
-        feature_run_id:
-          parameterType: STRING
-        mlflow_tracking_uri:
-          parameterType: STRING
-        registered_model_name:
-          parameterType: STRING
         runtime_image:
-          parameterType: STRING
-        silver_run_id:
-          parameterType: STRING
-        snapshot_id:
-          parameterType: STRING
-        snapshot_manifest_sha256:
-          parameterType: STRING
-        snapshot_uri:
           parameterType: STRING
     outputDefinitions:
       artifacts:
@@ -164,26 +157,13 @@ components:
   comp-train-hist-gradient-boosting:
     executorLabel: exec-train-hist-gradient-boosting
     inputDefinitions:
+      artifacts:
+        training_set:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
       parameters:
-        dataset_version:
-          parameterType: STRING
-        experiment_name:
-          parameterType: STRING
-        feature_run_id:
-          parameterType: STRING
-        mlflow_tracking_uri:
-          parameterType: STRING
-        registered_model_name:
-          parameterType: STRING
         runtime_image:
-          parameterType: STRING
-        silver_run_id:
-          parameterType: STRING
-        snapshot_id:
-          parameterType: STRING
-        snapshot_manifest_sha256:
-          parameterType: STRING
-        snapshot_uri:
           parameterType: STRING
     outputDefinitions:
       artifacts:
@@ -194,26 +174,13 @@ components:
   comp-train-logistic-regression:
     executorLabel: exec-train-logistic-regression
     inputDefinitions:
+      artifacts:
+        training_set:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
       parameters:
-        dataset_version:
-          parameterType: STRING
-        experiment_name:
-          parameterType: STRING
-        feature_run_id:
-          parameterType: STRING
-        mlflow_tracking_uri:
-          parameterType: STRING
-        registered_model_name:
-          parameterType: STRING
         runtime_image:
-          parameterType: STRING
-        silver_run_id:
-          parameterType: STRING
-        snapshot_id:
-          parameterType: STRING
-        snapshot_manifest_sha256:
-          parameterType: STRING
-        snapshot_uri:
           parameterType: STRING
     outputDefinitions:
       artifacts:
@@ -224,26 +191,13 @@ components:
   comp-train-random-forest:
     executorLabel: exec-train-random-forest
     inputDefinitions:
+      artifacts:
+        training_set:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
       parameters:
-        dataset_version:
-          parameterType: STRING
-        experiment_name:
-          parameterType: STRING
-        feature_run_id:
-          parameterType: STRING
-        mlflow_tracking_uri:
-          parameterType: STRING
-        registered_model_name:
-          parameterType: STRING
         runtime_image:
-          parameterType: STRING
-        silver_run_id:
-          parameterType: STRING
-        snapshot_id:
-          parameterType: STRING
-        snapshot_manifest_sha256:
-          parameterType: STRING
-        snapshot_uri:
           parameterType: STRING
     outputDefinitions:
       artifacts:
@@ -251,59 +205,16 @@ components:
           artifactType:
             schemaTitle: system.Model
             schemaVersion: 0.0.1
-  comp-validate-snapshot:
-    executorLabel: exec-validate-snapshot
-    inputDefinitions:
-      parameters:
-        dataset_version:
-          parameterType: STRING
-        experiment_name:
-          parameterType: STRING
-        feature_run_id:
-          parameterType: STRING
-        mlflow_tracking_uri:
-          parameterType: STRING
-        registered_model_name:
-          parameterType: STRING
-        runtime_image:
-          parameterType: STRING
-        silver_run_id:
-          parameterType: STRING
-        snapshot_id:
-          parameterType: STRING
-        snapshot_manifest_sha256:
-          parameterType: STRING
-        snapshot_uri:
-          parameterType: STRING
-    outputDefinitions:
-      artifacts:
-        validation:
-          artifactType:
-            schemaTitle: system.Artifact
-            schemaVersion: 0.0.1
   comp-verify-chronological-splits:
     executorLabel: exec-verify-chronological-splits
     inputDefinitions:
+      artifacts:
+        training_set:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
       parameters:
-        dataset_version:
-          parameterType: STRING
-        experiment_name:
-          parameterType: STRING
-        feature_run_id:
-          parameterType: STRING
-        mlflow_tracking_uri:
-          parameterType: STRING
-        registered_model_name:
-          parameterType: STRING
         runtime_image:
-          parameterType: STRING
-        silver_run_id:
-          parameterType: STRING
-        snapshot_id:
-          parameterType: STRING
-        snapshot_manifest_sha256:
-          parameterType: STRING
-        snapshot_uri:
           parameterType: STRING
     outputDefinitions:
       artifacts:
@@ -313,31 +224,52 @@ components:
             schemaVersion: 0.0.1
 deploymentSpec:
   executors:
-    exec-evaluate-test-winner:
+    exec-build-training-set:
       container:
         args:
         - --dataset-version
         - '{{$.inputs.parameters[''dataset_version'']}}'
-        - --silver-run-id
-        - '{{$.inputs.parameters[''silver_run_id'']}}'
-        - --feature-run-id
-        - '{{$.inputs.parameters[''feature_run_id'']}}'
-        - --snapshot-id
-        - '{{$.inputs.parameters[''snapshot_id'']}}'
-        - --snapshot-uri
-        - '{{$.inputs.parameters[''snapshot_uri'']}}'
-        - --snapshot-manifest-sha256
-        - '{{$.inputs.parameters[''snapshot_manifest_sha256'']}}'
-        - --mlflow-tracking-uri
-        - '{{$.inputs.parameters[''mlflow_tracking_uri'']}}'
+        - --features-root
+        - '{{$.inputs.parameters[''features_root'']}}'
+        - --transactions-root
+        - '{{$.inputs.parameters[''transactions_root'']}}'
+        - --labels-root
+        - '{{$.inputs.parameters[''labels_root'']}}'
+        - --label-as-of
+        - '{{$.inputs.parameters[''label_as_of'']}}'
+        - --maturity-days
+        - '{{$.inputs.parameters[''maturity_days'']}}'
+        - --sample-modulus
+        - '{{$.inputs.parameters[''sample_modulus'']}}'
+        - --validation-start
+        - '{{$.inputs.parameters[''validation_start'']}}'
+        - --test-start
+        - '{{$.inputs.parameters[''test_start'']}}'
+        - --output
+        - '{{$.outputs.artifacts[''training_set''].path}}'
+        command:
+        - python
+        - -m
+        - ai_platform.ml.training.canonical
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-feast-prep@sha256:03513a3b891723e01ab9099076b3c339bf05f489408449ae7acedc898b3b0c7a
+        resources:
+          cpuLimit: 2.0
+          cpuRequest: 1.0
+          memoryLimit: 6.442450944
+          memoryRequest: 3.221225472
+          resourceCpuLimit: '2'
+          resourceCpuRequest: '1'
+          resourceMemoryLimit: 6Gi
+          resourceMemoryRequest: 3Gi
+    exec-evaluate-test-winner:
+      container:
+        args:
+        - --training-set
+        - '{{$.inputs.artifacts[''training_set''].path}}'
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
-        - --experiment-name
-        - '{{$.inputs.parameters[''experiment_name'']}}'
-        - --registered-model-name
-        - '{{$.inputs.parameters[''registered_model_name'']}}'
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         - --dummy-baseline
         - '{{$.inputs.artifacts[''dummy_baseline''].path}}'
         - --logistic-regression
@@ -355,7 +287,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - evaluate-winner
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.5
@@ -368,34 +300,24 @@ deploymentSpec:
     exec-publish-winner-to-mlflow:
       container:
         args:
-        - --dataset-version
-        - '{{$.inputs.parameters[''dataset_version'']}}'
-        - --silver-run-id
-        - '{{$.inputs.parameters[''silver_run_id'']}}'
-        - --feature-run-id
-        - '{{$.inputs.parameters[''feature_run_id'']}}'
-        - --snapshot-id
-        - '{{$.inputs.parameters[''snapshot_id'']}}'
-        - --snapshot-uri
-        - '{{$.inputs.parameters[''snapshot_uri'']}}'
-        - --snapshot-manifest-sha256
-        - '{{$.inputs.parameters[''snapshot_manifest_sha256'']}}'
-        - --mlflow-tracking-uri
-        - '{{$.inputs.parameters[''mlflow_tracking_uri'']}}'
+        - --training-set
+        - '{{$.inputs.artifacts[''training_set''].path}}'
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        - --feast-image
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-feast-prep@sha256:03513a3b891723e01ab9099076b3c339bf05f489408449ae7acedc898b3b0c7a
+        - --mlflow-tracking-uri
+        - '{{$.inputs.parameters[''mlflow_tracking_uri'']}}'
         - --experiment-name
         - '{{$.inputs.parameters[''experiment_name'']}}'
         - --registered-model-name
         - '{{$.inputs.parameters[''registered_model_name'']}}'
-        - --experiment-result
-        - '{{$.inputs.artifacts[''experiment_result''].path}}'
         - --git-commit-sha
         - '{{$.inputs.parameters[''git_commit_sha'']}}'
-        - --dvc-revision
-        - '{{$.inputs.parameters[''dvc_revision'']}}'
+        - --experiment-result
+        - '{{$.inputs.artifacts[''experiment_result''].path}}'
         - --output
         - '{{$.outputs.artifacts[''evidence''].path}}'
         command:
@@ -403,7 +325,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - publish-mlflow
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.5
@@ -431,7 +353,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - select-winner
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         resources:
           cpuLimit: 0.5
           cpuRequest: 0.1
@@ -444,28 +366,12 @@ deploymentSpec:
     exec-train-dummy-baseline:
       container:
         args:
-        - --dataset-version
-        - '{{$.inputs.parameters[''dataset_version'']}}'
-        - --silver-run-id
-        - '{{$.inputs.parameters[''silver_run_id'']}}'
-        - --feature-run-id
-        - '{{$.inputs.parameters[''feature_run_id'']}}'
-        - --snapshot-id
-        - '{{$.inputs.parameters[''snapshot_id'']}}'
-        - --snapshot-uri
-        - '{{$.inputs.parameters[''snapshot_uri'']}}'
-        - --snapshot-manifest-sha256
-        - '{{$.inputs.parameters[''snapshot_manifest_sha256'']}}'
-        - --mlflow-tracking-uri
-        - '{{$.inputs.parameters[''mlflow_tracking_uri'']}}'
+        - --training-set
+        - '{{$.inputs.artifacts[''training_set''].path}}'
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
-        - --experiment-name
-        - '{{$.inputs.parameters[''experiment_name'']}}'
-        - --registered-model-name
-        - '{{$.inputs.parameters[''registered_model_name'']}}'
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         - --candidate
         - dummy_baseline
         - --output
@@ -475,7 +381,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - train-candidate
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.5
@@ -488,28 +394,12 @@ deploymentSpec:
     exec-train-hist-gradient-boosting:
       container:
         args:
-        - --dataset-version
-        - '{{$.inputs.parameters[''dataset_version'']}}'
-        - --silver-run-id
-        - '{{$.inputs.parameters[''silver_run_id'']}}'
-        - --feature-run-id
-        - '{{$.inputs.parameters[''feature_run_id'']}}'
-        - --snapshot-id
-        - '{{$.inputs.parameters[''snapshot_id'']}}'
-        - --snapshot-uri
-        - '{{$.inputs.parameters[''snapshot_uri'']}}'
-        - --snapshot-manifest-sha256
-        - '{{$.inputs.parameters[''snapshot_manifest_sha256'']}}'
-        - --mlflow-tracking-uri
-        - '{{$.inputs.parameters[''mlflow_tracking_uri'']}}'
+        - --training-set
+        - '{{$.inputs.artifacts[''training_set''].path}}'
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
-        - --experiment-name
-        - '{{$.inputs.parameters[''experiment_name'']}}'
-        - --registered-model-name
-        - '{{$.inputs.parameters[''registered_model_name'']}}'
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         - --candidate
         - hist_gradient_boosting
         - --output
@@ -519,7 +409,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - train-candidate
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.5
@@ -532,28 +422,12 @@ deploymentSpec:
     exec-train-logistic-regression:
       container:
         args:
-        - --dataset-version
-        - '{{$.inputs.parameters[''dataset_version'']}}'
-        - --silver-run-id
-        - '{{$.inputs.parameters[''silver_run_id'']}}'
-        - --feature-run-id
-        - '{{$.inputs.parameters[''feature_run_id'']}}'
-        - --snapshot-id
-        - '{{$.inputs.parameters[''snapshot_id'']}}'
-        - --snapshot-uri
-        - '{{$.inputs.parameters[''snapshot_uri'']}}'
-        - --snapshot-manifest-sha256
-        - '{{$.inputs.parameters[''snapshot_manifest_sha256'']}}'
-        - --mlflow-tracking-uri
-        - '{{$.inputs.parameters[''mlflow_tracking_uri'']}}'
+        - --training-set
+        - '{{$.inputs.artifacts[''training_set''].path}}'
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
-        - --experiment-name
-        - '{{$.inputs.parameters[''experiment_name'']}}'
-        - --registered-model-name
-        - '{{$.inputs.parameters[''registered_model_name'']}}'
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         - --candidate
         - logistic_regression
         - --output
@@ -563,7 +437,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - train-candidate
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.5
@@ -576,28 +450,12 @@ deploymentSpec:
     exec-train-random-forest:
       container:
         args:
-        - --dataset-version
-        - '{{$.inputs.parameters[''dataset_version'']}}'
-        - --silver-run-id
-        - '{{$.inputs.parameters[''silver_run_id'']}}'
-        - --feature-run-id
-        - '{{$.inputs.parameters[''feature_run_id'']}}'
-        - --snapshot-id
-        - '{{$.inputs.parameters[''snapshot_id'']}}'
-        - --snapshot-uri
-        - '{{$.inputs.parameters[''snapshot_uri'']}}'
-        - --snapshot-manifest-sha256
-        - '{{$.inputs.parameters[''snapshot_manifest_sha256'']}}'
-        - --mlflow-tracking-uri
-        - '{{$.inputs.parameters[''mlflow_tracking_uri'']}}'
+        - --training-set
+        - '{{$.inputs.artifacts[''training_set''].path}}'
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
-        - --experiment-name
-        - '{{$.inputs.parameters[''experiment_name'']}}'
-        - --registered-model-name
-        - '{{$.inputs.parameters[''registered_model_name'']}}'
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         - --candidate
         - random_forest
         - --output
@@ -607,7 +465,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - train-candidate
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.5
@@ -617,73 +475,15 @@ deploymentSpec:
           resourceCpuRequest: 500m
           resourceMemoryLimit: 3Gi
           resourceMemoryRequest: 1Gi
-    exec-validate-snapshot:
-      container:
-        args:
-        - --dataset-version
-        - '{{$.inputs.parameters[''dataset_version'']}}'
-        - --silver-run-id
-        - '{{$.inputs.parameters[''silver_run_id'']}}'
-        - --feature-run-id
-        - '{{$.inputs.parameters[''feature_run_id'']}}'
-        - --snapshot-id
-        - '{{$.inputs.parameters[''snapshot_id'']}}'
-        - --snapshot-uri
-        - '{{$.inputs.parameters[''snapshot_uri'']}}'
-        - --snapshot-manifest-sha256
-        - '{{$.inputs.parameters[''snapshot_manifest_sha256'']}}'
-        - --mlflow-tracking-uri
-        - '{{$.inputs.parameters[''mlflow_tracking_uri'']}}'
-        - --runtime-image
-        - '{{$.inputs.parameters[''runtime_image'']}}'
-        - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
-        - --experiment-name
-        - '{{$.inputs.parameters[''experiment_name'']}}'
-        - --registered-model-name
-        - '{{$.inputs.parameters[''registered_model_name'']}}'
-        - --output
-        - '{{$.outputs.artifacts[''validation''].path}}'
-        command:
-        - python
-        - -m
-        - ai_platform.ml.pipelines.runtime
-        - validate-snapshot
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
-        resources:
-          cpuLimit: 0.5
-          cpuRequest: 0.1
-          memoryLimit: 1.073741824
-          memoryRequest: 0.268435456
-          resourceCpuLimit: 500m
-          resourceCpuRequest: 100m
-          resourceMemoryLimit: 1Gi
-          resourceMemoryRequest: 256Mi
     exec-verify-chronological-splits:
       container:
         args:
-        - --dataset-version
-        - '{{$.inputs.parameters[''dataset_version'']}}'
-        - --silver-run-id
-        - '{{$.inputs.parameters[''silver_run_id'']}}'
-        - --feature-run-id
-        - '{{$.inputs.parameters[''feature_run_id'']}}'
-        - --snapshot-id
-        - '{{$.inputs.parameters[''snapshot_id'']}}'
-        - --snapshot-uri
-        - '{{$.inputs.parameters[''snapshot_uri'']}}'
-        - --snapshot-manifest-sha256
-        - '{{$.inputs.parameters[''snapshot_manifest_sha256'']}}'
-        - --mlflow-tracking-uri
-        - '{{$.inputs.parameters[''mlflow_tracking_uri'']}}'
+        - --training-set
+        - '{{$.inputs.artifacts[''training_set''].path}}'
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
-        - --experiment-name
-        - '{{$.inputs.parameters[''experiment_name'']}}'
-        - --registered-model-name
-        - '{{$.inputs.parameters[''registered_model_name'']}}'
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         - --output
         - '{{$.outputs.artifacts[''split_validation''].path}}'
         command:
@@ -691,7 +491,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - verify-chronological-splits
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
         resources:
           cpuLimit: 0.5
           cpuRequest: 0.1
@@ -702,16 +502,44 @@ deploymentSpec:
           resourceMemoryLimit: 1Gi
           resourceMemoryRequest: 256Mi
 pipelineInfo:
-  description: Validation-only selection and winner-only test/MLflow registration.
+  description: Feast PIT over canonical Delta, validation-only selection, winner-only
+    test, MLflow registration with the challenger gate.
   name: f9-canonical-bounded-experiment
 root:
   dag:
     tasks:
+      build-training-set:
+        cachingOptions: {}
+        componentRef:
+          name: comp-build-training-set
+        inputs:
+          parameters:
+            dataset_version:
+              componentInputParameter: dataset_version
+            features_root:
+              componentInputParameter: features_root
+            label_as_of:
+              componentInputParameter: label_as_of
+            labels_root:
+              componentInputParameter: labels_root
+            maturity_days:
+              componentInputParameter: maturity_days
+            sample_modulus:
+              componentInputParameter: sample_modulus
+            test_start:
+              componentInputParameter: test_start
+            transactions_root:
+              componentInputParameter: transactions_root
+            validation_start:
+              componentInputParameter: validation_start
+        taskInfo:
+          name: build-training-set
       evaluate-test-winner:
         cachingOptions: {}
         componentRef:
           name: comp-evaluate-test-winner
         dependentTasks:
+        - build-training-set
         - select-validation-winner
         - train-dummy-baseline
         - train-hist-gradient-boosting
@@ -735,31 +563,17 @@ root:
               taskOutputArtifact:
                 outputArtifactKey: model
                 producerTask: train-random-forest
+            training_set:
+              taskOutputArtifact:
+                outputArtifactKey: training_set
+                producerTask: build-training-set
             winner:
               taskOutputArtifact:
                 outputArtifactKey: winner
                 producerTask: select-validation-winner
           parameters:
-            dataset_version:
-              componentInputParameter: dataset_version
-            experiment_name:
-              componentInputParameter: experiment_name
-            feature_run_id:
-              componentInputParameter: feature_run_id
-            mlflow_tracking_uri:
-              componentInputParameter: mlflow_tracking_uri
-            registered_model_name:
-              componentInputParameter: registered_model_name
             runtime_image:
               componentInputParameter: runtime_image
-            silver_run_id:
-              componentInputParameter: silver_run_id
-            snapshot_id:
-              componentInputParameter: snapshot_id
-            snapshot_manifest_sha256:
-              componentInputParameter: snapshot_manifest_sha256
-            snapshot_uri:
-              componentInputParameter: snapshot_uri
         taskInfo:
           name: evaluate-test-winner
       publish-winner-to-mlflow:
@@ -767,6 +581,7 @@ root:
         componentRef:
           name: comp-publish-winner-to-mlflow
         dependentTasks:
+        - build-training-set
         - evaluate-test-winner
         inputs:
           artifacts:
@@ -774,15 +589,13 @@ root:
               taskOutputArtifact:
                 outputArtifactKey: experiment_result
                 producerTask: evaluate-test-winner
+            training_set:
+              taskOutputArtifact:
+                outputArtifactKey: training_set
+                producerTask: build-training-set
           parameters:
-            dataset_version:
-              componentInputParameter: dataset_version
-            dvc_revision:
-              componentInputParameter: dvc_revision
             experiment_name:
               componentInputParameter: experiment_name
-            feature_run_id:
-              componentInputParameter: feature_run_id
             git_commit_sha:
               componentInputParameter: git_commit_sha
             mlflow_tracking_uri:
@@ -791,14 +604,6 @@ root:
               componentInputParameter: registered_model_name
             runtime_image:
               componentInputParameter: runtime_image
-            silver_run_id:
-              componentInputParameter: silver_run_id
-            snapshot_id:
-              componentInputParameter: snapshot_id
-            snapshot_manifest_sha256:
-              componentInputParameter: snapshot_manifest_sha256
-            snapshot_uri:
-              componentInputParameter: snapshot_uri
         taskInfo:
           name: publish-winner-to-mlflow
       select-validation-winner:
@@ -835,29 +640,17 @@ root:
         componentRef:
           name: comp-train-dummy-baseline
         dependentTasks:
+        - build-training-set
         - verify-chronological-splits
         inputs:
+          artifacts:
+            training_set:
+              taskOutputArtifact:
+                outputArtifactKey: training_set
+                producerTask: build-training-set
           parameters:
-            dataset_version:
-              componentInputParameter: dataset_version
-            experiment_name:
-              componentInputParameter: experiment_name
-            feature_run_id:
-              componentInputParameter: feature_run_id
-            mlflow_tracking_uri:
-              componentInputParameter: mlflow_tracking_uri
-            registered_model_name:
-              componentInputParameter: registered_model_name
             runtime_image:
               componentInputParameter: runtime_image
-            silver_run_id:
-              componentInputParameter: silver_run_id
-            snapshot_id:
-              componentInputParameter: snapshot_id
-            snapshot_manifest_sha256:
-              componentInputParameter: snapshot_manifest_sha256
-            snapshot_uri:
-              componentInputParameter: snapshot_uri
         taskInfo:
           name: train-dummy-baseline
       train-hist-gradient-boosting:
@@ -865,29 +658,17 @@ root:
         componentRef:
           name: comp-train-hist-gradient-boosting
         dependentTasks:
+        - build-training-set
         - verify-chronological-splits
         inputs:
+          artifacts:
+            training_set:
+              taskOutputArtifact:
+                outputArtifactKey: training_set
+                producerTask: build-training-set
           parameters:
-            dataset_version:
-              componentInputParameter: dataset_version
-            experiment_name:
-              componentInputParameter: experiment_name
-            feature_run_id:
-              componentInputParameter: feature_run_id
-            mlflow_tracking_uri:
-              componentInputParameter: mlflow_tracking_uri
-            registered_model_name:
-              componentInputParameter: registered_model_name
             runtime_image:
               componentInputParameter: runtime_image
-            silver_run_id:
-              componentInputParameter: silver_run_id
-            snapshot_id:
-              componentInputParameter: snapshot_id
-            snapshot_manifest_sha256:
-              componentInputParameter: snapshot_manifest_sha256
-            snapshot_uri:
-              componentInputParameter: snapshot_uri
         taskInfo:
           name: train-hist-gradient-boosting
       train-logistic-regression:
@@ -895,29 +676,17 @@ root:
         componentRef:
           name: comp-train-logistic-regression
         dependentTasks:
+        - build-training-set
         - verify-chronological-splits
         inputs:
+          artifacts:
+            training_set:
+              taskOutputArtifact:
+                outputArtifactKey: training_set
+                producerTask: build-training-set
           parameters:
-            dataset_version:
-              componentInputParameter: dataset_version
-            experiment_name:
-              componentInputParameter: experiment_name
-            feature_run_id:
-              componentInputParameter: feature_run_id
-            mlflow_tracking_uri:
-              componentInputParameter: mlflow_tracking_uri
-            registered_model_name:
-              componentInputParameter: registered_model_name
             runtime_image:
               componentInputParameter: runtime_image
-            silver_run_id:
-              componentInputParameter: silver_run_id
-            snapshot_id:
-              componentInputParameter: snapshot_id
-            snapshot_manifest_sha256:
-              componentInputParameter: snapshot_manifest_sha256
-            snapshot_uri:
-              componentInputParameter: snapshot_uri
         taskInfo:
           name: train-logistic-regression
       train-random-forest:
@@ -925,114 +694,112 @@ root:
         componentRef:
           name: comp-train-random-forest
         dependentTasks:
+        - build-training-set
         - verify-chronological-splits
         inputs:
+          artifacts:
+            training_set:
+              taskOutputArtifact:
+                outputArtifactKey: training_set
+                producerTask: build-training-set
           parameters:
-            dataset_version:
-              componentInputParameter: dataset_version
-            experiment_name:
-              componentInputParameter: experiment_name
-            feature_run_id:
-              componentInputParameter: feature_run_id
-            mlflow_tracking_uri:
-              componentInputParameter: mlflow_tracking_uri
-            registered_model_name:
-              componentInputParameter: registered_model_name
             runtime_image:
               componentInputParameter: runtime_image
-            silver_run_id:
-              componentInputParameter: silver_run_id
-            snapshot_id:
-              componentInputParameter: snapshot_id
-            snapshot_manifest_sha256:
-              componentInputParameter: snapshot_manifest_sha256
-            snapshot_uri:
-              componentInputParameter: snapshot_uri
         taskInfo:
           name: train-random-forest
-      validate-snapshot:
-        cachingOptions: {}
-        componentRef:
-          name: comp-validate-snapshot
-        inputs:
-          parameters:
-            dataset_version:
-              componentInputParameter: dataset_version
-            experiment_name:
-              componentInputParameter: experiment_name
-            feature_run_id:
-              componentInputParameter: feature_run_id
-            mlflow_tracking_uri:
-              componentInputParameter: mlflow_tracking_uri
-            registered_model_name:
-              componentInputParameter: registered_model_name
-            runtime_image:
-              componentInputParameter: runtime_image
-            silver_run_id:
-              componentInputParameter: silver_run_id
-            snapshot_id:
-              componentInputParameter: snapshot_id
-            snapshot_manifest_sha256:
-              componentInputParameter: snapshot_manifest_sha256
-            snapshot_uri:
-              componentInputParameter: snapshot_uri
-        taskInfo:
-          name: validate-snapshot
       verify-chronological-splits:
         cachingOptions: {}
         componentRef:
           name: comp-verify-chronological-splits
         dependentTasks:
-        - validate-snapshot
+        - build-training-set
         inputs:
+          artifacts:
+            training_set:
+              taskOutputArtifact:
+                outputArtifactKey: training_set
+                producerTask: build-training-set
           parameters:
-            dataset_version:
-              componentInputParameter: dataset_version
-            experiment_name:
-              componentInputParameter: experiment_name
-            feature_run_id:
-              componentInputParameter: feature_run_id
-            mlflow_tracking_uri:
-              componentInputParameter: mlflow_tracking_uri
-            registered_model_name:
-              componentInputParameter: registered_model_name
             runtime_image:
               componentInputParameter: runtime_image
-            silver_run_id:
-              componentInputParameter: silver_run_id
-            snapshot_id:
-              componentInputParameter: snapshot_id
-            snapshot_manifest_sha256:
-              componentInputParameter: snapshot_manifest_sha256
-            snapshot_uri:
-              componentInputParameter: snapshot_uri
         taskInfo:
           name: verify-chronological-splits
   inputDefinitions:
     parameters:
       dataset_version:
-        parameterType: STRING
-      dvc_revision:
+        defaultValue: rehearsal-5gb-v1
+        isOptional: true
         parameterType: STRING
       experiment_name:
+        defaultValue: f9-fraud-canonical
+        isOptional: true
         parameterType: STRING
-      feature_run_id:
+      features_root:
+        defaultValue: /data/features
+        isOptional: true
         parameterType: STRING
       git_commit_sha:
         parameterType: STRING
+      label_as_of:
+        defaultValue: '2026-05-31T23:59:59Z'
+        isOptional: true
+        parameterType: STRING
+      labels_root:
+        defaultValue: /data/silver/fraud_labels
+        isOptional: true
+        parameterType: STRING
+      maturity_days:
+        defaultValue: 7.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
       mlflow_tracking_uri:
         parameterType: STRING
       registered_model_name:
+        defaultValue: fraud-detector
+        isOptional: true
         parameterType: STRING
       runtime_image:
         parameterType: STRING
-      silver_run_id:
+      sample_modulus:
+        defaultValue: 100.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      test_start:
+        defaultValue: ''
+        isOptional: true
         parameterType: STRING
-      snapshot_id:
+      transactions_root:
+        defaultValue: /data/silver/transactions
+        isOptional: true
         parameterType: STRING
-      snapshot_manifest_sha256:
-        parameterType: STRING
-      snapshot_uri:
+      validation_start:
+        defaultValue: ''
+        isOptional: true
         parameterType: STRING
 schemaVersion: 2.1.0
 sdkVersion: kfp-2.17.3
+---
+platforms:
+  kubernetes:
+    deploymentSpec:
+      executors:
+        exec-build-training-set:
+          podMetadata:
+            annotations:
+              gke-gcsfuse/volumes: 'true'
+          pvcMount:
+          - constant: ml-canonical-features
+            mountPath: /data/features
+            pvcNameParameter:
+              runtimeValue:
+                constant: ml-canonical-features
+          - constant: ml-canonical-transactions
+            mountPath: /data/silver/transactions
+            pvcNameParameter:
+              runtimeValue:
+                constant: ml-canonical-transactions
+          - constant: ml-canonical-fraud-labels
+            mountPath: /data/silver/fraud_labels
+            pvcNameParameter:
+              runtimeValue:
+                constant: ml-canonical-fraud-labels

@@ -21,7 +21,12 @@ TEST_FEAST_IMAGE = (
 CANONICAL_GENERATED_IMAGE = (
     "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/"
     "ewallet-platform/f9-kfp-runtime@sha256:"
-    "34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb"
+    "2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9"
+)
+CANONICAL_FEAST_IMAGE = (
+    "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/"
+    "ewallet-platform/f9-feast-prep@sha256:"
+    "03513a3b891723e01ab9099076b3c339bf05f489408449ae7acedc898b3b0c7a"
 )
 
 
@@ -152,7 +157,7 @@ class KfpCanonicalCompileTest(unittest.TestCase):
         root = Path("ai_platform/ml/pipelines/compiled")
         artifact = root / "f9_canonical_pipeline.yaml"
         self.assertTrue(artifact.is_file())
-        document = yaml.safe_load(artifact.read_text(encoding="utf-8"))
+        document = next(yaml.safe_load_all(artifact.read_text(encoding="utf-8")))
         executors = document["deploymentSpec"]["executors"]
         expected_trainers = {
             "exec-train-dummy-baseline",
@@ -161,9 +166,13 @@ class KfpCanonicalCompileTest(unittest.TestCase):
             "exec-train-hist-gradient-boosting",
         }
         self.assertTrue(expected_trainers <= set(executors))
-        for executor in executors.values():
+        for name, executor in executors.items():
             container = executor["container"]
-            self.assertEqual(CANONICAL_GENERATED_IMAGE, container["image"])
+            expected_image = (
+                CANONICAL_FEAST_IMAGE if name == "exec-build-training-set"
+                else CANONICAL_GENERATED_IMAGE
+            )
+            self.assertEqual(expected_image, container["image"])
             self.assertNotIn(":latest", container["image"])
             resources = container["resources"]
             for field in (
@@ -188,7 +197,7 @@ class KfpCanonicalCompileTest(unittest.TestCase):
         status = (root / "README.md").read_text(encoding="utf-8")
         self.assertIn("USER_GENERATED", status)
         self.assertIn(
-            "2258fa2ab811150f626c3072ec13e254124ed00be422d1aef7a65c930e275f70",
+            "172c31d575774490a66f6c73b6b6e9b4f32b7b5dd0e61aa15ac42858fda3de05",
             status,
         )
 

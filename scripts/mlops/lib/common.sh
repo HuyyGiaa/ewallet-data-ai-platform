@@ -7,9 +7,10 @@ REPO_ROOT="$(cd "${MLOPS_SCRIPT_DIR}/../.." && pwd -P)"
 
 readonly EXPECTED_PROJECT_ID="ewallet-data-ai-platform-hg26"
 readonly EXPECTED_REGION="asia-southeast1"
-readonly EXPECTED_F9_RUNTIME_IMAGE="asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb"
+readonly EXPECTED_F9_RUNTIME_IMAGE="asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9"
+readonly EXPECTED_F9_FEAST_IMAGE="asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-feast-prep@sha256:03513a3b891723e01ab9099076b3c339bf05f489408449ae7acedc898b3b0c7a"
 readonly EXPECTED_MLFLOW_IMAGE="asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/mlflow:v3.17.1-gcs-postgres-1"
-readonly EXPECTED_PIPELINE_SHA256="2258fa2ab811150f626c3072ec13e254124ed00be422d1aef7a65c930e275f70"
+readonly EXPECTED_PIPELINE_SHA256="172c31d575774490a66f6c73b6b6e9b4f32b7b5dd0e61aa15ac42858fda3de05"
 readonly EXPECTED_KFP_VERSION="2.17.3"
 readonly PIPELINE_PACKAGE="${REPO_ROOT}/ai_platform/ml/pipelines/compiled/f9_canonical_pipeline.yaml"
 readonly KFP_CLUSTER_SCOPED_SOURCE="github.com/kubeflow/pipelines/manifests/kustomize/cluster-scoped-resources?ref=2.17.3"
@@ -209,14 +210,12 @@ assert_pipeline_binding() {
   [[ "${actual_sha}" == "${EXPECTED_PIPELINE_SHA256}" ]] || \
     die "compiled KFP package SHA-256 mismatch: ${actual_sha}"
 
-  local image_count unique_count unique_image
-  image_count="$(awk '$1 == "image:" {count++} END {print count+0}' "${PIPELINE_PACKAGE}")"
-  unique_count="$(awk '$1 == "image:" {print $2}' "${PIPELINE_PACKAGE}" | sort -u | awk 'END {print NR+0}')"
-  unique_image="$(awk '$1 == "image:" {print $2}' "${PIPELINE_PACKAGE}" | sort -u)"
-  [[ "${image_count}" -gt 0 && "${unique_count}" -eq 1 ]] || \
-    die "compiled KFP package must bind one runtime image"
-  [[ "${unique_image}" == "${EXPECTED_F9_RUNTIME_IMAGE}" ]] || \
-    die "compiled KFP runtime image mismatch: ${unique_image}"
+  # Exactly two images: the Feast preparation step and the training runtime.
+  local images expected
+  images="$(awk '$1 == "image:" {print $2}' "${PIPELINE_PACKAGE}" | sort -u)"
+  expected="$(printf '%s\n' "${EXPECTED_F9_FEAST_IMAGE}" "${EXPECTED_F9_RUNTIME_IMAGE}" | sort -u)"
+  [[ "${images}" == "${expected}" ]] || \
+    die "compiled KFP images mismatch: ${images//$'\n'/ }"
 }
 
 registry_host_for() {

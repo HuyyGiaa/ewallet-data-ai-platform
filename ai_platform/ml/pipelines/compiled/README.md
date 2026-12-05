@@ -5,8 +5,9 @@ locked KFP 2.17.3 compiler environment and is committed as the immutable Gate 2
 input. Deployment tooling validates its checksum and runtime image before any
 mutation.
 
-- Runtime image: `asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb`
-- SHA-256: `2258fa2ab811150f626c3072ec13e254124ed00be422d1aef7a65c930e275f70`
+- Runtime image: `asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9`
+- Feast preparation image (step 1): `asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-feast-prep@sha256:03513a3b891723e01ab9099076b3c339bf05f489408449ae7acedc898b3b0c7a`
+- SHA-256: `172c31d575774490a66f6c73b6b6e9b4f32b7b5dd0e61aa15ac42858fda3de05`
 
 The reproducible generation command is:
 
@@ -14,6 +15,7 @@ The reproducible generation command is:
 uv run --project ai_platform/ml/pipelines \
   python -m ai_platform.ml.pipelines.compile_pipeline \
   --runtime-image "$F9_RUNTIME_IMAGE" \
+  --feast-image "$F9_FEAST_IMAGE" \
   --output ai_platform/ml/pipelines/compiled/f9_canonical_pipeline.yaml
 ```
 
