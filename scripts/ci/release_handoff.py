@@ -174,8 +174,9 @@ def ci_problems(verdict: Any, sha: str, plan: Mapping[str, Any]) -> list[str]:
         problems.append("CI_NO_TESTS: no test case was executed")
     if cases.get("failures") or cases.get("errors"):
         problems.append(f"CI_FAILED_TESTS: failures {cases.get('failures')}, errors {cases.get('errors')}")
+    # run_ci records classify_failure() for every command: "NONE" is its success value, anything else a failure.
     failed = [item.get("stage") for item in verdict.get("executed") or []
-              if item.get("exit_code") != 0 or item.get("classification")]
+              if item.get("exit_code") != 0 or item.get("classification") not in (None, "", "NONE")]
     if failed:
         problems.append(f"CI_FAILED_COMMANDS: {failed}")
     released = {c for unit in plan.get("units") or [] for c in unit.get("components") or []}

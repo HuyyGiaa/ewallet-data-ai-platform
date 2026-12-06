@@ -533,8 +533,10 @@ def ci_verdict(sha: str, **changes) -> dict:  # type: ignore[no-untyped-def]
                "scope_components": ["agents", "mcp-agents"], "selected_components": ["agents", "mcp-agents"],
                "commands_executed": 4, "test_commands": 2, "check_commands": 2,
                "test_cases": {"tests": 915, "failures": 0, "errors": 0, "skipped": 3},
+               # run_ci records evidence.classify_failure() per command: "NONE" for a successful one
+               # (a None here hid that "NONE" was refused; edai2-cd-streaming #6).
                "executed": [{"stage": f"s{i}", "kind": "test" if i % 2 else "check", "exit_code": 0,
-                             "classification": None, "test_cases": None} for i in range(4)]}
+                             "classification": "NONE", "test_cases": None} for i in range(4)]}
     verdict.update(changes)
     return verdict
 
@@ -924,6 +926,8 @@ def test_the_operator_dispatch_wires_locks_journal_and_lifecycle_exit_codes(tmp_
     (dict(selected_components=["agents"]), "CI_UNTESTED_COMPONENTS"),
     (dict(scope_components=["rag-pipeline"], selected_components=["rag-pipeline"]), "CI_NOT_APPLICABLE"),
     (dict(executed=[{"stage": "tests", "kind": "test", "exit_code": 1, "classification": "TEST_FAILURE"}]),
+     "CI_FAILED_COMMANDS"),
+    (dict(executed=[{"stage": "tests", "kind": "test", "exit_code": 0, "classification": "SOURCE_REGRESSION"}]),
      "CI_FAILED_COMMANDS"),
     (dict(test_cases={"tests": 10, "failures": 1, "errors": 0, "skipped": 0}), "CI_FAILED_TESTS"),
 ])
