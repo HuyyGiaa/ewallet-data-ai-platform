@@ -106,16 +106,28 @@ RECEIPT = "ewallet.io/streaming-release"
 ROLLBACK_UNVERIFIED = "BLOCKED_ROLLBACK_TARGET_UNVERIFIED"
 
 
-CHAIN = re.compile(r"\s*->\s*|<br\s*/?>|\n")
+CHAIN = re.compile(r"\s*->\s*|<br\s*/?>|\n|,\s+")
 TREE_PREFIX = re.compile(r"^[\s+:|`-]*(?:\[[0-9]+\]:)?\s*")
 
 
+def _unwrap(name: str) -> str:
+    """Drop the parentheses Flink puts around a forked chain ("A -> (B, C)"): one leading "(" and
+    unbalanced trailing ")"; balanced ones (e.g. "Calc(select=[f0])") are part of the name."""
+
+    name = name[1:] if name.startswith("(") else name
+    while name.endswith(")") and name.count(")") > name.count("("):
+        name = name[:-1]
+    return name.strip()
+
+
 def _operator_names(job: Mapping[str, Any]) -> set[str]:
-    """Exact operator names of a job: Flink chains operators into one vertex ("A -> B") and prints plan
-    descriptions as a tree ("[3]:A<br/>+- [4]:B"); both are split into names, never substring-matched."""
+    """Exact operator names of a job: Flink chains operators into one vertex ("A -> B"), PyFlink fuses
+    Python operators into one vertex named "A, B, C" (GKE P2-C R0: "transaction-dedup, Filter,
+    _stream_key_by_map_operator"), and plan descriptions print as a tree ("[3]:A<br/>+- [4]:B"); all are
+    split into names, never substring-matched."""
 
     texts = [str(d) for d in job.get("operators") or []] + [str(v.get("name") or "") for v in job.get("vertices") or []]
-    return {TREE_PREFIX.sub("", part).strip() for text in texts for part in CHAIN.split(text)} - {""}
+    return {_unwrap(TREE_PREFIX.sub("", part).strip()) for text in texts for part in CHAIN.split(text)} - {""}
 # Exec on any of these must be denied, or the identity is broader than the reviewed proposal.
 DENIED_PROBES = (("create", "pods", "exec", "cdc-postgres-0"), ("list", "pods", "", ""),
                  ("get", "secrets", "", ""), ("create", "jobs", "", ""), ("create", "pods", "", ""),

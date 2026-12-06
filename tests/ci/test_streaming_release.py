@@ -1082,6 +1082,12 @@ class AttestedRollbackTests(unittest.TestCase):
 
 
 class JobIdentificationTests(unittest.TestCase):
+    @staticmethod
+    def release() -> streaming_release.Release:
+        release = streaming_release.Release.__new__(streaming_release.Release)
+        release.contract, release.jobs = CONTRACT, {job["key"]: job for job in CONTRACT["flink"]["jobs"]}
+        return release
+
     def blocked(self, cluster: Cluster, code: str) -> None:
         outcome = Harness(cluster).run()
         self.assertEqual(("BLOCKED", code), (outcome.status, outcome.code), outcome.failure)
@@ -1097,6 +1103,27 @@ class JobIdentificationTests(unittest.TestCase):
                    "vertices": [{**v, "name": v["name"].replace("managed-31-feature-state", "managed-31-feature-state-v2")}
                                 for v in job["vertices"]]}
         self.assertNotIn("managed-31-feature-state", streaming_release._operator_names(renamed))
+
+    def test_pyflink_fused_vertex_names_from_gke(self) -> None:
+        # Vertex names of the feature job as Flink REST reported them on GKE (P2-C R0, job 4508462e): PyFlink
+        # fuses Python operators into one vertex joined by ", " and forks a chain as "A -> (B, C)".
+        gke = {"vertices": [
+            {"name": "transaction-dedup, Filter, _stream_key_by_map_operator"},
+            {"name": "managed-31-feature-state -> (Filter, Map -> *anonymous_datastream_source$5*[13] -> Calc[14] -> "
+                     "feature_online_sink[15]: Writer -> feature_online_sink[15]: Committer, Filter)"},
+            {"name": "Source: redpanda-raw-and-retry -> Extract-Timestamp -> canonical-parse-and-validate -> "
+                     "(Filter, bootstrap-completion-gate -> Calc(select=[f0 AS payload]))"}]}
+        names = streaming_release._operator_names(gke)
+        self.assertTrue({"transaction-dedup", "managed-31-feature-state", "Filter", "bootstrap-completion-gate",
+                         "feature_online_sink[15]: Committer", "Calc(select=[f0 AS payload])"} <= names, names)
+        job = {"name": "ewallet-feature-state", "id": "j", **gke}
+        self.assertEqual(("features", "stable"), self.release().classify(job, None))
+        for vertex in ("transaction-dedup-v2, Filter, _stream_key_by_map_operator",  # renamed
+                       "transaction-dedu, Filter", "x-transaction-dedup, Filter"):    # substrings never match
+            changed = {"vertices": [{"name": vertex}, gke["vertices"][1]]}
+            self.assertNotIn("transaction-dedup", streaming_release._operator_names(changed))
+            with self.assertRaisesRegex(streaming_release.Blocked, "JOB_IDENTITY_MISMATCH"):
+                self.release().classify({"name": "ewallet-feature-state", "id": "j", **changed}, None)
 
     def test_unsafe_identities_are_refused_before_any_mutation(self) -> None:
         missing = Cluster()
