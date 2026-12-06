@@ -8,10 +8,13 @@ never from a path in the plan, so a stale or edited plan cannot reach an arbitra
 Rehearsal units run in order under their resource locks; the first failure stops the release
 (each rehearsal executor restores or parks its own workload). Production plans go to
 ``scripts/ci/production_release.py`` (candidate SandboxAgents, Helm image promotions, the
-SandboxAgent fleet patch), which rolls every changed unit back in reverse order on failure and
-reconciles the runtime verification with the transaction. A production plan runs only from a
-verified Jenkins handoff (``scripts/ci/release_handoff.py``) on the operator side. The release
-verdict states the stage, the lifecycle state and whether production changed.
+SandboxAgent fleet patch, the streaming stateful release), which rolls every changed unit back in
+reverse order on failure and reconciles the runtime verification with the transaction. A production
+plan runs only from a verified Jenkins handoff (``scripts/ci/release_handoff.py``): on the operator side
+(owner decision D1), or, for a group whose executor is ``jenkins`` (``release/streaming`` only), on the
+Jenkins controller with ``--jenkins``, which mints the restricted streaming release identity and refuses
+every other group. The release verdict states the stage, the lifecycle state and whether production
+changed.
 """
 
 from __future__ import annotations
@@ -33,7 +36,6 @@ from scripts.ci.release_units import load_release_units
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLING = ["uv", "run", "--locked", "--project", "infra/docker/llm-agent-tooling", "python", "-m"]
-STREAMING = ["uv", "run", "--locked", "--project", "infra/docker/streaming-sinks", "python", "-m"]
 Runner = Callable[[Sequence[str], Mapping[str, str]], int]
 
 
@@ -57,8 +59,7 @@ def _image_args(unit: Mapping) -> list[str]:
     return args
 
 
-def commands_for(unit: Mapping, plan: Mapping, evidence: Path, *, prompt_registry: str = "",
-                 execute_streaming: bool = True, streaming_context: str = "<streaming-identity-context>") -> list[list[str]]:
+def commands_for(unit: Mapping, plan: Mapping, evidence: Path, *, prompt_registry: str = "") -> list[list[str]]:
     """The commands a rehearsal unit runs, by kind (a closed set)."""
 
     common = ["--unit", unit["name"], "--git-sha", plan["git_sha"], "--evidence-dir", str(evidence)]
@@ -73,16 +74,6 @@ def commands_for(unit: Mapping, plan: Mapping, evidence: Path, *, prompt_registr
                  "--environment", plan["environment"], "--kube-context", plan["kube_context"]]]
     if kind == "registry-gate":
         return [[*TOOLING, "scripts.ci.registry_gate", *common, "--registry", prompt_registry]]
-    if kind == "streaming-verification":
-        smoke_image = {"flink-block-a": unit["images"]["flink-block-a"]}
-        smoke = [*TOOLING, "scripts.ci.bounded_cd", "--contract", unit["contract"], "--unit", unit["name"],
-                 "--git-sha", plan["git_sha"], "--evidence-dir", str(evidence / "image-smoke"),
-                 *_image_args({"images": smoke_image})]
-        campaign = [*STREAMING, "scripts.ci.streaming_verify", *common, *_image_args(unit),
-                    # The campaign runs as the dedicated streaming identity (streaming_identity.py), never as
-                    # the plan's in-cluster Jenkins context.
-                    "--kube-context", streaming_context, *(["--execute"] if execute_streaming else [])]
-        return [smoke, campaign]
     raise DispatchError(f"release unit {unit['name']} of kind {kind} is not a rehearsal executor")
 
 
@@ -90,15 +81,8 @@ def _run(argv: Sequence[str], env: Mapping[str, str]) -> int:
     return subprocess.run(list(argv), cwd=ROOT, env={**os.environ, **env}, check=False).returncode
 
 
-def _streaming_identity(workdir: Path):  # type: ignore[no-untyped-def]
-    from scripts.ci.streaming_identity import resolve
-
-    return resolve(workdir)
-
-
 def dispatch_rehearsal(plan: Mapping, evidence_root: Path, *, run: Runner = _run, locks=None,
-                       prompt_registry: str = "", execute_streaming: bool = True,
-                       streaming_identity: Callable[[Path], object] = _streaming_identity) -> dict:
+                       prompt_registry: str = "") -> dict:
     outcomes: list[UnitOutcome] = []
     failure = ""
     lock_names = sorted({unit["lock"] for unit in plan["units"]})
@@ -109,32 +93,12 @@ def dispatch_rehearsal(plan: Mapping, evidence_root: Path, *, run: Runner = _run
             evidence = evidence_root / unit["name"]
             evidence.mkdir(parents=True, exist_ok=True)
             env = {"RELEASE_UNIT": unit["name"]}
-            private = None
-            context = "<streaming-identity-context>"
-            if unit["kind"] == "streaming-verification":
-                # The token-bearing kubeconfig lives outside the archived evidence and is removed after the unit.
-                private = Path(tempfile.mkdtemp(prefix="streaming-identity."))
-                try:
-                    identity = streaming_identity(private)
-                except Exception as error:  # StreamingIdentityError and API failures: the unit is blocked
-                    shutil.rmtree(private, ignore_errors=True)
-                    (evidence / "blocked.txt").write_text(f"{error}\n", encoding="utf-8")
-                    outcomes.append(UnitOutcome(unit["name"], unit["kind"], [], [], "BLOCKED"))
-                    failure = f"release unit {unit['name']} is blocked: {error}"
-                    return
-                env.update(identity.environment())
-                context = identity.context
-            commands = commands_for(unit, plan, evidence, prompt_registry=prompt_registry,
-                                    execute_streaming=execute_streaming, streaming_context=context)
+            commands = commands_for(unit, plan, evidence, prompt_registry=prompt_registry)
             codes = []
-            try:
-                for command in commands:
-                    codes.append(run(command, env))
-                    if codes[-1] != 0:
-                        break
-            finally:
-                if private is not None:
-                    shutil.rmtree(private, ignore_errors=True)
+            for command in commands:
+                codes.append(run(command, env))
+                if codes[-1] != 0:
+                    break
             status = "PASS" if len(codes) == len(commands) and all(code == 0 for code in codes) else "FAIL"
             outcomes.append(UnitOutcome(unit["name"], unit["kind"], commands, codes, status))
             if status != "PASS":
@@ -174,9 +138,49 @@ PRODUCTION_EXIT = {"RELEASE_COMPLETE": 0, "DEPLOYED_PENDING_REGISTRY": 3, "ROLLB
                    "RECOVERY_REQUIRED": 4}
 
 
-def _production(args: argparse.Namespace, units, holder: str) -> int:  # type: ignore[no-untyped-def]
-    """The operator side of the handoff: verify it, then run the production transaction."""
+def _jenkins_identity(args: argparse.Namespace, plan: Mapping, private: Path) -> str | None:
+    """``--jenkins``: refuse every group but a Jenkins-executed one, then mint its restricted identity.
 
+    Returns the refusal, or None after pointing KUBECONFIG and the production context at the minted
+    identity (the token lives in ``private``, outside the archived evidence, removed afterwards).
+    """
+
+    from scripts.ci import streaming_identity
+
+    if plan.get("executor") != "jenkins":
+        return (f"Jenkins does not execute {plan.get('release_branch')} production (owner decision D1): archive the "
+                "handoff for the operator")
+    if args.production_context and args.production_context != streaming_identity.CONTEXT:
+        return f"--jenkins runs only in context {streaming_identity.CONTEXT}"
+    if args.production_identity != streaming_identity.PRINCIPAL:
+        return f"--jenkins runs only as {streaming_identity.PRINCIPAL}"
+    try:
+        identity = streaming_identity.resolve(private)
+    except streaming_identity.StreamingIdentityError as error:
+        return str(error)
+    os.environ.update(identity.environment())
+    args.production_context = identity.context
+    return None
+
+
+def _production(args: argparse.Namespace, units, holder: str) -> int:  # type: ignore[no-untyped-def]
+    """Verify the handoff, then run the production transaction (operator side, or Jenkins with --jenkins)."""
+
+    if not args.jenkins:
+        return _production_transaction(args, units, holder)
+    private = Path(tempfile.mkdtemp(prefix="streaming-release-identity."))
+    try:
+        plan = json.loads(args.plan.read_text(encoding="utf-8"))
+        refusal = _jenkins_identity(args, plan, private)
+        if refusal:
+            print(f"release_dispatch: refused before any deployment: {refusal}", flush=True)
+            return 2
+        return _production_transaction(args, units, holder)
+    finally:
+        shutil.rmtree(private, ignore_errors=True)
+
+
+def _production_transaction(args: argparse.Namespace, units, holder: str) -> int:  # type: ignore[no-untyped-def]
     from scripts.ci import deploy_identity, production_release, release_handoff, runtime_verify
     from scripts.ci.k8s_api import Client, KubeError
     from scripts.ci.release_lock import LockError
@@ -201,16 +205,19 @@ def _production(args: argparse.Namespace, units, holder: str) -> int:  # type: i
     if problems:
         print(f"release_dispatch: refused before any deployment: handoff verification failed: {problems}", flush=True)
         return 2
+    plan = json.loads(args.plan.read_text(encoding="utf-8"))
+    streaming = any(unit["kind"] == "streaming-stateful" for unit in plan["units"])
     try:
         # Refuse before any mutation when the post-promotion verification could not reach the same
-        # cluster: discovering that after a promotion would force a rollback.
-        runtime_verify.guard_target(os.environ, context)
+        # cluster: discovering that after a promotion would force a rollback. The streaming executor
+        # reads its runtime back through the same context, so it has no separate campaign target.
+        if not streaming:
+            runtime_verify.guard_target(os.environ, context)
         if not context or context == "in-cluster":
             raise production_release.ProductionReleaseError("an explicit production kube context is required")
     except (runtime_verify.VerificationError, production_release.ProductionReleaseError) as error:
         print(f"release_dispatch: refused before any deployment: {error}", flush=True)
         return 2
-    plan = json.loads(args.plan.read_text(encoding="utf-8"))
     if not args.execute:
         print("DRY RUN: handoff verified; the production transaction runs with --execute only")
         return 0
@@ -221,7 +228,7 @@ def _production(args: argparse.Namespace, units, holder: str) -> int:  # type: i
 
     checkpoints: list = []  # filled once the locks and the proxy client exist
 
-    def verify(expected) -> bool:  # type: ignore[no-untyped-def]
+    def agent_verify(expected) -> bool:  # type: ignore[no-untyped-def]
         result = runtime_verify.run_checks(runtime_verify.checks_for(plan["units"]), evidence_root / "runtime",
                                            expected=expected, production_context=context,
                                            checkpoint=checkpoints[0] if checkpoints else None)
@@ -248,9 +255,16 @@ def _production(args: argparse.Namespace, units, holder: str) -> int:  # type: i
                 deploy_identity.verify(args.production_identity, context, client)
 
             checkpoints.append(checkpoint)
+            streaming_runtime = None
+            if streaming:
+                from scripts.ci import streaming_release
+
+                streaming_runtime = streaming_release.KubeRuntime(
+                    client, context, streaming_release.load_contract(ROOT / streaming_release.CONTRACT))
             with locks.hold(sorted({unit["lock"] for unit in plan["units"]})):
                 report = production_release.run(
-                    plan, context, manifest_data, execute=True, kube=ClientKube(client), verify=verify,
+                    plan, context, manifest_data, execute=True, kube=ClientKube(client),
+                    verify=None if streaming else agent_verify, streaming_runtime=streaming_runtime,
                     evidence=evidence_root / "units", checkpoint=checkpoint,
                     journal_path=evidence_root / "transaction-journal.json", execution_id=execution_id,
                     handoff={"sha256": args.handoff_sha256, "jenkins": (handoff or {}).get("jenkins")})
@@ -281,6 +295,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--handoff-sha256", default="", help="production only: digest from the Jenkins console")
     parser.add_argument("--production-identity", help="production only: must equal the approved identity")
     parser.add_argument("--evidence-dir", type=Path, help="production only: operator evidence root")
+    parser.add_argument("--jenkins", action="store_true",
+                        help="production only, on the Jenkins controller: execute a Jenkins-executed group "
+                             "(release/streaming) as the minted streaming release identity; refuses every other group")
     args = parser.parse_args(argv)
     try:
         catalog = load_catalog(args.catalog)

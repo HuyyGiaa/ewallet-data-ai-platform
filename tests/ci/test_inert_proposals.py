@@ -26,6 +26,8 @@ PROPOSALS = (
     "infra/kubernetes/jenkins/rbac/batch-d-production-proposal.yaml",
     "infra/kubernetes/prompt-registry/hardening-m1-m2-proposal.yaml",
     "infra/kubernetes/jenkins/rbac/streaming-cd-identity.proposed.yaml",
+    "infra/kubernetes/jenkins/rbac/streaming-release.proposed.yaml",
+    "infra/kubernetes/streaming-block-a/streaming-jobmanager-statefulset.proposed.yaml",
     "infra/kubernetes/jenkins/prompt-registry-access.proposed.yaml",
     "infra/kubernetes/jenkins/rbac/agent-cicd-production.proposed.yaml",
     "infra/kubernetes/jenkins/rbac/agent-staging-cd.proposed.yaml",
@@ -80,7 +82,7 @@ class InertProposalTests(unittest.TestCase):
         # --set override only; no committed values file may enable it.
         offenders = []
         for path in tracked_files():
-            if REFERENCE_ALLOWED.match(path) or not path.endswith((".yaml", ".yml")):
+            if REFERENCE_ALLOWED.match(path) or not path.endswith((".yaml", ".yml")) or not (ROOT / path).is_file():
                 continue
             text = (ROOT / path).read_text(encoding="utf-8", errors="ignore")
             if re.search(r"^\s*promptSource:\s*[\"']?registry", text, re.MULTILINE):

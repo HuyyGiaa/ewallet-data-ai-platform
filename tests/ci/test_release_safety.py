@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import shutil
 
 import pytest
 
@@ -17,7 +18,7 @@ from scripts.ci import sandbox_candidate
 from scripts.ci.catalog import load_catalog
 from scripts.ci.k8s_api import KubeError
 from scripts.ci.release_lock import LockError, LockLost, ReleaseLocks
-from scripts.ci.release_policy import ReleaseRequest, build_release_plan, manifest_sha256
+from scripts.ci.release_policy import ReleaseRequest, baseline_manifest, build_release_plan, manifest_sha256
 from scripts.ci.release_units import load_release_units
 from tests.ci.test_agent_cicd import (CONTRACT, MCP_NEW, NEW, OLD, SHA, FakeKube, fake_post, loopback, manifest,
                                       production_plan, specialist_reply)
@@ -469,27 +470,32 @@ def test_registry_cli_writes_a_fail_closed_verdict(tmp_path) -> None:
 
 
 # --- Jenkins -> operator handoff ---------------------------------------------------------------------------------
-def handoff_sources(tmp_path: Path, *, sha: str = SHA, source_sha: str | None = None) -> dict[str, Path]:
+def handoff_sources(tmp_path: Path, *, sha: str = SHA, source_sha: str | None = None, branch: str = "release/coordinator",
+                    components: tuple[str, ...] = ("agents", "mcp-agents"),
+                    image_names: tuple[str, ...] = ("mcp-tools", "g3-byo-coordinator"), identity: str | None = None,
+                    context: str = "gke-prod", rollback_baseline: str = "", approver: str = "owner-b") -> dict[str, Path]:
     catalog = load_catalog(ROOT / "jenkins/catalog/components.json")
     units = load_release_units(ROOT / "jenkins/catalog/release-units.json")
     reg = "asia-southeast1-docker.pkg.dev/p/ewallet-platform"
-    images = {"git_sha": sha, "images": {n: {"digest_ref": f"{reg}/{n}@sha256:" + "d" * 64, "revision": sha}
-                                         for n in ("mcp-tools", "g3-byo-coordinator")}}
     src = tmp_path / "jenkins"
     src.mkdir(parents=True)
+    request = ReleaseRequest(True, True, approver, branch, sha, sha, "gke-cpu", context,
+                             components, str(src / "image-manifest.json"), "evidence/production",
+                             "production", "dev-a", identity or IDENTITY, rollback_baseline)
+    images = (baseline_manifest(units, request) if rollback_baseline else
+              {"git_sha": sha, "images": {n: {"digest_ref": f"{reg}/{n}@sha256:" + "d" * 64, "revision": sha}
+                                          for n in image_names}})
     (src / "image-manifest.json").write_text(json.dumps(images))
-    request = ReleaseRequest(True, True, "owner-b", "release/coordinator", sha, sha, "gke-cpu", "gke-prod",
-                             ("agents", "mcp-agents"), str(src / "image-manifest.json"), "evidence/production",
-                             "production", "dev-a", IDENTITY)
     plan = build_release_plan(catalog, units, request, images, manifest_sha256(src / "image-manifest.json"))
     (src / "release-plan.json").write_text(json.dumps(plan))
     (src / "release-request.json").write_text(json.dumps(request.__dict__ | {"components": list(request.components)}))
-    (src / "ci-verdict.json").write_text(json.dumps(ci_verdict(sha)))
+    (src / "ci-verdict.json").write_text(json.dumps(ci_verdict(sha, scope_components=list(components),
+                                                              selected_components=list(components))))
     (src / "image-scan.json").write_text(json.dumps(scan_verdict(sha, images)))
     (src / "jenkins-build.txt").write_text(f"job_name=edai2-cd-coordinator\nbuild_number=42\nbuild_url=https://jenkins/job/42/\n"
                                            f"build_tag=jenkins-edai2-cd-coordinator-42\ngit_sha={sha}\ntriggered_by=dev-a\n")
     (src / "source-metadata.txt").write_text(
-        f"source_sha={source_sha or sha}\nbase_sha={'0' * 40}\nref:refs/heads/release/coordinator={source_sha or sha}\n"
+        f"source_sha={source_sha or sha}\nbase_sha={'0' * 40}\nref:refs/heads/{branch}={source_sha or sha}\n"
         f"bundle_sha256={'e' * 64}\n")
     return {name: src / name for name in release_handoff.ARTIFACTS + release_handoff.OPTIONAL_ARTIFACTS}
 
@@ -558,7 +564,8 @@ def test_a_handoff_records_the_release_and_verifies_end_to_end(tmp_path) -> None
     assert problems == []
     assert handoff["status"] == "READY_FOR_OPERATOR_PROMOTION"
     assert handoff["jenkins"]["build_number"] == "42" and handoff["jenkins"]["build_url"].startswith("https://")
-    assert handoff["approval"] == {"triggered_by": "dev-a", "production_approved_by": "owner-b"}
+    assert handoff["approval"] == {"triggered_by": "dev-a", "production_approved_by": "owner-b",
+                                   "mode": "TWO_PERSON"}
     assert [u["name"] for u in handoff["units"]] == ["agent-fleet-candidate", "mcp-servers-production",
                                                      "agent-fleet-production", "coordinator-production"]
     assert handoff["units"][2]["depends_on"] == ["agent-fleet-candidate"]
@@ -580,6 +587,78 @@ def test_a_missing_or_tampered_handoff_is_refused(tmp_path, mutate, problem) -> 
     _, problems = release_handoff.verify(out, digest, head_sha=SHA, production_context="gke-prod",
                                          production_identity=IDENTITY)
     assert any(p.startswith(problem) for p in problems), problems
+
+
+def test_the_streaming_handoff_records_the_jenkins_executor_and_pins_its_identity(tmp_path) -> None:
+    from scripts.ci import streaming_identity
+
+    out = tmp_path / "handoff"
+    _, digest = release_handoff.build(out, handoff_sources(
+        tmp_path, branch="release/streaming", components=("streaming",),
+        image_names=("flink-block-a", "streaming-sinks"), identity=streaming_identity.PRINCIPAL,
+        context=streaming_identity.CONTEXT))
+    handoff, problems = release_handoff.verify(out, digest, head_sha=SHA, production_context=streaming_identity.CONTEXT,
+                                               production_identity=streaming_identity.PRINCIPAL)
+    assert problems == []
+    assert handoff["executor"] == "jenkins"
+    assert [u["name"] for u in handoff["units"]] == ["streaming-production"]
+    _, problems = release_handoff.verify(out, digest, head_sha=SHA, production_context="gke-prod",
+                                         production_identity=IDENTITY)
+    assert "WRONG_IDENTITY" in " ".join(problems) and "WRONG_TARGET" in " ".join(problems)
+    agent, digest = made_handoff(tmp_path / "agent")
+    assert json.loads((agent / "handoff.json").read_text())["executor"] == "operator"
+
+
+def test_an_attested_rollback_handoff_verifies_and_keeps_every_gate(tmp_path) -> None:
+    from scripts.ci import streaming_identity
+
+    baseline = json.loads((ROOT / "jenkins/cd/streaming-production.contract.json").read_text())["baselines"][0]
+    kwargs = dict(branch="release/streaming", components=("streaming",), identity=streaming_identity.PRINCIPAL,
+                  context=streaming_identity.CONTEXT, rollback_baseline=baseline["id"])
+    target = dict(production_context=streaming_identity.CONTEXT, production_identity=streaming_identity.PRINCIPAL)
+    out, digest = made_handoff(tmp_path / "ok", **kwargs)
+    handoff, problems = release_handoff.verify(out, digest, head_sha=SHA, **target)
+    assert problems == []
+    assert (handoff["intent"], handoff["rollback_baseline"]) == ("ATTESTED_BASELINE_ROLLBACK", baseline["id"])
+    assert handoff["units"][0]["images"] == baseline["images"]
+    # The intent, the baseline and the attested digests are bound to the handoff digest and the reviewed contract.
+    for name, mutate, problem in (
+            ("handoff.json", lambda d: d.update(intent="NORMAL_FORWARD_RELEASE"), "UNITS_MISMATCH"),
+            ("release-plan.json", lambda d: d.update(rollback_baseline="p0-unknown"), "PLAN_REFUSED"),
+            ("image-manifest.json", lambda d: d["images"]["streaming-sinks"].update(
+                digest_ref=d["images"]["streaming-sinks"]["digest_ref"][:-1] + "0"), "SCAN_DIGEST_MISMATCH"),
+            ("image-manifest.json", lambda d: d["images"]["flink-block-a"].pop("attested_baseline"), "SHA_MISMATCH")):
+        copy_dir = tmp_path / f"forged-{name}-{problem}"
+        shutil.copytree(out, copy_dir)
+        _, problems = release_handoff.verify(copy_dir, forged(copy_dir, name, mutate), head_sha=SHA, **target)
+        assert problem in " ".join(problems), problems
+    # The P1 images get no scan exemption: a finding whose exception expired stops the release.
+    sources = handoff_sources(tmp_path / "vulnerable", **kwargs)
+    manifest_data = json.loads(sources["image-manifest.json"].read_text())
+    scan = scan_verdict(SHA, manifest_data, verdict="VULNERABLE")
+    scan["images"]["flink-block-a"].update(status="VULNERABLE", expired_exceptions=[{"id": "CVE-1", "package": "p"}])
+    sources["image-scan.json"].write_text(json.dumps(scan))
+    with pytest.raises(release_handoff.HandoffError, match="SCAN_NOT_PASSED"):
+        release_handoff.build(tmp_path / "vulnerable" / "handoff", sources)
+
+
+def test_single_owner_streaming_handoff_is_recorded_as_such_and_bound_to_the_digest(tmp_path) -> None:
+    from scripts.ci import streaming_identity
+
+    kwargs = dict(branch="release/streaming", components=("streaming",), identity=streaming_identity.PRINCIPAL,
+                  context=streaming_identity.CONTEXT, image_names=("flink-block-a", "streaming-sinks"), approver="dev-a")
+    target = dict(production_context=streaming_identity.CONTEXT, production_identity=streaming_identity.PRINCIPAL)
+    out, digest = made_handoff(tmp_path / "ok", **kwargs)
+    handoff, problems = release_handoff.verify(out, digest, head_sha=SHA, **target)
+    assert problems == []
+    assert handoff["approval"] == {"triggered_by": "dev-a", "production_approved_by": "dev-a", "mode": "SINGLE_OWNER"}
+    for name, mutate in (("handoff.json", lambda d: d["approval"].update(mode="TWO_PERSON")),
+                         ("handoff.json", lambda d: d.update(release_branch="release/coordinator")),
+                         ("release-plan.json", lambda d: d.update(approval_mode="TWO_PERSON"))):
+        copy_dir = tmp_path / f"forged-{len(list(tmp_path.iterdir()))}"
+        shutil.copytree(out, copy_dir)
+        _, problems = release_handoff.verify(copy_dir, forged(copy_dir, name, mutate), head_sha=SHA, **target)
+        assert any(p.startswith(("APPROVAL", "PLAN_REFUSED")) for p in problems), problems
 
 
 def test_wrong_sha_target_identity_or_snapshot_are_refused(tmp_path) -> None:

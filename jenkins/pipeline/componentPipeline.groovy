@@ -1,7 +1,9 @@
 // Shared EDAI-2 pipeline: CI for the changed components, then (only when explicitly approved)
 // a release of one release group: plan -> build or reuse images -> scan -> rehearsal, and an
-// optional, separately approved production promotion. All policy lives in scripts/ci/*.py;
-// this file only orders the stages and passes Jenkins parameters through.
+// optional, separately approved production promotion: an operator handoff (owner decision D1), or,
+// for a group whose executor is jenkins (release/streaming only), a Jenkins-executed release as the
+// restricted streaming identity. All policy lives in scripts/ci/*.py; this file only orders the
+// stages and passes Jenkins parameters through.
 def run(Map configuration) {
   String profile = configuration.get('profile', 'platform')
   // Job DSL owns parameter definitions. Running the properties step here replaced the
@@ -20,13 +22,11 @@ def run(Map configuration) {
         string(name: 'KUBE_CONTEXT', defaultValue: '', description: 'Explicit context; the kubeconfig default is never used'),
         string(name: 'IMAGE_MANIFEST', defaultValue: '', description: 'Reviewed immutable image manifest; empty builds or reuses images with Cloud Build'),
         choice(name: 'REGISTRY_LOOKUP', choices: ['required', 'off'], description: 'Artifact Registry lookup for image reuse and digest readback'),
-        booleanParam(name: 'PROMOTE_TO_PRODUCTION', defaultValue: false, description: 'After a passing rehearsal, take the separate production approval and archive the operator handoff (Jenkins never deploys production)'),
+        booleanParam(name: 'PROMOTE_TO_PRODUCTION', defaultValue: false, description: 'After a passing rehearsal, take the separate production approval and archive the handoff; Jenkins executes it only for release/streaming (D1 exception), every other group goes to the operator'),
         string(name: 'PRODUCTION_KUBE_CONTEXT', defaultValue: '', description: 'Name of the approved production target context (recorded in the handoff; no credentials)'),
-        string(name: 'PRODUCTION_IDENTITY', defaultValue: '', description: 'Exact Kubernetes principal approved to deploy, e.g. system:serviceaccount:ewallet-ci:ewallet-cicd-agent-release (owner decision D1; verified by SelfSubjectReview)'),
-        string(name: 'PROMPT_REGISTRY_URL', defaultValue: 'http://prompt-registry-agentregistry.ewallet-prompts.svc.cluster.local:12121', description: 'Prompt Management gate (agentregistry)'),
-        string(name: 'STREAMING_SERVICE_ACCOUNT', defaultValue: '', description: 'Streaming campaign identity in ewallet-ci'),
-        string(name: 'FEAST_SNAPSHOT_ID', defaultValue: '', description: 'Streaming campaign Feast snapshot id'),
-        string(name: 'FEATURE_RUN_ID', defaultValue: '', description: 'Streaming campaign feature run id')
+        string(name: 'ROLLBACK_BASELINE', defaultValue: '', description: 'release/streaming only: id of the attested baseline (jenkins/cd/streaming-production.contract.json baselines) an explicit rollback release targets; empty for a normal release'),
+        string(name: 'PRODUCTION_IDENTITY', defaultValue: '', description: 'Exact Kubernetes principal approved to deploy, e.g. system:serviceaccount:ewallet-ci:ewallet-cicd-agent-release (operator) or system:serviceaccount:ewallet-ci:ewallet-cicd-streaming-release (release/streaming); verified by SelfSubjectReview'),
+        string(name: 'PROMPT_REGISTRY_URL', defaultValue: 'http://prompt-registry-agentregistry.ewallet-prompts.svc.cluster.local:12121', description: 'Prompt Management gate (agentregistry)')
       ])
     ])
   }
@@ -134,8 +134,14 @@ def run(Map configuration) {
         }
 
         String imageManifest = params.IMAGE_MANIFEST ?: "${evidenceDir}/image-manifest.json"
+        // An explicit attested baseline rollback (release/streaming only, release_policy decides): its images
+        // are the reviewed contract's baseline pair, so nothing is built and no manifest is supplied.
+        String rollbackBaseline = params.ROLLBACK_BASELINE ?: ''
+        if (rollbackBaseline && params.IMAGE_MANIFEST) {
+          error('ROLLBACK_BASELINE and IMAGE_MANIFEST are exclusive: a rollback targets only the attested baseline images')
+        }
         stage('Plan release units') {
-          withEnv(["RELEASE_PROFILE=${profile}", "RELEASE_BRANCH_REF=${params.RELEASE_BRANCH ?: ''}", "TRIGGERED_BY=${triggeredBy}"]) {
+          withEnv(["RELEASE_PROFILE=${profile}", "RELEASE_BRANCH_REF=${params.RELEASE_BRANCH ?: ''}", "TRIGGERED_BY=${triggeredBy}", "ROLLBACK_BASELINE_ID=${rollbackBaseline}"]) {
             sh """#!/usr/bin/env bash
               set -euo pipefail
               test -n "$KUBE_CONTEXT"
@@ -144,7 +150,7 @@ def run(Map configuration) {
                 --approved-by "\$RELEASE_APPROVED_BY" --triggered-by "\$TRIGGERED_BY" \\
                 --branch "\$RELEASE_BRANCH_REF" --git-sha "$EXPECTED_GIT_SHA" \\
                 --environment "$ENVIRONMENT" --kube-context "$KUBE_CONTEXT" \\
-                --image-manifest '${imageManifest}' \\
+                --image-manifest '${imageManifest}' --rollback-baseline "\$ROLLBACK_BASELINE_ID" \\
                 --evidence-dir '${evidenceDir}/release' --output '${evidenceDir}/release-request.json'
               python3 -m scripts.ci.release_policy --root "$WORKSPACE" images \\
                 --request '${evidenceDir}/release-request.json' --output '${evidenceDir}/release-images.json'
@@ -152,7 +158,15 @@ def run(Map configuration) {
           }
         }
 
-        if (!params.IMAGE_MANIFEST) {
+        if (rollbackBaseline) {
+          stage('Attested baseline images') {
+            sh """#!/usr/bin/env bash
+              set -euo pipefail
+              python3 -m scripts.ci.release_policy --root "$WORKSPACE" baseline-manifest \\
+                --request '${evidenceDir}/release-request.json' --output '${imageManifest}'
+            """
+          }
+        } else if (!params.IMAGE_MANIFEST) {
           stage('Build or reuse images (Cloud Build)') {
             sh """#!/usr/bin/env bash
               set -euo pipefail
@@ -175,14 +189,8 @@ def run(Map configuration) {
         }
 
         stage('Rehearse release units') {
-          // Only the units of this release read these: the Prompt Management gate the registry URL,
-          // the streaming campaign its dedicated identity and its owner-supplied campaign ids.
-          withEnv([
-            "PROMPT_REGISTRY_URL=${params.PROMPT_REGISTRY_URL ?: ''}",
-            "STREAMING_SERVICE_ACCOUNT=${params.STREAMING_SERVICE_ACCOUNT ?: ''}",
-            "FEAST_SNAPSHOT_ID=${params.FEAST_SNAPSHOT_ID ?: ''}",
-            "FEATURE_RUN_ID=${params.FEATURE_RUN_ID ?: ''}"
-          ]) {
+          // Only the Prompt Management gate reads the registry URL.
+          withEnv(["PROMPT_REGISTRY_URL=${params.PROMPT_REGISTRY_URL ?: ''}"]) {
             sh """#!/usr/bin/env bash
               set -euo pipefail
               python3 -m scripts.ci.release_policy --root "$WORKSPACE" build \
@@ -196,22 +204,26 @@ def run(Map configuration) {
 
         if (params.PROMOTE_TO_PRODUCTION) {
           stage('Production approval') {
+            // Owner decision P2-C D1: release/streaming allows the single owner who triggered the build to answer
+            // this manual step (recorded as SINGLE_OWNER by release_policy); every other group needs a distinct approver.
+            boolean singleOwner = params.RELEASE_BRANCH == 'release/streaming'
             String productionApprover = input(
-              message: "Promote ${params.EXPECTED_GIT_SHA} (${params.RELEASE_BRANCH}) to PRODUCTION with ${params.PRODUCTION_IDENTITY ?: '(no identity)'}?",
+              message: "${singleOwner ? 'SINGLE-OWNER approval (not two-person): ' : ''}Promote ${params.EXPECTED_GIT_SHA} (${params.RELEASE_BRANCH}) to PRODUCTION with ${params.PRODUCTION_IDENTITY ?: '(no identity)'}${rollbackBaseline ? ' as a ROLLBACK to the attested baseline ' + rollbackBaseline : ''}?",
               ok: 'Approve production handoff',
               submitterParameter: 'APPROVED_BY'
             )
-            if (!productionApprover || productionApprover == triggeredBy) {
+            if (!productionApprover || !triggeredBy || (productionApprover == triggeredBy && !singleOwner)) {
               error('Production approval must come from someone other than the person who triggered the build')
             }
             env.PRODUCTION_APPROVED_BY = productionApprover
           }
 
-          stage('Prepare operator handoff') {
+          stage('Prepare production handoff') {
             // Jenkins holds no production identity (owner decision D1): it plans the approved production
             // release and hands it to the operator, who verifies the handoff and runs the transaction
-            // (docs/edai2/cicd/CICD_ARCHITECTURE.md §10). Nothing in production changes here.
-            withEnv(["RELEASE_PROFILE=${profile}", "RELEASE_BRANCH_REF=${params.RELEASE_BRANCH ?: ''}", "TRIGGERED_BY=${triggeredBy}"]) {
+            // (docs/edai2/cicd/CICD_ARCHITECTURE.md §10). Nothing in production changes here. The same
+            // immutable handoff is what Jenkins itself executes for release/streaming (next stage).
+            withEnv(["RELEASE_PROFILE=${profile}", "RELEASE_BRANCH_REF=${params.RELEASE_BRANCH ?: ''}", "TRIGGERED_BY=${triggeredBy}", "ROLLBACK_BASELINE_ID=${rollbackBaseline}"]) {
               sh """#!/usr/bin/env bash
                 set -euo pipefail
                 test -n "$PRODUCTION_KUBE_CONTEXT"
@@ -221,7 +233,7 @@ def run(Map configuration) {
                   --stage production --production-identity "$PRODUCTION_IDENTITY" \\
                   --branch "\$RELEASE_BRANCH_REF" --git-sha "$EXPECTED_GIT_SHA" \\
                   --environment "$ENVIRONMENT" --kube-context "$PRODUCTION_KUBE_CONTEXT" \\
-                  --image-manifest '${imageManifest}' \\
+                  --image-manifest '${imageManifest}' --rollback-baseline "\$ROLLBACK_BASELINE_ID" \\
                   --evidence-dir '${evidenceDir}/production' --output '${evidenceDir}/production-request.json'
                 python3 -m scripts.ci.release_policy --root "$WORKSPACE" build \\
                   --request '${evidenceDir}/production-request.json' --image-manifest '${imageManifest}' \\
@@ -235,7 +247,30 @@ def run(Map configuration) {
                   --source-metadata '${evidenceDir}/source-metadata.txt' > '${evidenceDir}/handoff-digest.txt'
               """
             }
-            String digestLine = readFile("${evidenceDir}/handoff-digest.txt").trim()
+          }
+          String digestLine = readFile("${evidenceDir}/handoff-digest.txt").trim()
+          String productionExecutor = sh(returnStdout: true, script: """#!/usr/bin/env bash
+            set -euo pipefail
+            python3 -m scripts.ci.release_policy --root "$WORKSPACE" executor --branch '${params.RELEASE_BRANCH}'
+          """).trim()
+          if (productionExecutor == 'jenkins') {
+            stage('Execute streaming production release') {
+              // D1 exception, release/streaming only: the dispatcher verifies the handoff as an operator
+              // would (digest, SHA chain, CI, scan, approvals, plan), refuses any other group, mints the
+              // restricted streaming release identity, takes the release lock and runs the stateful executor.
+              String handoffDigest = (digestLine =~ /sha256=([0-9a-f]{64})/)[0][1]
+              withEnv(["PROMOTION_APPROVED=yes", "HANDOFF_SHA256=${handoffDigest}"]) {
+                sh """#!/usr/bin/env bash
+                  set -euo pipefail
+                  scripts/ci/deploy_release.sh --jenkins --execute \\
+                    --plan '${evidenceDir}/handoff/release-plan.json' --handoff '${evidenceDir}/handoff' \\
+                    --handoff-sha256 "\$HANDOFF_SHA256" --production-identity "$PRODUCTION_IDENTITY" \\
+                    --evidence-dir '${evidenceDir}/production-release'
+                """
+              }
+              currentBuild.description = "STREAMING RELEASE_COMPLETE ${params.EXPECTED_GIT_SHA.take(12)}"
+            }
+          } else {
             currentBuild.description = "READY_FOR_OPERATOR_PROMOTION ${params.EXPECTED_GIT_SHA.take(12)}"
             echo "RELEASE_STATUS READY_FOR_OPERATOR_PROMOTION (production NOT deployed by Jenkins) ${digestLine}"
           }

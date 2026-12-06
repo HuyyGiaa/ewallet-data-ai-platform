@@ -1,0 +1,126 @@
+# JobManager as a StatefulSet PROPOSAL (NOT APPROVED, NOT APPLIED; P2-B, rubric row 36).
+# Why: the Jenkins streaming release runs the Flink CLI/REST and the Kafka offset readback inside the
+# JobManager (REST 8081 admits no network peer, CVE-2026-35194). RBAC can limit pods/exec to one Pod
+# only by its exact name, and a Deployment's Pod name is random, so the only exec grant that works
+# with the Deployment is namespace-wide, into every ml-platform Pod (Feature API, MLflow, the CDC
+# PostgreSQL). A StatefulSet with one replica always names its Pod streaming-flink-jobmanager-0.
+# Measured on a Kubernetes 1.37 API server (P2-B): Role pods/exec resourceNames
+# [streaming-flink-jobmanager-0] allows exactly that Pod and denies every other name. Tested
+# alternative kept as a fallback: namespace-wide exec narrowed by a ValidatingAdmissionPolicy on
+# CONNECT pods/exec (works on 1.37), rejected because it also needs namespace-wide pods get/list and a
+# cluster-scoped policy whose removal silently widens the grant.
+#
+# Only the controller changes. Same labels (Service streaming-flink-jobmanager, NetworkPolicy
+# streaming-flink-jobmanager-ingress and the TaskManagers select by label), same Pod template as the
+# Deployment in streaming-runtime.yaml.tmpl (tests/ci/test_streaming_release.py compares them), same
+# image digest, same HA cluster id: with Kubernetes HA the TaskManagers find the leader through the
+# leader ConfigMaps, not through the Pod name, and checkpoints/savepoints in GCS are untouched.
+# The governing headless Service is new and selects the same Pod (no ports are opened by it).
+#
+# Migration (owner step at the start of P2-C, never by the release executor). Pre-condition: both P1
+# jobs are stopped with a savepoint (the sleeping cluster: P1 sleep savepoints features/savepoint-4ce065-…
+# and cdc-landing/savepoint-993918-…, taken with `flink stop --savepointPath`, no --drain), so the HA
+# job store is empty and no JobManager recovers a job by itself. L=app.kubernetes.io/name=streaming-flink-jobmanager
+#   0. on the old JobManager: GET /jobs/overview shows no non-terminal job (else stop it with a savepoint first)
+#   1. kubectl -n ml-platform scale deploy/streaming-flink-jobmanager --replicas=0
+#      kubectl -n ml-platform wait --for=delete pod -l $L --timeout=300s
+#      (never two JobManagers contending for the HA ConfigMaps; the Service, the NetworkPolicy and the
+#      TaskManagers select by this label, so both controllers must never run a Pod at once)
+#   2. envsubst < this file | kubectl apply -f -
+#      kubectl -n ml-platform wait --for=condition=Ready pod/streaming-flink-jobmanager-0 --timeout=600s
+#      REST /overview through exec into -0: the TaskManager registered, all slots free, no job
+#   3. resume the landing job, then the feature job, from the recorded savepoints on the P1 image (runbook
+#      C_DATA_PLATFORM_RUNBOOK.md §0.2, exec into -0); verify RUNNING, restored path, a checkpoint after the
+#      restore, committed source offsets >= the pre-sleep ones
+#   4. after P2-C acceptance (R1/R2): kubectl -n ml-platform delete deploy/streaming-flink-jobmanager
+# Rollback before step 4: stop any job on -0 with a savepoint; kubectl -n ml-platform scale
+# sts/streaming-flink-jobmanager --replicas=0 and wait --for=delete pod -l $L; scale the Deployment back
+# to 1; resume the jobs from the newest savepoints (those of the stop on -0, else the recorded ones).
+# Never run step 1/2 while a job runs: a JobManager started with a stored job graph would restore it alone.
+apiVersion: v1
+kind: Service
+metadata:
+  name: streaming-flink-jobmanager-headless
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+  annotations: {ewallet.io/status: proposed-not-applied}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/name: streaming-flink-jobmanager}
+  ports:
+    - {name: rpc, port: 6123}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: streaming-flink-jobmanager
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+  annotations: {ewallet.io/status: proposed-not-applied}
+spec:
+  serviceName: streaming-flink-jobmanager-headless
+  replicas: 1
+  # One replica, RollingUpdate (explicit; maxUnavailable defaults to 1): an image patch deletes -0 and
+  # recreates it only after the old Pod object is gone (a StatefulSet never runs two Pods of one
+  # ordinal), the Deployment's Recreate guarantee. podManagementPolicy only decides whether the
+  # controller waits for an unhealthy Pod before acting; it is not a rollback mechanism.
+  # Measured with a real kubelet, Kubernetes v1.37.0 (MaxUnavailableStatefulSet beta, on), P2-B final:
+  #   OrderedReady: a -0 that cannot pull, cannot start or never becomes Ready is NOT replaced when
+  #     the template is reverted (the "forced rollback" issue); status even reports
+  #     currentRevision == updateRevision while -0 still runs the broken revision.
+  #   Parallel: the revert deletes and recreates -0 on the previous revision (Ready after 4-35 s,
+  #     the default 30 s grace period included); never more than one JobManager Pod.
+  #   Either policy: a -0 stuck Terminating (lost node, finalizer) is never replaced automatically.
+  # The executor therefore never trusts the patch or the revision fields: rollback success needs the
+  # ready/updated counts, Pod -0 Ready on the previous digest, the jobs RUNNING from the release
+  # savepoints and a checkpoint after the restore; otherwise ROLLBACK_FAILED with the procedure below.
+  # GKE runs another version: P2-C preflight records it and repeats this test before migrating.
+  #
+  # Failed-rollout recovery (owner, own identity; the release identity may not delete Pods). The
+  # journal's recovery plan (streaming-recovery.jobmanager) lists the same steps:
+  #   1. no release holds the lock; template image = the journal's previous_image (else image-only
+  #      JSON patch, test uid + test image); read currentRevision/updateRevision, Pod -0 revision,
+  #      imageID, deletionTimestamp, node
+  #   2. -0 not at updateRevision and not Ready: kubectl -n ml-platform delete pod
+  #      streaming-flink-jobmanager-0 (graceful); stuck Terminating: force only after proving its
+  #      container no longer runs (never two JobManagers)
+  #   3. keep the HA ConfigMaps (cluster-id ewallet-streaming), checkpoints and savepoints; no offset reset
+  #   4. -0 Ready on previous_image; REST /overview through exec: TaskManager registered, no job
+  #   5. resume features then cdc-landing from the journal's release savepoints (never
+  #      --allowNonRestoredState); verify RUNNING, restored path, a checkpoint after the restore,
+  #      committed source offsets at or beyond the boundary, one feature-writer member
+  podManagementPolicy: Parallel
+  updateStrategy: {type: RollingUpdate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: streaming-flink-jobmanager}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: streaming-flink-jobmanager, app.kubernetes.io/part-of: ewallet-streaming}
+    spec:
+      serviceAccountName: ${FLINK_KSA}
+      nodeSelector: {iam.gke.io/gke-metadata-server-enabled: "true"}
+      containers:
+        - name: jobmanager
+          image: ${FLINK_IMAGE}
+          # With Kubernetes HA the JobManager advertises its Pod IP; TaskManagers find it via the leader ConfigMap.
+          args: ["jobmanager", "$(POD_IP)"]
+          env:
+            - name: POD_IP
+              valueFrom: {fieldRef: {apiVersion: v1, fieldPath: status.podIP}}
+          envFrom:
+            - configMapRef: {name: streaming-flink}
+          ports:
+            - {containerPort: 6123}
+            - {containerPort: 6124}
+            - {containerPort: 8081}
+          readinessProbe:
+            httpGet: {path: /overview, port: 8081}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 250m, memory: 1280Mi}
+            limits: {cpu: "1", memory: 1280Mi}
+          volumeMounts:
+            - {name: flink-data, mountPath: /flink-data}  # io.tmp.dirs: blob store, web uploads
+      volumes:
+        - name: flink-data
+          emptyDir: {sizeLimit: 1Gi}

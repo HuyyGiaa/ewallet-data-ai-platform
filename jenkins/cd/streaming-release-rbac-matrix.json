@@ -1,0 +1,346 @@
+{
+ "subject": "system:serviceaccount:ewallet-ci:ewallet-cicd-streaming-release",
+ "rows": [
+  {
+   "namespace": "ml-platform",
+   "verb": "get",
+   "resource": "statefulsets.apps",
+   "name": "streaming-flink-jobmanager",
+   "after": true,
+   "why": "read uid, image, rollout status"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "patch",
+   "resource": "statefulsets.apps",
+   "name": "streaming-flink-jobmanager",
+   "after": true,
+   "why": "image-only JSON patch; the release receipt annotation after a verified release"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "get",
+   "resource": "deployments.apps",
+   "name": "streaming-flink-taskmanager",
+   "after": true,
+   "why": "read uid, image, rollout status"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "patch",
+   "resource": "deployments.apps",
+   "name": "streaming-flink-taskmanager",
+   "after": true,
+   "why": "image-only JSON patch"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "get",
+   "resource": "deployments.apps",
+   "name": "feature-writer",
+   "after": true,
+   "why": "read uid, image, strategy, bindings"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "patch",
+   "resource": "deployments.apps",
+   "name": "feature-writer",
+   "after": true,
+   "why": "image-only JSON patch"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "get",
+   "resource": "pods",
+   "name": "streaming-flink-jobmanager-0",
+   "after": true,
+   "why": "running digest (imageID) and readiness"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "create",
+   "resource": "pods",
+   "name": "streaming-flink-jobmanager-0",
+   "after": true,
+   "why": "Flink CLI/REST and Kafka readback (exec)",
+   "subresource": "exec"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "get",
+   "resource": "pods",
+   "name": "streaming-flink-jobmanager-0",
+   "after": true,
+   "why": "exec over WebSocket",
+   "subresource": "exec"
+  },
+  {
+   "namespace": "ewallet-cicd",
+   "verb": "get",
+   "resource": "leases.coordination.k8s.io",
+   "name": "release-lock-streaming-production",
+   "after": true,
+   "why": "read the release lock holder"
+  },
+  {
+   "namespace": "ewallet-cicd",
+   "verb": "create",
+   "resource": "leases.coordination.k8s.io",
+   "name": "",
+   "after": true,
+   "why": "take the release lock"
+  },
+  {
+   "namespace": "ewallet-cicd",
+   "verb": "update",
+   "resource": "leases.coordination.k8s.io",
+   "name": "release-lock-streaming-production",
+   "after": true,
+   "why": "renew the release lock"
+  },
+  {
+   "namespace": "ewallet-cicd",
+   "verb": "delete",
+   "resource": "leases.coordination.k8s.io",
+   "name": "release-lock-streaming-production",
+   "after": true,
+   "why": "release the lock"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "create",
+   "resource": "pods",
+   "name": "streaming-flink-jobmanager-7d9f8c6b5-abcde",
+   "after": false,
+   "why": "a Deployment Pod name: no namespace-wide exec",
+   "subresource": "exec"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "create",
+   "resource": "pods",
+   "name": "fraud-api-0",
+   "after": false,
+   "why": "no exec into other workloads",
+   "subresource": "exec"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "create",
+   "resource": "pods",
+   "name": "cdc-postgres-0",
+   "after": false,
+   "why": "no exec into the CDC source database",
+   "subresource": "exec"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "delete",
+   "resource": "pods",
+   "name": "streaming-flink-jobmanager-0",
+   "after": false,
+   "why": "no Pod deletion: a JobManager Pod the controller does not replace is an owner recovery"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "create",
+   "resource": "pods",
+   "name": "streaming-flink-jobmanager-0",
+   "after": false,
+   "why": "no attach",
+   "subresource": "attach"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "create",
+   "resource": "pods",
+   "name": "streaming-flink-jobmanager-0",
+   "after": false,
+   "why": "no port-forward to REST 8081",
+   "subresource": "portforward"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "list",
+   "resource": "pods",
+   "name": "",
+   "after": false,
+   "why": "no Pod specs of other workloads"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "create",
+   "resource": "pods",
+   "name": "",
+   "after": false,
+   "why": "no Pod creation (would borrow any ServiceAccount)"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "create",
+   "resource": "jobs.batch",
+   "name": "",
+   "after": false,
+   "why": "no Job creation"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "get",
+   "resource": "secrets",
+   "name": "",
+   "after": false,
+   "why": "no Secret read"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "get",
+   "resource": "configmaps",
+   "name": "streaming-flink",
+   "after": false,
+   "why": "runtime configuration is not a release (C4)"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "patch",
+   "resource": "configmaps",
+   "name": "streaming-flink",
+   "after": false,
+   "why": "runtime configuration is not a release (C4)"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "patch",
+   "resource": "statefulsets.apps",
+   "name": "streaming-redpanda",
+   "after": false,
+   "why": "no broker change"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "patch",
+   "resource": "deployments.apps",
+   "name": "streaming-flink-jobmanager",
+   "after": false,
+   "why": "the JobManager is the StatefulSet"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "patch",
+   "resource": "deployments.apps",
+   "name": "feature-api",
+   "after": false,
+   "why": "no serving change"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "delete",
+   "resource": "deployments.apps",
+   "name": "feature-writer",
+   "after": false,
+   "why": "no deletion"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "create",
+   "resource": "deployments.apps",
+   "name": "",
+   "after": false,
+   "why": "no second writer or new workload"
+  },
+  {
+   "namespace": "feature-store",
+   "verb": "create",
+   "resource": "pods",
+   "name": "redis-0",
+   "after": false,
+   "why": "no Redis DB0 access",
+   "subresource": "exec"
+  },
+  {
+   "namespace": "feature-store",
+   "verb": "get",
+   "resource": "secrets",
+   "name": "feast-online-redis",
+   "after": false,
+   "why": "no Redis credential"
+  },
+  {
+   "namespace": "ewallet-agents",
+   "verb": "patch",
+   "resource": "deployments.apps",
+   "name": "fraud-coordinator",
+   "after": false,
+   "why": "no Agent/LLM production authority"
+  },
+  {
+   "namespace": "ewallet-mcp",
+   "verb": "patch",
+   "resource": "deployments.apps",
+   "name": "feature-rag-mcp",
+   "after": false,
+   "why": "no Agent/LLM production authority"
+  },
+  {
+   "namespace": "ewallet-ci",
+   "verb": "create",
+   "resource": "serviceaccounts",
+   "name": "jenkins",
+   "after": false,
+   "why": "no token for another account",
+   "subresource": "token"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "escalate",
+   "resource": "roles.rbac.authorization.k8s.io",
+   "name": "",
+   "after": false,
+   "why": "no RBAC escalation"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "bind",
+   "resource": "roles.rbac.authorization.k8s.io",
+   "name": "",
+   "after": false,
+   "why": "no RBAC binding"
+  },
+  {
+   "namespace": "ml-platform",
+   "verb": "impersonate",
+   "resource": "serviceaccounts",
+   "name": "",
+   "after": false,
+   "why": "no impersonation"
+  },
+  {
+   "namespace": "",
+   "verb": "create",
+   "resource": "clusterrolebindings.rbac.authorization.k8s.io",
+   "name": "",
+   "after": false,
+   "why": "nothing cluster-scoped"
+  },
+  {
+   "namespace": "ewallet-ci",
+   "verb": "create",
+   "resource": "serviceaccounts",
+   "name": "ewallet-cicd-streaming-release",
+   "subresource": "token",
+   "after": true,
+   "why": "mint the release identity",
+   "subject": "system:serviceaccount:ewallet-ci:jenkins"
+  },
+  {
+   "namespace": "ewallet-ci",
+   "verb": "create",
+   "resource": "serviceaccounts",
+   "name": "ewallet-cicd-agent-release",
+   "subresource": "token",
+   "after": false,
+   "why": "D1: no Agent production identity",
+   "subject": "system:serviceaccount:ewallet-ci:jenkins"
+  }
+ ]
+}

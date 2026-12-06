@@ -66,15 +66,15 @@ class ReleaseRequestChainTests(unittest.TestCase):
         self.assertIn("--contract jenkins/cd/mcp-servers.contract.json", lines[0])
         self.assertNotIn("deploy_atomic", result["dispatch"])
 
-    def test_streaming_release_chain_runs_the_image_smoke_then_the_campaign(self) -> None:
+    def test_streaming_release_chain_rehearses_the_image_smoke_and_builds_both_images(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             result = self.chain(Path(tmp), "release/streaming", ["streaming"], ["flink-block-a", "streaming-sinks"],
                                 profile="platform")  # edai2-cd-streaming runs the platform Jenkinsfile
+        self.assertEqual(["flink-block-a", "streaming-sinks"], result["images"]["images"])
         lines = [line for line in result["dispatch"].splitlines() if line.startswith("DRY RUN:")]
-        self.assertEqual(2, len(lines))
+        self.assertEqual(1, len(lines))
         self.assertIn("scripts.ci.bounded_cd --contract jenkins/cd/streaming.contract.json", lines[0])
-        self.assertIn("scripts.ci.streaming_verify", lines[1])
-        self.assertIn(f"--image streaming-sinks={ref('streaming-sinks')}", lines[1])
+        self.assertNotIn("streaming-sinks", lines[0])
 
     def test_empty_approver_is_not_owner_approval(self) -> None:
         from scripts.ci.release_request import build_request

@@ -1,0 +1,117 @@
+# Streaming production release identity PROPOSAL (NOT APPROVED, NOT APPLIED; P2-B, rubric row 36).
+# Owner decision P2-A: Jenkins may execute the streaming production release (D1 exception for
+# release/streaming only) as this ServiceAccount, through scripts/ci/streaming_release.py.
+# Agent/LLM production keeps the operator handoff (D1); Jenkins can mint tokens for this one account.
+#
+# Every grant is one call the executor makes (jenkins/cd/streaming-release-rbac-matrix.json lists the
+# allowed and the denied calls; scripts/ci/rbac_matrix.py --matrix checks them with kubectl auth can-i):
+#
+#   apps/statefulsets  get, patch   streaming-flink-jobmanager      image patch (test uid, test image); the
+#                                                                   release receipt annotation (test uid)
+#   apps/deployments   get, patch   streaming-flink-taskmanager,    image patch, rollout readback
+#                                   feature-writer
+#   pods               get          streaming-flink-jobmanager-0    image, readiness, restarts
+#   pods/exec          create, get  streaming-flink-jobmanager-0    Flink CLI/REST (localhost:8081), Kafka
+#                                                                   offsets (AdminClient, read-only)
+#   leases (ewallet-cicd) get, create, update, delete               release locks (scripts/ci/release_lock.py)
+#
+# Exact resourceNames everywhere except Lease create, which Kubernetes cannot restrict by name.
+# Exec is limited to the JobManager because it needs a stable Pod name: the JobManager becomes the
+# StatefulSet of streaming-jobmanager-statefulset.proposed.yaml (owner decision pending). With the
+# current Deployment the Pod name is random, and the only exec grant that works is namespace-wide,
+# which this proposal refuses; the executor also refuses to run with it (exec on any other Pod
+# name must be denied, checked by SelfSubjectAccessReview before any mutation).
+# Not granted: Secrets, ConfigMaps, Services, Jobs, Pod create, pods list, any other workload, the
+# feature-store namespace (Redis DB 0), any cluster-scoped resource, and any Agent/LLM namespace.
+# Residual risk: exec into the JobManager runs code as KSA flink-streaming, which can write (and
+# delete) under the Flink state prefix in GCS; the executor never deletes, and bucket soft delete
+# must be verified before P2-C.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ewallet-cicd-streaming-release
+  namespace: ewallet-ci
+  annotations: {ewallet.io/status: proposed-not-applied}
+automountServiceAccountToken: false
+---
+# Jenkins (ewallet-ci/jenkins) may request tokens for this one account only (TokenRequest,
+# scripts/ci/streaming_identity.py). Distinct from the historical campaign identity
+# ewallet-cicd-streaming (streaming-cd-identity.proposed.yaml), which no release unit uses.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jenkins-mints-streaming-release-token
+  namespace: ewallet-ci
+  annotations: {ewallet.io/status: proposed-not-applied}
+rules:
+- apiGroups: ['']
+  resources: [serviceaccounts/token]
+  resourceNames: [ewallet-cicd-streaming-release]
+  verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-mints-streaming-release-token
+  namespace: ewallet-ci
+  annotations: {ewallet.io/status: proposed-not-applied}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: jenkins-mints-streaming-release-token}
+subjects:
+- {kind: ServiceAccount, name: jenkins, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: streaming-release
+  namespace: ml-platform
+  annotations: {ewallet.io/status: proposed-not-applied}
+rules:
+- apiGroups: [apps]
+  resources: [statefulsets]
+  resourceNames: [streaming-flink-jobmanager]
+  verbs: [get, patch]
+- apiGroups: [apps]
+  resources: [deployments]
+  resourceNames: [streaming-flink-taskmanager, feature-writer]
+  verbs: [get, patch]
+- apiGroups: ['']
+  resources: [pods]
+  resourceNames: [streaming-flink-jobmanager-0]
+  verbs: [get]
+# kubectl exec opens a WebSocket (GET) and falls back to SPDY (POST); both verbs, one Pod.
+- apiGroups: ['']
+  resources: [pods/exec]
+  resourceNames: [streaming-flink-jobmanager-0]
+  verbs: [create, get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: streaming-release
+  namespace: ml-platform
+  annotations: {ewallet.io/status: proposed-not-applied}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: streaming-release}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-streaming-release, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: streaming-release-locks
+  namespace: ewallet-cicd
+  annotations: {ewallet.io/status: proposed-not-applied}
+rules:
+- apiGroups: [coordination.k8s.io]
+  resources: [leases]
+  verbs: [get, create, update, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: streaming-release-locks
+  namespace: ewallet-cicd
+  annotations: {ewallet.io/status: proposed-not-applied}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: streaming-release-locks}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-streaming-release, namespace: ewallet-ci}
