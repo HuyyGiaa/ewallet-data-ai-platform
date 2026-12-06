@@ -276,6 +276,9 @@ class BootstrapProvenance:
         return provenance
 
 
+ANCHOR_MERGE_ROWS = 2_000_000
+
+
 class DeltaSilverBootstrapReader:
     """Concrete Delta/GCS reader; credentials are supplied by the runtime."""
 
@@ -334,6 +337,43 @@ class DeltaSilverBootstrapReader:
         )
         for batch in scanner.to_batches():
             yield from batch.to_pylist()
+
+    def pre_window_account_anchors(self, replay_start: datetime) -> dict[str, datetime]:
+        """Latest transaction time per account before ``replay_start``, aggregated in Arrow.
+
+        Same result as ``SilverBootstrapAdapter.account_anchors(pre_window_rows(...))``,
+        without building a Python event per historical row (the 5 GB history is about
+        18.6 million rows): only ``account_id`` and ``timestamp`` are read.
+        """
+        import pyarrow as pa
+        import pyarrow.dataset as ds
+
+        start = _timestamp(replay_start, "replay_start")
+        scanner = self._table(self.source.transactions_uri).to_pyarrow_dataset().scanner(
+            columns=["account_id", "timestamp"], filter=ds.field("timestamp") < start, batch_size=1_000_000)
+
+        def latest_per_account(tables):
+            return (pa.concat_tables(tables).group_by("account_id").aggregate([("timestamp", "max")])
+                    .select(["account_id", "timestamp_max"]).rename_columns(["account_id", "timestamp"]))
+
+        # The table has one small batch per file (10,118 files for 5 GB): buffer about
+        # ANCHOR_MERGE_ROWS rows before merging, or every tiny batch re-aggregates the
+        # whole running result.
+        latest, pending, pending_rows = None, [], 0
+        for batch in scanner.to_batches():
+            pending.append(pa.Table.from_batches([batch]))
+            pending_rows += batch.num_rows
+            if pending_rows >= ANCHOR_MERGE_ROWS:
+                latest = latest_per_account(([latest] if latest is not None else []) + pending)
+                pending, pending_rows = [], 0
+        if pending:
+            latest = latest_per_account(([latest] if latest is not None else []) + pending)
+        anchors: dict[str, datetime] = {}
+        for row in ([] if latest is None else latest.to_pylist()):
+            value = row["timestamp"]
+            anchors[str(row["account_id"])] = _timestamp(
+                value if value.tzinfo else value.replace(tzinfo=UTC), "timestamp")
+        return anchors
 
     def device_rows(self):
         dataset = self._table(self.source.devices_uri).to_pyarrow_dataset()

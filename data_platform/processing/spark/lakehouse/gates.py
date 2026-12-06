@@ -56,14 +56,19 @@ def silver_results(tables: Mapping[str, "DataFrame"]) -> list[ValidationResult]:
 
 
 def silver_relationship_results(
-    silver: Mapping[str, "DataFrame"], bronze_fraud_labels: "DataFrame | None"
+    silver: Mapping[str, "DataFrame"], bronze_fraud_labels: "DataFrame | None",
+    live_transaction_ids: "DataFrame | None" = None,
 ) -> list[ValidationResult]:
-    """The existing cross-table Silver rules (foreign keys, fraud-label coverage, merchant history)."""
+    """The existing cross-table Silver rules (foreign keys, fraud-label coverage, merchant history).
+
+    ``live_transaction_ids`` relaxes label coverage for live CDC transactions only
+    (incremental DP2); full runs pass ``None`` and keep the strict rules.
+    """
     from data_platform.quality.validate_silver import relationship_results
 
     return relationship_results(
         dict(silver), bronze_fraud_labels=bronze_fraud_labels, merchant_history=silver.get("merchant_history"),
-        include_fraud_labels="fraud_labels" in silver,
+        include_fraud_labels="fraud_labels" in silver, live_transaction_ids=live_transaction_ids,
     )
 
 

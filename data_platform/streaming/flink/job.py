@@ -54,16 +54,23 @@ def source_event_time_ms(payload: str | bytes) -> int:
 
 
 class SourceEventTimestampAssigner:
-    def __init__(self, benchmark_replay: bool = False) -> None:
+    def __init__(self, benchmark_replay: bool = False, bootstrap: bool = False) -> None:
         self.benchmark_replay = benchmark_replay
+        self.bootstrap = bootstrap
 
     def extract_timestamp(self, value, record_timestamp) -> int:
         if not self.benchmark_replay:
             try:
-                kind = json.loads(value).get("kind")
-            except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
-                kind = None
+                raw = json.loads(value)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                raw = None
+            kind = raw.get("kind") if isinstance(raw, dict) else None
             if kind in {"BENCHMARK_EVENT", "BENCHMARK_WATERMARK"}:
+                return SOURCE_NO_TIMESTAMP
+            # The bootstrap consumes only BOOTSTRAP envelopes; CDC on the raw topic is either
+            # already in the snapshot (skipped) or fails the job. Its event time must not move
+            # the watermark, or older BOOTSTRAP window events would be routed TOO_LATE.
+            if self.bootstrap and isinstance(raw, dict) and is_debezium_envelope(raw):
                 return SOURCE_NO_TIMESTAMP
         return source_event_time_ms(value)
 
@@ -114,7 +121,10 @@ def build_source_watermark_strategy(profile, mode: OperatingMode):
             Duration.of_millis(int(profile.event_time.idle_timeout.total_seconds() * 1000))
         )
     return strategy.with_timestamp_assigner(
-        SourceEventTimestampAssigner(benchmark_replay=mode is OperatingMode.BENCHMARK_REPLAY)
+        SourceEventTimestampAssigner(
+            benchmark_replay=mode is OperatingMode.BENCHMARK_REPLAY,
+            bootstrap=mode is OperatingMode.FIRST_DEPLOY_BOOTSTRAP,
+        )
     )
 
 
@@ -196,7 +206,9 @@ def _parse_operator(settings: RuntimeSettings):
         settings.cutover_iso if bootstrap_only else None,
         bootstrap_only=bootstrap_only,
         benchmark_replay=settings.mode is OperatingMode.BENCHMARK_REPLAY,
-        cdc_barrier_lsn=None if bootstrap_only else settings.cdc_barrier_lsn,
+        # Bootstrap skips CDC at or below the barrier (already in the snapshot) and still
+        # fails closed on any later change; the live job drops the same changes.
+        cdc_barrier_lsn=settings.cdc_barrier_lsn,
     )
 
 

@@ -3,12 +3,35 @@
 # offsets (data_platform/streaming/sinks/feature_writer.py). There is no separate
 # offline or online writer workload.
 #
-# Scaling: replicas share one consumer group, so Kafka assigns each partition of
-# the online topic to exactly one Pod; replicas above the partition count (12)
-# only idle. Offline idempotency is per partition (Delta app transaction
-# "<group>/<topic>/<partition>"), so restarts and reassignments replay safely.
-# Not deployed by this repository change; rendered and applied by the owner's
-# release path after acceptance.
+# Replicas: exactly 1. The writer also mirrors DP3 corrections to Redis
+# (OnlineCorrections, Feast skip_dedup write), which is only race-free while one
+# Pod owns every partition of the online topic; a second replica makes it skip
+# those passes (stat correction_passes_skipped). maxSurge 0 keeps one Pod during
+# a rollout. Offline idempotency is per partition (Delta app transaction
+# "<group>/<topic>/<partition>"), so restarts replay safely.
+# Write authority: the writer only inserts absent (entity, event_timestamp) keys
+# into the canonical tables and mirrors the stored row to Redis; DP3 owns
+# corrections (feature_writer.py docstring). Its durable state is the Kafka
+# consumer group offsets plus the Delta app-transaction versions (per partition,
+# and "<group>/online-corrections" per table for DP3 corrections), so a restart or
+# an image rollback resumes from the last committed batch without local state.
+# No HTTP endpoint exists, so there is no liveness probe: the process exits on
+# any sink failure and Kubernetes restarts it; readback is the consumer-group lag
+# and the feature tables' Delta versions.
+#
+# Render. Production (the canonical 5 GB dataset, recorded as rehearsal-5gb-v1, is the
+# only production dataset; the 100 GB dataset is retired):
+#   SINKS_IMAGE=<digest> BROKER=<host:port> LAKEHOUSE_ROOT=gs://<5 GB bucket>/lakehouse-v2
+#   ONLINE_REPO=/opt/ewallet/ai_platform/features/feast/online_repo
+#   ONLINE_REGISTRY_URI=gs://<5 GB bucket>/features/registries/rehearsal-5gb-v1/online/production-v1/registry.db
+#   EXECUTION_POLICY=production ONLINE_STORE_ID=canonical-online FEAST_REDIS_SECRET=feast-online-redis
+#   FEATURE_WRITER_KSA=feature-writer DATASET_VERSION=rehearsal-5gb-v1 GIT_SHA=<sha>
+#   REDIS_CAMPAIGN_ID= FEATURE_RUN_ID= SNAPSHOT_ID=   (empty under production)
+#   ESTIMATED_REDIS_BYTES=10000000                     (checked only under verification)
+# Isolated verification: EXECUTION_POLICY=verification ONLINE_STORE_ID=rehearsal-stream
+#   FEAST_REDIS_SECRET=feast-online-redis-stream and the three campaign values used for
+#   `online_operator claim` on the empty DB.
+#   envsubst < feature-writer.yaml.tmpl
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -19,7 +42,7 @@ metadata:
     app.kubernetes.io/component: feature-writer
     app.kubernetes.io/part-of: ewallet-block-a
 spec:
-  replicas: ${FEATURE_WRITER_REPLICAS}
+  replicas: 1
   strategy:
     type: RollingUpdate
     rollingUpdate: {maxUnavailable: 1, maxSurge: 0}
@@ -34,7 +57,7 @@ spec:
         app.kubernetes.io/component: feature-writer
         app.kubernetes.io/part-of: ewallet-block-a
     spec:
-      serviceAccountName: training
+      serviceAccountName: ${FEATURE_WRITER_KSA}
       terminationGracePeriodSeconds: 60
       nodeSelector:
         iam.gke.io/gke-metadata-server-enabled: "true"
@@ -52,8 +75,27 @@ spec:
             - --bootstrap-servers=${BROKER}
             - --lakehouse-root=${LAKEHOUSE_ROOT}
             - --feast-repo=${ONLINE_REPO}
+            - --correction-seconds=60
           env:
             - {name: EWALLET_FEAST_REGISTRY, value: "${ONLINE_REGISTRY_URI}"}
+            # Online Store binding, checked at start (prepare_online_boundary ->
+            # online_operator._authorized_target): Secret name, host, port, DB and dataset
+            # must match ONLINE_STORE_BINDINGS[ONLINE_STORE_ID] or the writer exits before
+            # any write. canonical-online (DB 0, production policy) admits only the canonical
+            # 5 GB dataset; rehearsal-stream (DBs 8-15) needs a campaign owner marker.
+            - {name: EWALLET_EXECUTION_POLICY, value: "${EXECUTION_POLICY}"}
+            - {name: EWALLET_ONLINE_STORE_ID, value: "${ONLINE_STORE_ID}"}
+            - {name: EWALLET_REDIS_SECRET_NAME, value: "${FEAST_REDIS_SECRET}"}
+            # Verification policy only: must equal the owner marker written by
+            # `online_operator claim` (unused, may be empty, under production).
+            - {name: EWALLET_REDIS_CAMPAIGN_ID, value: "${REDIS_CAMPAIGN_ID}"}
+            - {name: EWALLET_FEATURE_RUN_ID, value: "${FEATURE_RUN_ID}"}
+            - {name: EWALLET_SNAPSHOT_ID, value: "${SNAPSHOT_ID}"}
+            # Capacity check at start (require_online_store_capacity): the run must leave
+            # 10 % of Redis maxmemory free after adding this many bytes.
+            - {name: EWALLET_ESTIMATED_REDIS_BYTES, value: "${ESTIMATED_REDIS_BYTES}"}
+            # Read when online_repo defines its FeatureViews (batch source path only).
+            - {name: EWALLET_FEAST_OFFLINE_DATA_ROOT, value: "${LAKEHOUSE_ROOT}/features"}
             - {name: EWALLET_DATASET_VERSION, value: "${DATASET_VERSION}"}
             - {name: EWALLET_GIT_SHA, value: "${GIT_SHA}"}
             - {name: HOME, value: /tmp}

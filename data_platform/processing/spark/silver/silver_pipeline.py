@@ -332,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
                 "EWALLET_DATA_BUCKET": args.data_bucket,
                 "DATAHUB_GMS_URL": os.environ.get(
                     "DATAHUB_GMS_URL",
-                    "http://datahub-gms.invalid:8080",
+                    "",
                 ),
             }
         if args.runtime_config_file is not None:

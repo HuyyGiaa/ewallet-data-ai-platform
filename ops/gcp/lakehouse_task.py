@@ -145,11 +145,6 @@ def dataproc_command(args: argparse.Namespace, runtime: Any, *, archive_path: Pa
 
     if not args.lakehouse_root.startswith(f"gs://{runtime.data_bucket}/"):
         raise LakehouseTaskError(f"lakehouse root must be inside gs://{runtime.data_bucket}/")
-    if not args.datahub_gms_url:
-        raise LakehouseTaskError(
-            "the GCP runtime profile needs services.datahub_gms_url: pass --datahub-gms-url (or set "
-            "DATAHUB_GMS_URL). The lakehouse stages never call DataHub; the value is recorded in the batch "
-            "arguments and no default is invented")
     properties = serialize_dataproc_batch_properties(build_dataproc_batch_properties(
         performance_tier=runtime.performance_tier, data_bucket=runtime.data_bucket,
         profile=resolve_submission_profile(spark_profile="optimized", performance_profile=None),
@@ -169,7 +164,10 @@ def dataproc_command(args: argparse.Namespace, runtime: Any, *, archive_path: Pa
         *stage_arguments(args, environment="gcp"),
         f"--runtime-config-file={GCP_RUNTIME_PROFILE.name}",
         f"--project-id={runtime.project_id}", f"--region={runtime.region}",
-        f"--data-bucket={runtime.data_bucket}", f"--datahub-gms-url={args.datahub_gms_url}",
+        f"--data-bucket={runtime.data_bucket}",
+        # DP1-DP3 never call DataHub: a GMS URL is passed (and recorded) only when one is
+        # configured; without it the profile's services.datahub_gms_url is empty (publishing off).
+        *((f"--datahub-gms-url={args.datahub_gms_url}",) if args.datahub_gms_url else ()),
     )
 
 
@@ -223,7 +221,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--merchant-modulus", type=int, default=1000)
     parser.add_argument("--live-hours", type=float, default=48.0)
     parser.add_argument("--datahub-gms-url", default=os.environ.get("DATAHUB_GMS_URL") or None,
-                        help="services.datahub_gms_url for the GCP profile (--target dataproc); default $DATAHUB_GMS_URL")
+                        help="optional real DataHub GMS recorded as services.datahub_gms_url (--target dataproc); "
+                             "default $DATAHUB_GMS_URL; unset = metadata publishing disabled")
     parser.add_argument("--execute", action="store_true", help="really submit / run; default prints the plan only")
     args = parser.parse_args(argv)
     # Validate the root and identity before anything else (same rules as the stage itself).

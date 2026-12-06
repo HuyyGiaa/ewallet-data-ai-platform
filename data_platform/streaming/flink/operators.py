@@ -161,6 +161,12 @@ class ParseAndValidate(MapFunction):
                 raise BootstrapContractError("invalid bootstrap event payload") from error
 
         if self.bootstrap_only:
+            if self.cdc_barrier_lsn is not None and is_debezium_envelope(raw):
+                # CDC already in the pinned snapshot (LSN <= barrier, CutoverContract
+                # IN_SNAPSHOT) may precede the bootstrap records on the raw topic: skip it.
+                routed = self._cdc(payload, raw)
+                if RuntimeEvent.from_json(routed).route in {"BEFORE_CUTOVER", "TOMBSTONE"}:
+                    return routed
             raise BootstrapCutoverError(
                 "FIRST_DEPLOY_BOOTSTRAP received a live/retry event; "
                 "stop bootstrap without committing source offsets"

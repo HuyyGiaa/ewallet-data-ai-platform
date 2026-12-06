@@ -286,6 +286,11 @@ Three pieces of work have distinct evidence and responsibilities:
 - The **Flink local benchmark** compares baseline and optimised profiles on a local Flink +
   Redpanda stack: identical output at 100 events/s with lower latency for the parallel profile;
   at 500 events/s neither profile keeps up. See the [Flink report](docs/edai1/streaming/FLINK_STREAMING.md).
+- **P1 production lifecycle (2026-12-06):** `P1_LIFECYCLE_ACCEPTED_WITH_KNOWN_LIMITATIONS`
+  (technical verdict `P1_PARTIAL`, not `P1_GCP_PASS`). CDC → Flink → Feature Writer → Delta and
+  Redis DB 0 → Feature API, DP1–DP3 incremental with DP3 corrections, and Flink recovery ran on
+  GKE with the canonical 5GB dataset. Known limitation: the streaming bootstrap dropped 2 window events (watermark defect); the fix is `LOCAL_PASS` and not deployed on GKE, and the existing checkpoints/savepoints keep the affected window state even after an image change. See the
+  [C data platform runbook §0.6](docs/runbooks/edai2/C_DATA_PLATFORM_RUNBOOK.md).
 
 ### Orchestration and Governance
 

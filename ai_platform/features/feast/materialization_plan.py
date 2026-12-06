@@ -29,7 +29,6 @@ from ai_platform.features.feast.cloud_boundary import _validate_id
 from ai_platform.features.feast.schema import FEATURE_SPECS
 from ai_platform.features.feast.redis_isolation import owner_record, target_fingerprint
 from data_platform.config.dataset_identity import (
-    CANONICAL_100GB,
     REHEARSAL_5GB,
     resolve_storage_context,
 )
@@ -52,13 +51,19 @@ EXECUTION_POLICIES = frozenset({"production", "verification"})
 REHEARSAL_ONLINE_DBS = frozenset(range(2, 8))
 REHEARSAL_STREAM_DBS = frozenset(range(8, 16))
 
+# Production data authority (owner decision 2026-12-06): the canonical 5 GB dataset,
+# whose recorded identifier is ``rehearsal-5gb-v1`` (the name predates the decision),
+# is the only dataset of the production Online Store and its verification store. The
+# retired ``canonical-100gb-v1`` is no longer admitted by any Online Store binding.
+PRODUCTION_DATASET = REHEARSAL_5GB
+
 ONLINE_STORE_BINDINGS = {
     "canonical-online": {
         "redis_secret": "feast-online-redis",
         "redis_host": "redis.feature-store.svc.cluster.local",
         "redis_port": 6379,
         "redis_dbs": frozenset({0}),
-        "dataset_versions": frozenset({CANONICAL_100GB}),
+        "dataset_versions": frozenset({PRODUCTION_DATASET}),
         "requires_campaign_ownership": False,
     },
     "canonical-verify": {
@@ -66,7 +71,7 @@ ONLINE_STORE_BINDINGS = {
         "redis_host": "redis.feature-store.svc.cluster.local",
         "redis_port": 6379,
         "redis_dbs": frozenset({1}),
-        "dataset_versions": frozenset({CANONICAL_100GB}),
+        "dataset_versions": frozenset({PRODUCTION_DATASET}),
         "requires_campaign_ownership": True,
     },
     # Row 11: Offline snapshot -> Redis materialization.

@@ -1,0 +1,102 @@
+# Canonical Online bootstrap (FEATURE_STORE runbook §7.2) before the Feature Writer starts.
+# ops/mlops/online_parity.py in the Feast 0.68 image, reading lakehouse-v2/features read-only
+# (inline GCS FUSE volume, KSA feast-offline-reader = objectViewer on that managed folder).
+#   BOOTSTRAP_MODE=rehearsal  isolated DB: bootstrap -> compare -> refused rerun -> rollback.
+#   BOOTSTRAP_MODE=keep       bootstrap -> compare, keys stay. Additive only: the run stops
+#                             before writing if any target key exists (no --allow-existing).
+#                             DB 0 is allowed only in this mode (--production-db0 + approval env).
+#                             The manifest is printed (gzip+base64, with its SHA-256) so the
+#                             operator keeps it for `online_parity rollback`.
+#   BOOTSTRAP_MODE=check      read-only production cutover check (any DB, writes nothing):
+#                             legacy-check (canonical keys not added by the bootstrap manifest
+#                             in ConfigMap online-bootstrap-manifest, key boot.json or
+#                             boot.json.gz (a DB 0 manifest exceeds 1 MiB: create it with
+#                             `kubectl create configmap ... --from-file=boot.json.gz=<gz>`), are
+#                             collisions), then compare of the bootstrapped window.
+# The pod label feast-online-operator is what feature-store/redis-clients admits.
+# Render: envsubst '${F9_FEAST_IMAGE} ${BUCKET} ${BOOTSTRAP_MODE} ${BOOTSTRAP_DB} ${BOOTSTRAP_START} ${BOOTSTRAP_END}'
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: online-bootstrap-${BOOTSTRAP_MODE}-db${BOOTSTRAP_DB}
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: feast-online-operator, app.kubernetes.io/component: online-bootstrap}
+      annotations: {gke-gcsfuse/volumes: "true"}
+    spec:
+      serviceAccountName: feast-offline-reader
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: bootstrap
+          image: ${F9_FEAST_IMAGE}
+          command: ["bash", "-c"]
+          args:
+            - |
+              set -u
+              P="python -m ops.mlops.online_parity --features-root /data/features --registry /tmp/registry.db --db $BOOTSTRAP_DB"
+              W="--start $BOOTSTRAP_START --end $BOOTSTRAP_END"
+              case "$BOOTSTRAP_MODE" in rehearsal|keep|check) ;; *) echo "unknown mode"; exit 2;; esac
+              if [ "$BOOTSTRAP_MODE" = check ]; then
+                M=""; [ -f /manifest/boot.json ] && M="--rollback-manifest /manifest/boot.json"
+                if [ -f /manifest/boot.json.gz ]; then gunzip -c /manifest/boot.json.gz > /tmp/boot-check.json; M="--rollback-manifest /tmp/boot-check.json"; fi
+                echo "== legacy-check"; $P legacy-check $M || exit 1
+                echo "== compare"; $P compare --as-of "$BOOTSTRAP_END" --since "$BOOTSTRAP_START" --sample-size 20
+                exit $?
+              fi
+              if [ "$BOOTSTRAP_DB" = 0 ]; then
+                [ "$BOOTSTRAP_MODE" = keep ] || { echo "DB 0 only in keep mode"; exit 2; }
+                echo "== bootstrap"; EWALLET_DB0_BOOTSTRAP_APPROVED=yes $P bootstrap $W --production-db0 --rollback-manifest /tmp/boot.json || exit 1
+              else
+                echo "== bootstrap"; $P bootstrap $W --rollback-manifest /tmp/boot.json || exit 1
+              fi
+              echo "== manifest sha256=$(sha256sum /tmp/boot.json | cut -d' ' -f1)"
+              echo "== manifest-gz-b64"; gzip -9c /tmp/boot.json | base64 -w0; echo
+              echo "== compare"; $P compare --as-of "$BOOTSTRAP_END" --since "$BOOTSTRAP_START" --sample-size 20; rc=$?
+              if [ "$BOOTSTRAP_MODE" = rehearsal ]; then
+                echo "== rerun (expect refusal: keys exist)"; $P bootstrap $W --rollback-manifest /tmp/rerun.json && rc=1
+                echo "== rollback"; $P rollback --manifest /tmp/boot.json || rc=1
+              fi
+              exit $rc
+          env:
+            - {name: BOOTSTRAP_MODE, value: "${BOOTSTRAP_MODE}"}
+            - {name: BOOTSTRAP_DB, value: "${BOOTSTRAP_DB}"}
+            - {name: BOOTSTRAP_START, value: "${BOOTSTRAP_START}"}
+            - {name: BOOTSTRAP_END, value: "${BOOTSTRAP_END}"}
+            - {name: HOME, value: /tmp}
+            - name: EWALLET_REDIS_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef: {name: feast-online-redis, key: connection_string}
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {cpu: "2", memory: 4Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: features, mountPath: /data/features, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            - {name: manifest, mountPath: /manifest, readOnly: true}
+      volumes:
+        - name: manifest
+          configMap: {name: online-bootstrap-manifest, optional: true}
+        - name: features
+          csi:
+            driver: gcsfuse.csi.storage.gke.io
+            readOnly: true
+            volumeAttributes:
+              bucketName: ${BUCKET}
+              mountOptions: "implicit-dirs,only-dir=lakehouse-v2/features,enable-sidecar-bucket-access-check=false,enable-hns=false"
+              skipCSIBucketAccessCheck: "true"
+        - name: tmp
+          emptyDir: {sizeLimit: 2Gi}

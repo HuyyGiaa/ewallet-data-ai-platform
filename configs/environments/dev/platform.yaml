@@ -22,6 +22,8 @@ spark:
     spark.ui.enabled: "true"
 
 services:
-  datahub_gms_url: ${DATAHUB_GMS_URL}
+  # Empty = DataHub metadata publishing disabled (no GMS in this environment); the
+  # lakehouse stages never call DataHub. Set DATAHUB_GMS_URL to a real GMS to publish.
+  datahub_gms_url: ${DATAHUB_GMS_URL:-}
   trino_host: null
   trino_port: null

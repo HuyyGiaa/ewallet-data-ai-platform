@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-CANONICAL_BUCKET = "ewallet-data-ai-platform-hg26-data"
+CANONICAL_BUCKET = "ewallet-data-ai-platform-hg26-rehearsal-5gb-data"
 LOCAL_HEAD = subprocess.run(
     ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
 ).stdout.strip()
@@ -47,7 +47,7 @@ class BlockACloudRunnerTest(unittest.TestCase):
             "FLINK_IMAGE": "example/flink@sha256:" + "a" * 64,
             "SINKS_IMAGE": "example/sinks@sha256:" + "b" * 64,
             "ONLINE_REGISTRY_URI": (
-                f"gs://{CANONICAL_BUCKET}/features/registries/canonical-100gb-v1/"
+                f"gs://{CANONICAL_BUCKET}/features/registries/rehearsal-5gb-v1/"
                 "online/registry-1/registry.db"
             ),
             "FEAST_OFFLINE_DATA_ROOT": (
@@ -58,7 +58,7 @@ class BlockACloudRunnerTest(unittest.TestCase):
             "OFFLINE_FEATURE_ROOT": f"gs://{CANONICAL_BUCKET}/streaming-features",
             "FEAST_REDIS_SECRET": "feast-online-redis-verify",
             "ONLINE_STORE_ID": "canonical-verify",
-            "DATASET_VERSION": "canonical-100gb-v1",
+            "DATASET_VERSION": "rehearsal-5gb-v1",
             "FEATURE_RUN_ID": "feature-run-1",
             "FEAST_SNAPSHOT_ID": "snapshot-1",
             "BLOCK_A_ESTIMATED_REDIS_BYTES": "1000",

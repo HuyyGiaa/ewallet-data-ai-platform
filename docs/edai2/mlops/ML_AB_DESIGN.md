@@ -9,6 +9,13 @@ This page describes the A/B test between `fraud-detector` v1 and a candidate v2.
 | `CLOUD_DEPLOYED` | No |
 | `CLOUD_RUNTIME_VERIFIED` | No |
 
+> **Naming after ML-R1 (2026-12-05).** MLflow `fraud-detector` version 2 is now the
+> canonical 5 GB random forest from ML-R1, not the candidate described below. The v1/v2
+> arms on this page belong to the legacy 100 GB snapshot and are historical. The next
+> experiment compares a random-forest CONTROL and a histogram-gradient-boosting CANDIDATE
+> from the same canonical F9 run. Its blockers and capture plan are in
+> [ML_R1_RUNBOOK.md §5](../../runbooks/edai2/ML_R1_RUNBOOK.md#5-two-model-ab-evidence-random-forest-control-hgb-candidate).
+
 ## Architecture
 
 ```text

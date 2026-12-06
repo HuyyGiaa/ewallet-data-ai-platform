@@ -83,7 +83,7 @@ require_inputs() {
   [[ "${FEATURE_RUN_ID}" =~ ^[a-z0-9][a-z0-9._-]{2,79}$ ]] || die "invalid FEATURE_RUN_ID"
   [[ "${FEAST_SNAPSHOT_ID}" =~ ^[a-z0-9][a-z0-9._-]{2,79}$ ]] || die "invalid FEAST_SNAPSHOT_ID"
   case "${DATASET_VERSION}:${ONLINE_STORE_ID}" in
-    canonical-100gb-v1:canonical-verify|rehearsal-5gb-v1:rehearsal-stream) ;;
+    rehearsal-5gb-v1:canonical-verify|rehearsal-5gb-v1:rehearsal-stream) ;;  # 100 GB retired (owner decision 2)
     *) die "dataset and verification Online Store binding are incompatible" ;;
   esac
   [[ "${FEAST_REDIS_SECRET}" == "$(binding_field 1)" ]] \

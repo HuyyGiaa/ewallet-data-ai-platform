@@ -114,6 +114,7 @@ class LakehouseIncrementalDeltaTest(unittest.TestCase):
         tx = cls.table(cls.layout, "bronze", "transactions").drop("_ingested_at")
         silver_tx = cls.table(cls.layout, "silver", "transactions")
         latest = silver_tx.agg(F.max("timestamp")).first()[0]
+        cls.base_latest = latest
         ordered = silver_tx.orderBy("timestamp", "transaction_id").collect()
         pick = lambda tid: tx.filter(F.col("transaction_id") == tid).limit(1)  # noqa: E731
 
@@ -183,8 +184,9 @@ class LakehouseIncrementalDeltaTest(unittest.TestCase):
             .cast(devices.schema["first_seen_at"].dataType)))
 
         # The streaming feature writer shares the canonical tables: one row for a key
-        # the batch does not know (must survive DP3) and one provisional row at a key
-        # DP3 recomputes, with a wrong value (DP3 must correct it).
+        # the batch does not know (must survive DP3) and two provisional rows at one key
+        # DP3 recomputes, with wrong values (a raced duplicate: DP3 must leave one
+        # corrected row).
         user = cls.table(cls.layout, "features", "feat_user_behavior")
         template = user.filter(F.col("user_id") == base_row["user_id"]).limit(1)
         cls.stream_only = (base_row["user_id"], latest + timedelta(days=5))
@@ -193,6 +195,9 @@ class LakehouseIncrementalDeltaTest(unittest.TestCase):
             "created", stamp).unionByName(
             template.withColumn("event_timestamp", F.lit(latest + timedelta(minutes=3)).cast("timestamp"))
             .withColumn("user_tx_count_5m", F.lit(999).cast("long")).withColumn("created", stamp)
+        ).unionByName(
+            template.withColumn("event_timestamp", F.lit(latest + timedelta(minutes=3)).cast("timestamp"))
+            .withColumn("user_tx_count_5m", F.lit(998).cast("long")).withColumn("created", stamp)
         ).write.format("delta").mode("append").save(cls.layout.table_uri("features", "feat_user_behavior"))
 
         cls.inc1 = {s: cls.run_lake(cls.layout, s, "incremental", f"m1-{s}-inc1") for s in ("dp1", "dp2", "dp3")}
@@ -309,7 +314,10 @@ class LakehouseIncrementalDeltaTest(unittest.TestCase):
         kept = user.filter((F.col("user_id") == self.stream_only[0])
                            & (F.col("event_timestamp") == F.lit(self.stream_only[1])))
         self.assertEqual(1, kept.count())  # outside DP3's recomputed keys: untouched
-        self.assertEqual(0, user.filter(F.col("user_tx_count_5m") == 999).count())  # corrected by DP3
+        self.assertEqual(0, user.filter(F.col("user_tx_count_5m").isin(998, 999)).count())  # corrected by DP3
+        raced = user.filter((F.col("user_id") == self.stream_only[0])
+                            & (F.col("event_timestamp") == F.lit(self.base_latest + timedelta(minutes=3))))
+        self.assertEqual(1, raced.count())  # the duplicate collapsed to one row
 
     def test_cdc_update_and_delete_reach_silver_gold_and_features(self):
         from pyspark.sql import functions as F

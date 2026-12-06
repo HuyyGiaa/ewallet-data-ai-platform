@@ -18,6 +18,7 @@ try:
 except ImportError:  # pragma: no cover - environment dependent
     raise unittest.SkipTest("NOT_EXECUTED: pyflink not installed (uv extra 'flink')")
 
+from data_platform.streaming.contracts.cdc import debezium_change
 from data_platform.streaming.config.settings import OperatingMode, RuntimeSettings, profile_by_name
 from data_platform.streaming.flink.operators import (
     BootstrapContractError,
@@ -207,6 +208,24 @@ class SourceWiringContractTest(unittest.TestCase):
             1_793_235_723_456,
             SourceEventTimestampAssigner().extract_timestamp(event.to_json(), 9_999_999_999_999),
         )
+
+    def test_bootstrap_assigner_ignores_cdc_event_time(self) -> None:
+        # GKE P1 final: in-snapshot CDC (later event time) moved the bootstrap watermark
+        # and older BOOTSTRAP window events were dropped as TOO_LATE.
+        at = datetime(2026, 12, 5, 14, 56, 12, 904907, tzinfo=UTC)
+        row = {"transaction_id": "tx-3", "account_id": "acc-1", "user_id": "user-1", "device_id": "dev-1",
+               "type": "payment", "amount": 90000.0, "currency": "VND", "status": "success", "channel": "app",
+               "old_balance": 500000.0, "new_balance": 410000.0, "merchant_id": "mer-1", "counterparty_account_id": None,
+               "timestamp": at, "ingested_at": at}
+        cdc = debezium_change("c", row, lsn=100)
+        older = DeterministicScenarioGenerator(7001).normal(1, at - timedelta(minutes=52))
+        bootstrap = json.dumps({"kind": "BOOTSTRAP", "event": older.to_dict()})
+
+        self.assertEqual(SOURCE_NO_TIMESTAMP, SourceEventTimestampAssigner(bootstrap=True).extract_timestamp(cdc, 0))
+        self.assertEqual(source_event_time_ms(bootstrap), SourceEventTimestampAssigner(bootstrap=True).extract_timestamp(bootstrap, 0))
+        self.assertNotEqual(SOURCE_NO_TIMESTAMP, source_event_time_ms(bootstrap))
+        self.assertEqual(source_event_time_ms(cdc), SourceEventTimestampAssigner().extract_timestamp(cdc, 0))
+        self.assertNotEqual(SOURCE_NO_TIMESTAMP, source_event_time_ms(cdc))
 
     def test_production_source_assigner_does_not_accept_benchmark_controls(self) -> None:
         marker = json.dumps({"kind": "BENCHMARK_WATERMARK", "event_time_ms": 123_456})

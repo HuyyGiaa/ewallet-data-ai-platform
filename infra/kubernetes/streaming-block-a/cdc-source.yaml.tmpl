@@ -1,0 +1,268 @@
+# P1 CDC source on the existing GKE cluster: PostgreSQL (logical replication) and
+# Debezium (Kafka Connect, distributed mode) feeding the raw topic of
+# streaming-runtime.yaml.tmpl. Flow:
+#   cdc-postgres -> cdc-connect (Debezium 2.6.2, pgoutput) -> ewallet.transactions.raw.v1
+#   -> Flink cdc_landing_job.py -> <lakehouse>/bronze/transactions_cdc -> DP1 -> bronze.transactions
+#
+# Why a dedicated instance: the existing mlflow-postgresql would need wal_level=logical
+# (a server restart of the model registry) and a replication slot that, if it stalls,
+# retains WAL on the registry's 5 Gi disk. This one uses the same image digest and
+# StatefulSet pattern, and holds only the CDC source table (canonical V2 columns,
+# data_platform/storage/scripts/init_postgres.sql). It starts empty: historical data
+# stays in canonical Silver/Bronze, and Flink's history comes from the Silver
+# bootstrap (CutoverContract); only post-T0 transactions are written here.
+#
+# Durable state and recovery:
+#   * PostgreSQL data and the replication slot `ewallet_slot` on the PVC; WAL kept for
+#     the slot is capped by max_slot_wal_keep_size (2 GB): past it the slot is
+#     invalidated and Debezium stops with an error, never a silent gap;
+#   * Debezium connector config/offsets/status in compacted Redpanda topics (PVC);
+#   * snapshot.mode=no_data: the connector never re-reads the table. It resumes from
+#     its stored offset or, if the offsets were lost, from the slot's confirmed LSN,
+#     so a restart cannot replay history from an incompatible point. The connector is
+#     registered before the first post-T0 insert, so nothing precedes the slot.
+#
+# Secret (created by the owner, never in Git):
+#   kubectl -n ml-platform create secret generic cdc-postgres \
+#     --from-literal=postgres-password=<random> --from-literal=replicator-password=<random>
+# Init SQL (from the canonical schema file):
+#   kubectl -n ml-platform create configmap cdc-postgres-init \
+#     --from-file=01-transactions.sql=data_platform/storage/scripts/init_postgres.sql \
+#     --from-file=02-cdc-role.sh=infra/kubernetes/streaming-block-a/cdc-role.sh
+# Render (only $BROKER is substituted; ${dir:...} is Kafka Connect syntax):
+#   envsubst '$BROKER' < cdc-source.yaml.tmpl
+#   BROKER=streaming-redpanda-0.streaming-redpanda.ml-platform.svc.cluster.local:29092
+apiVersion: v1
+kind: Service
+metadata:
+  name: cdc-postgres
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: cdc-postgres}
+  ports:
+    - {name: postgresql, port: 5432, targetPort: 5432}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cdc-postgres
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  serviceName: cdc-postgres
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: cdc-postgres}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: cdc-postgres, app.kubernetes.io/part-of: ewallet-streaming}
+    spec:
+      containers:
+        - name: postgresql
+          image: postgres@sha256:1a6ab3f5345eb6dbe04a1349529caabdb0ab09293a09590fad07b2246bfa4b54  # PostgreSQL 16.15
+          args:
+            - postgres
+            - -c
+            - wal_level=logical
+            - -c
+            - max_replication_slots=4
+            - -c
+            - max_wal_senders=4
+            - -c
+            - max_slot_wal_keep_size=2GB
+          env:
+            - {name: POSTGRES_DB, value: ewallet}
+            - {name: POSTGRES_USER, value: postgres}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: cdc-postgres, key: postgres-password}}
+            - name: REPLICATOR_PASSWORD
+              valueFrom: {secretKeyRef: {name: cdc-postgres, key: replicator-password}}
+          ports:
+            - {containerPort: 5432}
+          readinessProbe:
+            exec: {command: ["/bin/sh", "-ec", "pg_isready -U postgres -d ewallet"]}
+            periodSeconds: 5
+          livenessProbe:
+            exec: {command: ["/bin/sh", "-ec", "pg_isready -U postgres -d ewallet"]}
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 768Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data, subPath: pgdata}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+      volumes:
+        - name: init
+          configMap: {name: cdc-postgres-init}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: {requests: {storage: 10Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cdc-connect
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  selector: {app.kubernetes.io/name: cdc-connect}
+  ports:
+    - {name: rest, port: 8083, targetPort: 8083}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cdc-connect
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: cdc-connect}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: cdc-connect, app.kubernetes.io/part-of: ewallet-streaming}
+    spec:
+      containers:
+        - name: connect
+          image: debezium/connect@sha256:baa0dbbc404eb4da82e07c31482d6c63d8dc4e64c76260dd1933110235ee0809  # Debezium 2.6.2, Kafka 3.7.0
+          env:
+            - {name: BOOTSTRAP_SERVERS, value: "${BROKER}"}
+            - {name: GROUP_ID, value: ewallet-cdc-connect}
+            - {name: CONFIG_STORAGE_TOPIC, value: _ewallet-cdc-connect-configs}
+            - {name: OFFSET_STORAGE_TOPIC, value: _ewallet-cdc-connect-offsets}
+            - {name: STATUS_STORAGE_TOPIC, value: _ewallet-cdc-connect-status}
+            - {name: CONFIG_STORAGE_REPLICATION_FACTOR, value: "1"}
+            - {name: OFFSET_STORAGE_REPLICATION_FACTOR, value: "1"}
+            - {name: STATUS_STORAGE_REPLICATION_FACTOR, value: "1"}
+            # The connector reads the replication password from the mounted Secret file.
+            - {name: CONNECT_CONFIG_PROVIDERS, value: dir}
+            - {name: CONNECT_CONFIG_PROVIDERS_DIR_CLASS, value: org.apache.kafka.common.config.provider.DirectoryConfigProvider}
+            - {name: HEAP_OPTS, value: "-Xms256m -Xmx768m"}
+          ports:
+            - {containerPort: 8083}
+          readinessProbe:
+            httpGet: {path: /connectors, port: 8083}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {cpu: "1", memory: 1Gi}
+          volumeMounts:
+            - {name: credentials, mountPath: /etc/cdc, readOnly: true}
+      volumes:
+        - name: credentials
+          secret:
+            secretName: cdc-postgres
+            items: [{key: replicator-password, path: replicator-password}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cdc-connector
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+data:
+  # data_platform/ingestion/debezium/connector-config.json with the GKE host, the
+  # least-privilege replication role, a pre-created publication and no snapshot.
+  config.json: |
+    {
+      "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+      "database.hostname": "cdc-postgres",
+      "database.port": "5432",
+      "database.user": "cdc_replicator",
+      "database.password": "${dir:/etc/cdc:replicator-password}",
+      "database.dbname": "ewallet",
+      "table.include.list": "public.transactions",
+      "plugin.name": "pgoutput",
+      "publication.name": "ewallet_cdc",
+      "publication.autocreate.mode": "disabled",
+      "slot.name": "ewallet_slot",
+      "snapshot.mode": "no_data",
+      "heartbeat.interval.ms": "60000",
+      "topic.prefix": "ewallet",
+      "tombstones.on.delete": "false",
+      "time.precision.mode": "adaptive_time_microseconds",
+      "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+      "key.converter.schemas.enable": "false",
+      "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+      "value.converter.schemas.enable": "false",
+      "transforms": "route",
+      "transforms.route.type": "org.apache.kafka.connect.transforms.RegexRouter",
+      "transforms.route.regex": "ewallet\\.public\\.transactions",
+      "transforms.route.replacement": "ewallet.transactions.raw.v1"
+    }
+---
+# PUT /connectors/<name>/config creates or updates the connector: idempotent.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cdc-connector-register
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: cdc-connector-register, app.kubernetes.io/part-of: ewallet-streaming}
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: register
+          image: debezium/connect@sha256:baa0dbbc404eb4da82e07c31482d6c63d8dc4e64c76260dd1933110235ee0809
+          command: ["/bin/bash", "-ec"]
+          args:
+            - |
+              curl -fsS -X PUT -H 'Content-Type: application/json' --data @/config/config.json \
+                http://cdc-connect:8083/connectors/ewallet-postgres-connector/config
+              sleep 10
+              curl -fsS http://cdc-connect:8083/connectors/ewallet-postgres-connector/status
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: cdc-connector}
+---
+# Only Debezium reaches PostgreSQL (operators use kubectl exec, which is not filtered).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cdc-postgres-ingress
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: cdc-postgres}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: cdc-connect}
+      ports:
+        - {protocol: TCP, port: 5432}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cdc-connect-ingress
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: cdc-connect}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: cdc-connector-register}
+      ports:
+        - {protocol: TCP, port: 8083}

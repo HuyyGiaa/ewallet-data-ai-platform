@@ -696,6 +696,49 @@ def validate_exact_transaction_coverage(
     ]
 
 
+def validate_live_transaction_coverage(
+    labels_df: DataFrame,
+    transactions_df: DataFrame,
+    live_transaction_ids: DataFrame,
+    prefix: str,
+) -> list[ValidationResult]:
+    """Label coverage for an incremental run that holds live CDC transactions.
+
+    Live transactions (those with CDC provenance in Bronze) are ingested before
+    their ground-truth label exists, so they may be unlabelled. Every other
+    transaction keeps the strict rule: it must have a label. Orphan labels stay
+    forbidden. The number of unlabelled live transactions is recorded, never
+    gated, and never turned into ``label = 0``.
+    """
+    label_ids = labels_df.select("transaction_id").distinct()
+    transaction_ids = transactions_df.select("transaction_id").distinct()
+    live_ids = live_transaction_ids.select("transaction_id").distinct()
+    orphan_count = label_ids.join(transaction_ids, "transaction_id", "left_anti").count()
+    missing = transaction_ids.join(label_ids, "transaction_id", "left_anti")
+    unlabelled_live = missing.join(live_ids, "transaction_id", "left_semi").count()
+    missing_non_live = missing.count() - unlabelled_live
+    return [
+        ValidationResult(
+            f"{prefix}.transaction_fk",
+            orphan_count == 0,
+            orphan_count,
+            "0 orphan label transaction IDs",
+        ),
+        ValidationResult(
+            f"{prefix}.non_live_transaction_coverage",
+            missing_non_live == 0,
+            missing_non_live,
+            "0 non-live (historical) transactions without labels",
+        ),
+        ValidationResult(
+            f"{prefix}.unlabelled_live_transactions",
+            True,
+            unlabelled_live,
+            "observed only: live CDC transactions awaiting a ground-truth label",
+        ),
+    ]
+
+
 def validate_bronze_silver_fraud_population(
     bronze_df: DataFrame,
     silver_df: DataFrame,
@@ -716,10 +759,14 @@ def relationship_results(
     bronze_fraud_labels: DataFrame | None = None,
     merchant_history: DataFrame | None = None,
     include_fraud_labels: bool = False,
+    live_transaction_ids: DataFrame | None = None,
 ) -> list[ValidationResult]:
     """Cross-table Silver rules: foreign keys, fraud-label coverage and merchant history.
 
     Shared by this validator and the stable-lakehouse DP2 gate (same rule names).
+    ``live_transaction_ids`` (incremental DP2 only) are the transactions with CDC
+    provenance; they may lack a label (``validate_live_transaction_coverage``).
+    Without it the strict historical coverage rules apply.
     """
     results = [
         validate_foreign_key(tables["accounts"], tables["users"], "user_id", "user_id",
@@ -744,8 +791,12 @@ def relationship_results(
                              "login_events.device_id_exists_in_devices"),
     ]
     if include_fraud_labels:
-        results.extend(validate_exact_transaction_coverage(tables["fraud_labels"], tables["transactions"],
-                                                           "fraud_labels"))
+        if live_transaction_ids is None:
+            results.extend(validate_exact_transaction_coverage(tables["fraud_labels"], tables["transactions"],
+                                                               "fraud_labels"))
+        else:
+            results.extend(validate_live_transaction_coverage(tables["fraud_labels"], tables["transactions"],
+                                                              live_transaction_ids, "fraud_labels"))
         if bronze_fraud_labels is not None:
             results.append(validate_bronze_silver_fraud_population(bronze_fraud_labels, tables["fraud_labels"]))
     if merchant_history is not None:

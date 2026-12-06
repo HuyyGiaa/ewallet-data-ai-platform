@@ -1,0 +1,78 @@
+# First-deployment feature-state bootstrap feeder (C_DATA_PLATFORM runbook §0.6, "Feature
+# state"). data_platform/streaming/bootstrap/service.py publishes, into the raw topic, the
+# pinned Silver snapshot's last 30 d 10 min as BOOTSTRAP events, one BOOTSTRAP_SEED per older
+# device (first_seen_at) and account (last transaction before the window), then
+# BOOTSTRAP_COMPLETE. The Flink job in FIRST_DEPLOY_BOOTSTRAP mode consumes them; its savepoint
+# is what NORMAL_STREAMING starts from. A restart never reruns this Job: it restores the
+# savepoint or the latest checkpoint.
+# Inputs: DP2 progress row (run id + Silver versions) and the provenance manifest written from
+# it to gs://<bucket>/streaming-state/bootstrap/<DP2 run id>/bootstrap_manifest.json. The CDC
+# barrier is derived from bronze/transactions at DP2's source version (refused if
+# CDC_BARRIER_LSN is set and differs). Prints the cutover contract and a summary JSON.
+# Identity: KSA flink-streaming (direct principal, no GSA): objectUser on streaming-state/
+# (manifest) and objectViewer on the managed folders lakehouse-v2/silver/transactions/,
+# lakehouse-v2/silver/devices/, lakehouse-v2/bronze/transactions/ (barrier) and
+# lakehouse-v2/_control/progress/ (DP2/DP3 versions). It writes nothing to GCS.
+# Label part-of=ewallet-streaming is what the Redpanda NetworkPolicy admits.
+# Render: envsubst '${SINKS_IMAGE} ${BROKER} ${BUCKET} ${DATASET_VERSION} ${SOURCE_RUN_ID} ${SILVER_VERSION_TRANSACTIONS} ${SILVER_VERSION_DEVICES} ${CDC_BARRIER_LSN}'
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: feature-bootstrap-${SOURCE_RUN_ID}
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 3600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: feature-bootstrap, app.kubernetes.io/part-of: ewallet-streaming}
+    spec:
+      serviceAccountName: flink-streaming
+      restartPolicy: Never
+      nodeSelector:
+        iam.gke.io/gke-metadata-server-enabled: "true"
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: bootstrap
+          image: ${SINKS_IMAGE}
+          command: ["bash", "-c"]
+          args:
+            - |
+              set -eu
+              B=""; [ -n "$CDC_BARRIER_LSN" ] && B="--cdc-barrier-lsn $CDC_BARRIER_LSN"
+              python -m data_platform.streaming.bootstrap.service --bootstrap-servers "$BROKER" \
+                --silver-root "gs://$BUCKET/lakehouse-v2/silver" \
+                --manifest-uri "gs://$BUCKET/streaming-state/bootstrap/$SOURCE_RUN_ID/bootstrap_manifest.json" \
+                --source-run-id "$SOURCE_RUN_ID" --dataset-version "$DATASET_VERSION" \
+                --silver-version-transactions "$SILVER_VERSION_TRANSACTIONS" \
+                --silver-version-devices "$SILVER_VERSION_DEVICES" $B \
+                --cutover-out /tmp/cutover.json --staging-dir /tmp
+              echo "== cutover"; cat /tmp/cutover.json
+          env:
+            - {name: BROKER, value: "${BROKER}"}
+            - {name: BUCKET, value: "${BUCKET}"}
+            - {name: DATASET_VERSION, value: "${DATASET_VERSION}"}
+            - {name: SOURCE_RUN_ID, value: "${SOURCE_RUN_ID}"}
+            - {name: SILVER_VERSION_TRANSACTIONS, value: "${SILVER_VERSION_TRANSACTIONS}"}
+            - {name: SILVER_VERSION_DEVICES, value: "${SILVER_VERSION_DEVICES}"}
+            - {name: CDC_BARRIER_LSN, value: "${CDC_BARRIER_LSN}"}
+            - {name: HOME, value: /tmp}
+          resources:
+            # 5 GB: 2.66 M device first-seen values and the account anchors are held in
+            # memory; 4 Gi was OOMKilled on GKE (P1 final campaign).
+            requests: {cpu: "1", memory: 6Gi}
+            limits: {cpu: "2", memory: 8Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 2Gi}

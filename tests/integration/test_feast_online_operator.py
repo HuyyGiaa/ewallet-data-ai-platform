@@ -79,8 +79,8 @@ class RedisTargetParsingTest(unittest.TestCase):
             "EWALLET_ONLINE_STORE_ID": "canonical-verify",
             "EWALLET_REDIS_SECRET_NAME": "feast-online-redis-verify",
             "EWALLET_REDIS_CAMPAIGN_ID": "online-1",
-            "EWALLET_DATASET_VERSION": "canonical-100gb-v1",
-            "EWALLET_FEAST_REGISTRY": "gs://bucket/features/registries/canonical-100gb-v1/online/online-1/registry.db",
+            "EWALLET_DATASET_VERSION": "rehearsal-5gb-v1",
+            "EWALLET_FEAST_REGISTRY": "gs://bucket/features/registries/rehearsal-5gb-v1/online/online-1/registry.db",
             "EWALLET_FEATURE_RUN_ID": "feature-run-1",
             "EWALLET_SNAPSHOT_ID": "snapshot-1",
             "EWALLET_ESTIMATED_REDIS_BYTES": "100",
@@ -104,7 +104,7 @@ class RedisTargetParsingTest(unittest.TestCase):
             **self.verification_environment(),
             "EWALLET_ONLINE_STORE_ID": "canonical-online",
             "EWALLET_REDIS_SECRET_NAME": "feast-online-redis",
-            "EWALLET_DATASET_VERSION": "canonical-100gb-v1",
+            "EWALLET_DATASET_VERSION": "rehearsal-5gb-v1",
         }
         with patch.dict(os.environ, environment, clear=True):
             with self.assertRaisesRegex(RuntimeError, "verification.*production|production.*verification"):
@@ -190,7 +190,7 @@ class RedisTargetParsingTest(unittest.TestCase):
 
         owner = json.loads(client.eval.call_args.args[3])
         self.assertEqual(
-            "gs://bucket/features/registries/canonical-100gb-v1/online/online-1/registry.db",
+            "gs://bucket/features/registries/rehearsal-5gb-v1/online/online-1/registry.db",
             owner["registry_uri"],
         )
 
@@ -221,7 +221,7 @@ class FeastOnlineOperatorTest(unittest.TestCase):
                 "EWALLET_ONLINE_STORE_ID": "canonical-verify",
                 "EWALLET_REDIS_SECRET_NAME": "feast-online-redis-verify",
                 "EWALLET_REDIS_CAMPAIGN_ID": "local-integration",
-                "EWALLET_DATASET_VERSION": "canonical-100gb-v1",
+                "EWALLET_DATASET_VERSION": "rehearsal-5gb-v1",
                 "EWALLET_FEATURE_RUN_ID": "local-feature-run",
                 "EWALLET_SNAPSHOT_ID": "local-snapshot",
                 "EWALLET_ESTIMATED_REDIS_BYTES": "1000000",

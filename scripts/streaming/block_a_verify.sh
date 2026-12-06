@@ -11,6 +11,11 @@
 # BLOCK_A_PHASE_DELAY larger than the restart takes, about 40 seconds. Restart after
 # the too_late phase: a savepoint does not hold the watermark, so events arriving
 # right after a restore are classified more leniently.
+# BLOCK_A_RESTART_MODE=crash instead kills the JobManager and TaskManager with
+# SIGKILL and restores the job from its latest retained checkpoint (no savepoint):
+# the recovery a GKE pod loss needs. With Kubernetes HA the JobManager does this
+# restore by itself; this stack has no HA, so the script resubmits from the
+# checkpoint. The checkpoints live on the flink-data volume, like GCS on GKE.
 #
 # Real Redpanda, Flink, Feast and a loopback Redis, with a local history directory.
 # This is local validation. It never contacts a cloud service, and it refuses any
@@ -74,10 +79,19 @@ PY
 
 restart_from_savepoint() {
   local job="$1" ns="$2" run="$3" stopped savepoint submit restored
-  stopped=$("${COMPOSE[@]}" exec -T jobmanager flink stop \
-    --savepointPath "file:///flink-data/savepoints/$ns" "$job" 2>&1 | tee "$run/flink-stop.log")
-  savepoint=$(grep -oE 'file:[^ ]*savepoint-[0-9a-z-]+' <<<"$stopped" | tail -1)
-  [[ -n "$savepoint" ]] || die "no savepoint path; see $run/flink-stop.log"
+  if [[ "${BLOCK_A_RESTART_MODE:-savepoint}" == crash ]]; then
+    "${COMPOSE[@]}" kill -s SIGKILL jobmanager taskmanager >"$run/flink-crash.log" 2>&1
+    "${COMPOSE[@]}" up -d --wait jobmanager taskmanager >>"$run/flink-crash.log" 2>&1
+    savepoint=$("${COMPOSE[@]}" exec -T jobmanager sh -c \
+      "ls -d /flink-data/checkpoints/$ns/$job/chk-*/_metadata 2>/dev/null | sort -t- -k2 -n | tail -1")
+    [[ -n "$savepoint" ]] || die "no completed checkpoint of $job; see $run/flink-crash.log"
+    savepoint="file://${savepoint%/_metadata}"
+  else
+    stopped=$("${COMPOSE[@]}" exec -T jobmanager flink stop \
+      --savepointPath "file:///flink-data/savepoints/$ns" "$job" 2>&1 | tee "$run/flink-stop.log")
+    savepoint=$(grep -oE 'file:[^ ]*savepoint-[0-9a-z-]+' <<<"$stopped" | tail -1)
+    [[ -n "$savepoint" ]] || die "no savepoint path; see $run/flink-stop.log"
+  fi
   echo "$savepoint" >"$run/savepoint.txt"
   submit=$("${COMPOSE[@]}" exec -T jobmanager flink run -d \
     -py /opt/ewallet/data_platform/streaming/flink/job.py \
@@ -185,7 +199,7 @@ PY
     --run-id "$ns" --offline-root "$offline_root" \
     >"$run/offline-feature-service.log" 2>&1 &
   local offline_pid=$!
-  trap 'kill "$history_pid" "$offline_pid" "$feast_pid" 2>/dev/null || true' EXIT
+  trap 'kill "${history_pid:-}" "${offline_pid:-}" "${feast_pid:-}" 2>/dev/null || true' EXIT
 
   echo "== publish scenario phases =="
   mv "$run/manifest.json" "$run/manifest.topics.json"

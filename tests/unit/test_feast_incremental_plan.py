@@ -38,8 +38,8 @@ SOURCE_MAX = datetime(2026, 5, 31, 23, 59, 58, 617000, tzinfo=UTC)
 
 def request(**overrides) -> MaterializationRequest:
     values = dict(
-        bucket="ewallet-data-ai-platform-hg26-data",
-        dataset_version="canonical-100gb-v1",
+        bucket="ewallet-data-ai-platform-hg26-rehearsal-5gb-data",
+        dataset_version="rehearsal-5gb-v1",
         feature_run_id="ab-1-optimized-feat-r1",
         feast_snapshot_id="snapshot-1",
         online_registry_id="online-1",
@@ -91,8 +91,8 @@ def parity(start=T22, end=T23, **overrides):
 class RequestContractTest(unittest.TestCase):
     def test_paths_match_the_existing_cloud_boundary(self):
         boundary = CloudFeastTrainingBoundary(
-            bucket="ewallet-data-ai-platform-hg26-data",
-            dataset_version="canonical-100gb-v1",
+            bucket="ewallet-data-ai-platform-hg26-rehearsal-5gb-data",
+            dataset_version="rehearsal-5gb-v1",
             silver_run_id="ab-1-optimized-silver-r1",
             feature_run_id="ab-1-optimized-feat-r1",
             snapshot_id="snapshot-1",
@@ -156,12 +156,10 @@ class RequestContractTest(unittest.TestCase):
         )
         self.assertEqual("rehearsal-5gb-v1", rehearsal.dataset_version)
 
-    def test_rehearsal_refuses_the_production_store_binding(self):
-        with self.assertRaisesRegex(WindowError, "rehearsal"):
-            request(
-                bucket="ewallet-data-ai-platform-hg26-rehearsal-5gb-data",
-                dataset_version="rehearsal-5gb-v1",
-            )
+    def test_canonical_5gb_is_the_only_production_dataset(self):
+        self.assertEqual("rehearsal-5gb-v1", request().dataset_version)  # canonical-online, DB 0
+        with self.assertRaisesRegex(WindowError, "cannot use canonical-online"):
+            request(bucket="ewallet-data-ai-platform-hg26-data", dataset_version="canonical-100gb-v1")
 
     def test_store_binding_refuses_an_unapproved_secret(self):
         with self.assertRaisesRegex(WindowError, "secret"):

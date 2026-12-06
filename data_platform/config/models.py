@@ -155,20 +155,24 @@ class SparkConfig:
 
 @dataclass(frozen=True)
 class ServiceConfig:
-    """Endpoints for optional platform services."""
+    """Endpoints for optional platform services.
 
-    datahub_gms_url: str
+    ``datahub_gms_url`` is None (or empty in the profile) when no DataHub GMS is
+    configured: metadata publishing is then disabled, data processing is not
+    affected, and every publisher fails through :meth:`require_datahub_gms_url`
+    instead of reporting a publication that did not happen.
+    """
+
+    datahub_gms_url: str | None
     trino_host: str | None
     trino_port: int | None
 
     def __post_init__(self) -> None:
+        url = self.datahub_gms_url
         object.__setattr__(
             self,
             "datahub_gms_url",
-            _non_empty_string(
-                self.datahub_gms_url,
-                "services.datahub_gms_url",
-            ).rstrip("/"),
+            None if url is None or url == "" else _non_empty_string(url, "services.datahub_gms_url").rstrip("/"),
         )
         object.__setattr__(
             self,
@@ -186,6 +190,13 @@ class ServiceConfig:
                 "services.trino_host and services.trino_port must both be set "
                 "or both be null"
             )
+
+    def require_datahub_gms_url(self) -> str:
+        """The configured GMS endpoint, or fail: publishing is disabled without one."""
+        if self.datahub_gms_url is None:
+            raise ValueError("DataHub metadata publishing is disabled: services.datahub_gms_url "
+                             "(DATAHUB_GMS_URL) is not configured")
+        return self.datahub_gms_url
 
 
 @dataclass(frozen=True)

@@ -329,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
                 "EWALLET_DATA_BUCKET": args.data_bucket,
                 "DATAHUB_GMS_URL": (
                     os.environ.get("DATAHUB_GMS_URL")
-                    or "http://datahub-gms.invalid:8080"
+                    or ""
                 ),
             }
         config = (

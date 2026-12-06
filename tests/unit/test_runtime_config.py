@@ -266,3 +266,15 @@ class StorageConfigTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DataHubDisabledTest(unittest.TestCase):
+    def test_an_unconfigured_gms_disables_publishing_without_a_placeholder(self):
+        from data_platform.config.models import ServiceConfig
+
+        disabled = ServiceConfig(datahub_gms_url="", trino_host=None, trino_port=None)
+        self.assertIsNone(disabled.datahub_gms_url)
+        with self.assertRaisesRegex(ValueError, "publishing is disabled"):
+            disabled.require_datahub_gms_url()
+        enabled = ServiceConfig(datahub_gms_url="http://gms:8080/", trino_host=None, trino_port=None)
+        self.assertEqual("http://gms:8080", enabled.require_datahub_gms_url())

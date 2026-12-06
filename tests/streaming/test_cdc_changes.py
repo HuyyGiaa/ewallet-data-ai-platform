@@ -301,6 +301,21 @@ class OperatorCdcTest(unittest.TestCase):
         late = self.run_change("c", 103, timestamp=T0 - timedelta(days=3))         # 7 late business event
         self.assertEqual(late.route, "VALID")  # never dropped here; disposition decides online use
 
+    def test_bootstrap_skips_in_snapshot_cdc_and_stops_on_a_later_change(self):
+        from data_platform.streaming.flink.operators import BootstrapCutoverError, ParseAndValidate
+        from data_platform.streaming.flink.records import RuntimeEvent
+
+        boot = ParseAndValidate("rehearsal-5gb-v1", "run-1", T0.isoformat(), bootstrap_only=True, cdc_barrier_lsn=50)
+        boot.open(FakeKeyedContext())
+        skipped = RuntimeEvent.from_json(boot.map(debezium_change("c", row("tx-1", T0), lsn=50)))
+        self.assertEqual("BEFORE_CUTOVER", skipped.route)  # already in the pinned Silver snapshot
+        with self.assertRaises(BootstrapCutoverError):     # live after the barrier: never in bootstrap
+            boot.map(debezium_change("c", row("tx-2", T0), lsn=51))
+        legacy = ParseAndValidate("rehearsal-5gb-v1", "run-1", T0.isoformat(), bootstrap_only=True)
+        legacy.open(FakeKeyedContext())
+        with self.assertRaises(BootstrapCutoverError):     # no barrier: any CDC stops the bootstrap
+            legacy.map(debezium_change("c", row("tx-1", T0), lsn=40))
+
 
 if __name__ == "__main__":
     unittest.main()

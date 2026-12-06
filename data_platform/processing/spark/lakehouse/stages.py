@@ -59,9 +59,12 @@ REFERENCE_KEYS: dict[str, tuple[str, ...]] = {
 SILVER_PARTITIONS = {"transactions": ("event_date",), "balance_snapshots": ("snapshot_date",),
                      "login_events": ("login_date",)}
 MERCHANT_HISTORY = "merchant_history"
-# Optional Bronze CDC metadata (contracts/cdc.py): Debezium op and source LSN.
+# Optional Bronze CDC metadata (contracts/cdc.py): Debezium op and source LSN, plus the
+# provenance of the first delivery (source commit time, Kafka partition and offset).
+# Only op and LSN decide ordering and identity; the audit columns never do.
 CDC_OP, CDC_VERSION = "_cdc_op", "_cdc_version"
 CDC_COLUMNS = (CDC_OP, CDC_VERSION)
+CDC_AUDIT_COLUMNS = ("_cdc_source_ts_ms", "_kafka_partition", "_kafka_offset")
 MERCHANT_SCD2 = "dim_merchant_scd2"
 FEATURE_TABLES = ("feat_user_behavior", "feat_account_behavior", "feat_device_behavior", "feat_merchant_behavior")
 FEATURE_TRANSACTION_COLUMNS = ("user_id", "account_id", "device_id", "merchant_id", "timestamp",
@@ -243,9 +246,11 @@ def dp1_incremental(spark, layout, run: RunContext, progress: dict | None,
                     bronze_tables: tuple[str, ...]) -> StageResult:
     """Append new landing-table commits to Bronze once.
 
-    Landing contract (``bronze/<table>_cdc``, written by the M2 history-archiver or a
-    backfill): append-only Delta with Change Data Feed, the Bronze columns of
-    ``<table>`` (without ``_ingested_at``) and optional ``_cdc_*`` metadata columns.
+    Landing contract (``bronze/<table>_cdc``, written by the Flink CDC landing job
+    ``streaming/flink/cdc_landing_job.py`` or a backfill): an append-only Delta table
+    (with Change Data Feed, or a plain (1,2) table whose appended files are read), the
+    Bronze columns of ``<table>`` (without ``_ingested_at``) and, for transactions,
+    the optional ``_cdc_*``/``_kafka_*`` columns, which Bronze keeps.
     """
     from pyspark.sql import functions as F
 
@@ -270,16 +275,17 @@ def dp1_incremental(spark, layout, run: RunContext, progress: dict | None,
             raise StageError(f"bronze.{table} does not exist; run DP1 mode=full first")
         target = dio.read_at(spark, target_uri)
         inserts = _inserts(changes)
-        cdc = [c for c in CDC_COLUMNS if c in inserts.columns] if table == "transactions" else []
+        cdc = ([c for c in (*CDC_COLUMNS, *CDC_AUDIT_COLUMNS) if c in inserts.columns]
+               if table == "transactions" else [])
         batch = inserts.drop(*[c for c in inserts.columns if c.startswith("_") and c not in cdc])
         _require_cdc_contract(batch, landing)
-        missing = sorted(set(target.columns) - {INGESTED_AT, *CDC_COLUMNS} - set(batch.columns))
+        missing = sorted(set(target.columns) - {INGESTED_AT, *CDC_COLUMNS, *CDC_AUDIT_COLUMNS} - set(batch.columns))
         extra = sorted(set(batch.columns) - set(target.columns) - set(cdc))
         if missing or extra:
             raise StageError(f"{landing} does not match bronze.{table}: missing={missing} extra={extra}")
         types = {f.name: f.dataType for f in target.schema.fields}
         columns = [f.name for f in target.schema.fields] + [c for c in cdc if c not in types]
-        if cdc:
+        if CDC_VERSION in cdc:
             batch, duplicates = _new_cdc_changes(batch, target, landing)
             result.details[f"bronze.{table}.cdc_duplicates_skipped"] = duplicates
         batch = batch.withColumn(INGESTED_AT, stamp)
@@ -306,20 +312,26 @@ def _new_cdc_changes(batch: "DataFrame", target: "DataFrame", source: str) -> tu
     A change is identified by its transaction and source LSN (contracts/cdc.py). Kafka
     redelivery or a landing replay repeats it: the copy inside the batch and any change
     Bronze already holds (a rerun after a crash between the Bronze commit and the
-    progress record) are skipped. Two different rows with the same identity break the
-    contract and stop the stage. Ordering between versions stays the LSN, applied when
-    DP2 resolves the changes (``resolve_transaction_changes``).
+    progress record) are skipped; the first delivery (lowest Kafka partition/offset) is
+    the copy kept, so its provenance is recorded. Two different row images with the
+    same identity break the contract and stop the stage (the audit columns are not part
+    of the image: a redelivery has another offset). Ordering between versions stays the
+    LSN, applied when DP2 resolves the changes (``resolve_transaction_changes``).
     """
+    from pyspark.sql import Window
     from pyspark.sql import functions as F
 
     key = ["transaction_id", CDC_VERSION]
     changes = batch.filter(F.col(CDC_VERSION).isNotNull())
-    conflicts = (changes.groupBy(*key).agg(F.countDistinct(F.sha2(F.to_json(F.struct(*changes.columns)), 256))
+    image = [c for c in changes.columns if c not in CDC_AUDIT_COLUMNS]
+    conflicts = (changes.groupBy(*key).agg(F.countDistinct(F.sha2(F.to_json(F.struct(*image)), 256))
                                            .alias("images")).filter("images > 1").limit(1).collect())
     if conflicts:
         raise StageError(f"{source}: change {conflicts[0]['transaction_id']}@{conflicts[0][CDC_VERSION]} "
                          "has two different row images")
-    unique = changes.dropDuplicates(key)
+    delivery = [F.col(c).asc_nulls_last() for c in ("_kafka_partition", "_kafka_offset") if c in changes.columns]
+    first = Window.partitionBy(*key).orderBy(*delivery) if delivery else Window.partitionBy(*key).orderBy(*key)
+    unique = changes.withColumn("_first", F.row_number().over(first)).filter("_first = 1").drop("_first")
     if CDC_VERSION in target.columns:
         known = target.filter(F.col(CDC_VERSION).isNotNull()).select(*key)
         unique = unique.join(known.join(unique.select(*key), key, "left_semi"), key, "left_anti")
@@ -401,13 +413,17 @@ def dp2_silver(spark, layout, run: RunContext, progress: dict | None, *,
     gates.require(gates.silver_results(touched), f"dp2-silver-{run.mode}")
     if touched:  # cross-table rules on the persisted Silver tables
         current = {t: dio.read_at(spark, layout.table_uri("silver", t)) for t in tables}
-        bronze_fraud = None
+        bronze_fraud = live_ids = None
         if "fraud_labels" in tables:
             bronze_fraud = dio.read_at(spark, layout.table_uri("bronze", "fraud_labels"))
-            _, all_deleted = resolve_transaction_changes(dio.read_at(spark, layout.table_uri("bronze", "transactions")))
+            bronze_tx = dio.read_at(spark, layout.table_uri("bronze", "transactions"))
+            _, all_deleted = resolve_transaction_changes(bronze_tx)
             if all_deleted is not None:  # the Bronze label population of transactions that still exist
                 bronze_fraud = bronze_fraud.join(all_deleted, "transaction_id", "left_anti")
-        gates.require(gates.silver_relationship_results(current, bronze_fraud), f"dp2-silver-{run.mode}")
+            if run.mode != "full" and CDC_VERSION in bronze_tx.columns:
+                # Live CDC transactions arrive before their ground-truth label (owner decision 1).
+                live_ids = bronze_tx.filter(F.col(CDC_VERSION).isNotNull()).select("transaction_id").distinct()
+        gates.require(gates.silver_relationship_results(current, bronze_fraud, live_ids), f"dp2-silver-{run.mode}")
     return result
 
 
@@ -612,15 +628,22 @@ def reconcile_features(spark, source: "DataFrame", uri: str, table: str, removed
                        metadata: str, target_condition: str | None) -> "DataFrame":
     """Controlled commit of DP3 corrections into one canonical feature table.
 
-    1. MERGE on ``(entity, event_timestamp)``: insert missing rows; update a row
+    1. delete every key of ``source`` that holds more than one row (a streaming
+       insert that raced an earlier DP3 insert of the same key), so step 2
+       leaves exactly one row per recomputed key;
+    2. MERGE on ``(entity, event_timestamp)``: insert missing rows; update a row
        only when a feature value differs (``created`` is rewritten with it but
        does not by itself cause an update, so an unchanged tail is a no-op);
-    2. delete exactly the ``removed`` keys absent from ``source``.
+    3. delete exactly the ``removed`` keys absent from ``source``.
 
     DP3 is authoritative for every key it recomputes (the batch saw the final
     business state, so a stale or provisional streaming row at that key is
-    corrected). Keys it does not recompute are never touched. Retrying after a
-    failure is safe: both steps converge to the same state.
+    corrected). Keys it does not recompute are never touched, and the streaming
+    feature writer never updates an existing key, so a newer streaming row
+    survives and a DP3 correction is not overwritten later. Retrying after a
+    failure is safe: every step converges to the same state, so a commit conflict
+    with a concurrent streaming append is retried here (bounded) instead of
+    failing the paid stage.
     """
     from pyspark import StorageLevel
 
@@ -629,13 +652,47 @@ def reconcile_features(spark, source: "DataFrame", uri: str, table: str, removed
     # (window sums over same-microsecond ties are not order-stable across runs).
     source = source.persist(StorageLevel.DISK_ONLY)
     source.count()
+    retry_on_commit_conflict(lambda: _reconcile_once(spark, source, uri, key, removed, metadata=metadata,
+                                                     target_condition=target_condition), what=table)
+    return source
+
+
+def retry_on_commit_conflict(action, *, what: str, attempts: int = 3):
+    """Run ``action``; rerun it when Delta reports a concurrent commit (idempotent actions only).
+
+    delta-rs appends (the streaming feature writer) carry no ``isBlindAppend`` flag, so
+    Spark checks them against a MERGE's read set and may raise a concurrent-modification
+    error. Nothing was committed by the failed attempt; the rerun reads the new snapshot.
+    """
+    from delta import exceptions as dx
+
+    # The Python classes are siblings (no shared Delta base), so list them explicitly.
+    conflicts = (dx.ConcurrentAppendException, dx.ConcurrentDeleteReadException, dx.ConcurrentDeleteDeleteException,
+                 dx.ConcurrentWriteException, dx.DeltaConcurrentModificationException)
+    for attempt in range(1, attempts + 1):
+        try:
+            return action()
+        except conflicts:
+            if attempt == attempts:
+                raise
+            logger.warning("%s: concurrent Delta commit, retrying (%d/%d)", what, attempt, attempts - 1)
+
+
+def _reconcile_once(spark, source: "DataFrame", uri: str, key: tuple[str, str], removed: "DataFrame | None", *,
+                    metadata: str, target_condition: str | None) -> None:
+    target = dio.read_at(spark, uri).alias("t")
+    if target_condition:
+        target = target.filter(target_condition)
+    duplicated = (target.join(source.select(*key), list(key), "left_semi").groupBy(*key).count()
+                  .filter("count > 1").select(*key))
+    if not duplicated.isEmpty():
+        dio.delete_keys(spark, duplicated, uri, keys=key, metadata=metadata)
     dio.merge_upsert(spark, source, uri, keys=key, metadata=metadata, compare_exclude=("created",),
                      target_condition=target_condition)
     if removed is not None:
         vanished = removed.join(source.select(*key), list(key), "left_anti")
         if not vanished.isEmpty():
             dio.delete_keys(spark, vanished, uri, keys=key, metadata=metadata)
-    return source
 
 
 def dp3_features(spark, layout, run: RunContext, progress: dict | None, *, overwrite_existing: bool = False,

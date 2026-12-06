@@ -204,12 +204,13 @@ class LakehouseTaskTest(unittest.TestCase):
                 self.assertEqual("http://datahub.test:8080", config.services.datahub_gms_url)
                 self.assertTrue(config.storage.bronze_root.startswith(f"gs://{self.bucket}/{root}/"))
 
-    def test_dataproc_render_needs_an_explicit_datahub_url_and_records_it(self):
+    def test_dataproc_render_records_a_real_datahub_url_only_when_configured(self):
         argv = self.args()
         argv = argv[:argv.index("--datahub-gms-url")] + argv[argv.index("--datahub-gms-url") + 2:]
-        with mock.patch.dict(os.environ, {"DATAHUB_GMS_URL": ""}), redirect_stdout(io.StringIO()):
-            with self.assertRaisesRegex(lakehouse_task.LakehouseTaskError, "datahub"):
-                lakehouse_task.main(argv, runner=RecordingRunner())
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"DATAHUB_GMS_URL": ""}), redirect_stdout(out):
+            self.assertEqual(0, lakehouse_task.main(argv, runner=RecordingRunner()))  # no placeholder needed
+        self.assertNotIn("--datahub-gms-url", out.getvalue())
         out = io.StringIO()
         with mock.patch.dict(os.environ, {"DATAHUB_GMS_URL": "http://from-env:8080"}), redirect_stdout(out):
             self.assertEqual(0, lakehouse_task.main(argv, runner=RecordingRunner()))

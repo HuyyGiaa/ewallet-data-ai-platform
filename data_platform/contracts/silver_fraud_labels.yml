@@ -53,6 +53,14 @@ quality_rules:
     validator_rule: fraud_labels.population_matches_transactions
   - expectation: Bronze and Silver fraud-label populations are equal.
     validator_rule: fraud_labels.bronze_silver_population
+  - expectation: >-
+      Incremental DP2 only (replaces the two coverage/population rules above): every
+      transaction without CDC provenance still has a label.
+    validator_rule: fraud_labels.non_live_transaction_coverage
+  - expectation: >-
+      Incremental DP2 only, observed and never gated: live CDC transactions awaiting a
+      ground-truth label. They are not given label 0; training reads matured labels only.
+    validator_rule: fraud_labels.unlabelled_live_transactions
 
 notes:
   - These labels are synthetic generator ground truth, not real fraud adjudication.

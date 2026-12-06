@@ -141,3 +141,89 @@ class StableBootstrapTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(write_deltalake is None, "NOT_EXECUTED: deltalake not installed")
+class CompactBootstrapTest(unittest.TestCase):
+    """May history + December CDC in one pinned snapshot (the P1 GKE shape)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name) / "lakehouse-v2"
+        ts = pa.timestamp("us", tz="UTC")
+        live = BASE + timedelta(days=188)  # 2026-12-05
+        history = [tx(1, BASE - timedelta(days=40)), tx(2, BASE - timedelta(days=3)), tx(3, BASE)]
+        history[2]["account_id"] = "acc-2"
+        rows = history + [tx(4, live)]
+        schema = pa.schema([(name, pa.float64() if name in {"amount", "old_balance", "new_balance"}
+                             else ts if name in {"timestamp", "ingested_at"} else pa.string())
+                            for name in rows[0]])
+        write_deltalake(str(root / "silver" / "transactions"), pa.Table.from_pylist(rows, schema=schema))
+        write_deltalake(str(root / "silver" / "devices"), pa.Table.from_pylist(
+            [{"device_id": "dev-1", "first_seen_at": BASE - timedelta(days=90)}],
+            schema=pa.schema([("device_id", pa.string()), ("first_seen_at", ts)])))
+        write_deltalake(str(root / "bronze" / "transactions"), pa.Table.from_pylist(
+            [{"transaction_id": "tx-1", "_cdc_version": None}, {"transaction_id": "tx-4", "_cdc_version": 7005}],
+            schema=pa.schema([("transaction_id", pa.string()), ("_cdc_version", pa.int64())])))
+        self.progress = {"dp2": {"source_versions": {"bronze.transactions": 0},
+                                 "output_versions": {"silver.transactions": 0}}}
+        self.live = live
+        self.root = root
+        silver = root / "silver"
+        self.source = CanonicalSilverBootstrapSource(
+            f"file://{silver}", "lh-dp2-inc", "rehearsal-5gb-v1", manifest_uri="file:///unused.json",
+            silver_versions={"transactions": 0, "devices": 0}, allow_local=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_only_live_window_events_replay_and_history_becomes_anchors(self):
+        from data_platform.streaming.bootstrap.service import cdc_barrier_lsn
+
+        reader = DeltaSilverBootstrapReader(self.source)
+        barrier = cdc_barrier_lsn(str(self.root), self.progress)
+        self.assertEqual(7005, barrier)
+        contract = CutoverContract.from_snapshot(
+            dataset_version="rehearsal-5gb-v1", silver_root=self.source.silver_root,
+            silver_versions={"transactions": 0, "devices": 0}, latest_event_time=reader.latest_event_time(),
+            cdc_barrier_lsn=barrier)
+        self.assertEqual(self.live + timedelta(microseconds=1), contract.t0)
+        self.assertEqual(timedelta(days=30, minutes=10), contract.history_window)  # 30 d semantics unchanged
+        replayed = [r["transaction_id"] for r in reader.transaction_rows(contract.replay_start, contract.t0)]
+        self.assertEqual(["tx-4"], replayed)  # the expired May events are not replayed
+        anchors = reader.pre_window_account_anchors(contract.replay_start)
+        self.assertEqual({"acc-1": BASE - timedelta(days=3), "acc-2": BASE}, anchors)
+        self.assertEqual(anchors, reader.adapter.account_anchors(reader.pre_window_rows(contract.replay_start),
+                                                                 contract.replay_start))
+        self.assertIs(CutoverDecision.IN_SNAPSHOT, contract.decide(7005, self.live))  # no double count
+        self.assertIs(CutoverDecision.LIVE, contract.decide(7006, self.live + timedelta(minutes=1)))  # no gap
+
+    def test_anchor_merge_over_many_small_files_matches_the_row_path(self):
+        from unittest import mock
+
+        from data_platform.streaming.bootstrap import silver as silver_module
+
+        uri = Path(self.tmp.name) / "many" / "silver" / "transactions"
+        ts = pa.timestamp("us", tz="UTC")
+        rows = [tx(i, BASE - timedelta(days=40 - i)) for i in range(1, 8)]
+        for i, row in enumerate(rows):
+            row["account_id"] = f"acc-{i % 3}"
+        schema = pa.schema([(name, pa.float64() if name in {"amount", "old_balance", "new_balance"}
+                             else ts if name in {"timestamp", "ingested_at"} else pa.string()) for name in rows[0]])
+        for row in rows:  # one file per row, as the 5 GB table has one small file per partition
+            write_deltalake(str(uri), pa.Table.from_pylist([row], schema=schema), mode="append")
+        source = CanonicalSilverBootstrapSource(
+            f"file://{uri.parent}", "lh-dp2-inc", "rehearsal-5gb-v1", manifest_uri="file:///unused.json",
+            silver_versions={"transactions": len(rows) - 1, "devices": 0}, allow_local=True)
+        reader = DeltaSilverBootstrapReader(source)
+        start = BASE
+        with mock.patch.object(silver_module, "ANCHOR_MERGE_ROWS", 2):  # several merges
+            anchors = reader.pre_window_account_anchors(start)
+        self.assertEqual(anchors, reader.adapter.account_anchors(reader.pre_window_rows(start), start))
+        self.assertEqual({"acc-0", "acc-1", "acc-2"}, set(anchors))
+
+    def test_barrier_needs_dp2_progress(self):
+        from data_platform.streaming.bootstrap.service import cdc_barrier_lsn
+
+        with self.assertRaisesRegex(ValueError, "bronze.transactions"):
+            cdc_barrier_lsn(str(self.root), {"dp2": {"source_versions": {}}})

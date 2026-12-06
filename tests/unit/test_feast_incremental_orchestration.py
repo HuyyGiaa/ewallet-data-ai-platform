@@ -31,8 +31,8 @@ from tests.unit.test_feast_incremental_plan import SOURCE_MAX, T00, T22, T23, pa
 
 
 ENVIRONMENT = {
-    "C1_DATA_BUCKET": "ewallet-data-ai-platform-hg26-data",
-    "C1_DATASET_VERSION": "canonical-100gb-v1",
+    "C1_DATA_BUCKET": "ewallet-data-ai-platform-hg26-rehearsal-5gb-data",
+    "C1_DATASET_VERSION": "rehearsal-5gb-v1",
     "C1_FEATURE_RUN_ID": "ab-1-optimized-feat-r1",
     "C1_FEAST_SNAPSHOT_ID": "snapshot-1",
     "C1_ONLINE_REGISTRY_ID": "online-1",
@@ -59,7 +59,7 @@ def manifest(context, **table_overrides) -> bytes:
         }
         for view, spec in FEATURE_SPECS.items()
     }
-    return json.dumps({"dataset_version": "canonical-100gb-v1", "tables": tables}).encode()
+    return json.dumps({"dataset_version": "rehearsal-5gb-v1", "tables": tables}).encode()
 
 
 class FakeReader:
@@ -203,6 +203,21 @@ class ExecuteWorkflowTest(WorkflowCase):
         with self.assertRaisesRegex(StageError, "readback"):
             run_stage("datahub", self.context, cluster, self.reader, FakeDataHubPublisher(True))
         self.assertFalse((self.context.run_dir / ARTIFACTS["datahub"]).exists())
+
+    def test_datahub_is_reported_disabled_without_a_gms_url(self):
+        from unittest import mock
+
+        from ops.mlops.feast_incremental import UvDataHubPublisher
+
+        cluster = FakeCluster(self.context)
+        self.run_all(cluster, STAGES[:-1])
+        with mock.patch.dict("os.environ", {"DATAHUB_GMS_URL": ""}), \
+                mock.patch("ops.mlops.feast_incremental.resolve_datahub_uv", return_value="uv"), \
+                mock.patch("subprocess.run") as run:
+            result = run_stage("datahub", self.context, cluster, self.reader, UvDataHubPublisher())
+        run.assert_not_called()
+        self.assertEqual("DISABLED", result["verification_status"])
+        self.assertEqual([], result["published_urns"])
 
     def test_materialization_uses_the_requested_end(self):
         cluster = FakeCluster(self.context)

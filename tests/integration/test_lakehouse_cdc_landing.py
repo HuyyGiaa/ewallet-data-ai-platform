@@ -6,7 +6,9 @@ plus Kafka audit columns. The scenario: insert, update, delete and an in-batch
 redelivery in landing commit 1; DP1 crashes after its Bronze commit and before the
 progress record; landing commit 2 adds a newer update and a redelivery of an old
 change; the rerun appends only the new change; a replay is a no-op; DP2/DP3 resolve
-by LSN. Run with: EWALLET_RUN_SPARK_INTEGRATION=1
+by LSN. The new live transaction has no fraud label (owner decision 1): the first DP2
+run fails after its Silver MERGE (as on GKE 2026-12-05) and its retry merges the same
+changes once and records progress. Run with: EWALLET_RUN_SPARK_INTEGRATION=1
 """
 
 from __future__ import annotations
@@ -102,10 +104,7 @@ class CdcLandingApplyTest(unittest.TestCase):
         finally:
             dio.configure_session(spark)
         cls.landing_protocol = spark.sql(f"DESCRIBE DETAIL delta.`{landing}`").first()
-        labels = cls._table("bronze", "fraud_labels").drop("_ingested_at")
-        # The label of the new transaction arrives through its own landing table (batch contract).
-        labels.limit(1).withColumn("transaction_id", F.lit(cls.new_id)).withColumn("label", F.lit(0)) \
-            .write.format("delta").mode("append").save(cls.layout.landing_uri("fraud_labels"))
+        # No label lands for the new live transaction: its ground truth is not known yet.
         cls.bronze_v0 = dio.current_version(spark, cls.layout.table_uri("bronze", "transactions"))
         try:
             run("dp1", "incremental", "inc-dp1-crash", fail_after_write=True)
@@ -123,6 +122,11 @@ class CdcLandingApplyTest(unittest.TestCase):
         cls.replay_version = dio.current_version(spark, cls.layout.table_uri("bronze", "transactions"))
         cls.replay = run("dp1", "incremental", "inc-dp1-replay")
         cls.version_after_replay = dio.current_version(spark, cls.layout.table_uri("bronze", "transactions"))
+        try:
+            run("dp2", "incremental", "inc-dp2-crash", fail_after_write=True)
+        except StageError:
+            pass
+        cls.silver_after_dp2_crash = cls._table("silver", "transactions").count()
         cls.dp2 = run("dp2", "incremental", "inc-dp2")
         cls.dp3 = run("dp3", "incremental", "inc-dp3")
 
@@ -159,6 +163,18 @@ class CdcLandingApplyTest(unittest.TestCase):
         # rerun reads both landing commits (6 rows): 4 already in Bronze or repeated, 1 redelivered again
         self.assertEqual(5, self.rerun.details["bronze.transactions.cdc_duplicates_skipped"])
 
+    def test_bronze_keeps_the_provenance_of_the_first_delivery(self):
+        from pyspark.sql import functions as F
+
+        bronze = self._table("bronze", "transactions").where("_cdc_version IS NOT NULL")
+        provenance = {(r["transaction_id"], r["_cdc_version"]): (r["_cdc_source_ts_ms"], r["_kafka_partition"],
+                                                                 r["_kafka_offset"]) for r in bronze.collect()}
+        self.assertEqual((1000, 0, 1), provenance[(self.new_id, 1000)])  # offset 4 was the redelivery
+        self.assertEqual((1001, 0, 2), provenance[(self.updated, 1001)])
+        self.assertEqual((1002, 0, 3), provenance[(self.deleted, 1002)])
+        batch_rows = self._table("bronze", "transactions").where("_cdc_version IS NULL")
+        self.assertEqual(0, batch_rows.where(F.col("_kafka_offset").isNotNull()).count())
+
     def test_replay_is_a_no_op(self):
         self.assertTrue(self.replay.skipped)
         self.assertEqual(self.replay_version, self.version_after_replay)
@@ -177,6 +193,33 @@ class CdcLandingApplyTest(unittest.TestCase):
             (F.col("transaction_id") == self.updated) & F.col("_cdc_version").isNull()).first()["status"]
         self.assertNotEqual(original, silver.filter(F.col("transaction_id") == self.updated).first()["status"])
         self.assertFalse(self.dp3.skipped)
+
+    def test_live_transaction_without_label_passes_dp2_and_its_retry(self):
+        from pyspark.sql import functions as F
+
+        silver = self._table("silver", "transactions")
+        self.assertEqual(self.silver_after_dp2_crash, silver.count())  # the retry merged nothing twice
+        self.assertEqual(silver.count(), silver.select("transaction_id").distinct().count())
+        self.assertEqual(0, self._table("silver", "fraud_labels").filter(F.col("transaction_id") == self.new_id).count())
+        self.assertIn("silver.transactions", self.dp2.output_versions)
+
+    def test_label_coverage_stays_strict_except_for_live_transactions(self):
+        from data_platform.quality import validate_silver as vs
+
+        tx = self.spark.createDataFrame([("h1",), ("h2",), ("live",)], "transaction_id STRING")
+        labels = self.spark.createDataFrame([("h1", 0)], "transaction_id STRING, label INT")
+        live = self.spark.createDataFrame([("live",)], "transaction_id STRING")
+        strict = {r.rule_name: r for r in vs.validate_exact_transaction_coverage(labels, tx, "fraud_labels")}
+        self.assertFalse(strict["fraud_labels.complete_transaction_coverage"].passed)
+        self.assertFalse(strict["fraud_labels.population_matches_transactions"].passed)
+        relaxed = {r.rule_name: r for r in vs.validate_live_transaction_coverage(labels, tx, live, "fraud_labels")}
+        self.assertFalse(relaxed["fraud_labels.non_live_transaction_coverage"].passed)  # h2 is historical
+        self.assertEqual(1, relaxed["fraud_labels.non_live_transaction_coverage"].actual_value)
+        self.assertEqual(1, relaxed["fraud_labels.unlabelled_live_transactions"].actual_value)
+        orphan = self.spark.createDataFrame([("h1", 0), ("h2", 1), ("gone", 0)], "transaction_id STRING, label INT")
+        relaxed = {r.rule_name: r for r in vs.validate_live_transaction_coverage(orphan, tx, live, "fraud_labels")}
+        self.assertTrue(relaxed["fraud_labels.non_live_transaction_coverage"].passed)
+        self.assertFalse(relaxed["fraud_labels.transaction_fk"].passed)
 
     def test_removed_files_are_refused(self):
         from data_platform.processing.spark.lakehouse import delta_io as dio

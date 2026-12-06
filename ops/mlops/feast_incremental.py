@@ -155,7 +155,16 @@ class UvDataHubPublisher:
         if context.execute:
             gms_url = os.environ.get("DATAHUB_GMS_URL", "").strip()
             if not gms_url:
-                raise StageError("DATAHUB_GMS_URL is required for execute mode")
+                # No real GMS configured: publishing is disabled and reported as such;
+                # the materialization is unaffected. Never substitute a placeholder URL.
+                return {
+                    "status": "DISABLED",
+                    "verification_status": "DISABLED",
+                    "reason": "DATAHUB_GMS_URL is not configured; metadata publishing is disabled",
+                    "dag_run_id": provenance["airflow"]["run_id"],
+                    "published_urns": [],
+                    "aspect_results": [],
+                }
             command.extend(("--publish", "--gms-url", gms_url))
         result = subprocess.run(
             command,

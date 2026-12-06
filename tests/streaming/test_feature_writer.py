@@ -15,7 +15,12 @@ from types import SimpleNamespace
 
 from ai_platform.features.feast.schema import FEATURE_SPECS
 from data_platform.streaming.messaging.consumer_loop import StopSignal
-from data_platform.streaming.sinks.feature_writer import FeatureWriter, OfflineDeltaFeatureSink, run_feature_writer
+from data_platform.streaming.sinks.feature_writer import (
+    FeatureWriter,
+    OfflineDeltaFeatureSink,
+    OfflineResult,
+    run_feature_writer,
+)
 from data_platform.streaming.sinks.online import OnlineFeatureUpdate
 
 UTC = timezone.utc
@@ -74,24 +79,32 @@ class FakeConsumer:
 
 
 class FakeOffline:
-    """Per-table recorded app-transaction version; rows appended at most once per version."""
+    """Per-table app-transaction version; absent keys inserted once; returns the stored rows."""
 
     def __init__(self):
-        self.rows, self.versions, self.fail_next = [], {}, 0
+        self.rows, self.versions, self.fail_next, self.stored = [], {}, 0, {}
 
     def write(self, app_id, version, updates):
         if self.fail_next:
             self.fail_next -= 1
             raise OSError("GCS unavailable")
-        outcome = {}
+        result = OfflineResult()
         for view in sorted({u.view_name for u in updates}):
+            rows = [u for u in updates if u.view_name == view]
             if self.versions.get((view, app_id), -1) >= version:
-                outcome[view] = "ALREADY_COMMITTED"
+                result.outcome[view] = "ALREADY_COMMITTED"
+                result.online.extend(self.stored[(u.view_name, u.entity_value, u.feature_timestamp)] for u in rows)
                 continue
-            self.rows.extend((u.view_name, u.entity_value, u.feature_timestamp) for u in updates if u.view_name == view)
+            for u in rows:
+                key = (u.view_name, u.entity_value, u.feature_timestamp)
+                if key not in self.stored:
+                    self.stored[key] = u
+                    self.rows.append(key)
+                    result.rows_written += 1
+                result.online.append(self.stored[key])
             self.versions[(view, app_id)] = version
-            outcome[view] = "WRITTEN"
-        return outcome
+            result.outcome[view] = "WRITTEN"
+        return result
 
 
 class FakeRedis:
@@ -215,6 +228,25 @@ class WriterRecoveryTest(unittest.TestCase):
         self.assertNotIn((TOPIC, 0), self.consumer.committed)
 
 
+class CorrectionGuardTest(unittest.TestCase):
+    """DP3 corrections run only while this Pod owns every online partition."""
+
+    def test_corrections_run_only_with_every_partition_and_at_most_once_per_interval(self):
+        consumer, now = SimpleNamespace(owned=[0] * 12), [0.0]
+        consumer.assignment = lambda: consumer.owned
+        runs = []
+        corrections = SimpleNamespace(run=lambda: runs.append(1) or {"entities_overwritten": 2})
+        writer = FeatureWriter(consumer, FakeOffline(), FakeRedis(), [].append, group="g", clock=lambda: now[0],
+                               corrections=corrections, correction_seconds=60, partitions=12)
+        writer.correct_due()
+        now[0] = 30.0
+        writer.correct_due()  # inside the interval
+        self.assertEqual((len(runs), writer.stats["entities_overwritten"]), (1, 2))
+        consumer.owned, now[0] = [0] * 6, 61.0  # a second replica took half the partitions
+        writer.correct_due()
+        self.assertEqual((len(runs), writer.stats["correction_passes_skipped"]), (1, 1))
+
+
 try:
     import deltalake  # noqa: F401
     from deltalake import CommitProperties  # noqa: F401  (>= 0.19 app transactions)
@@ -240,20 +272,79 @@ class OfflineDeltaSinkTest(unittest.TestCase):
                             configuration={"delta.enableChangeDataFeed": "true"})
             sink = OfflineDeltaFeatureSink(root, clock=lambda: T + timedelta(minutes=5))
             rows = [update("d1", T, 1), update("d2", T, 3)]
-            self.assertEqual(sink.write("g/t/0", 7, rows), {"device_behavior": "WRITTEN"})
-            self.assertEqual(sink.write("g/t/0", 7, rows), {"device_behavior": "ALREADY_COMMITTED"})
-            self.assertEqual(sink.write("g/t/0", 5, rows), {"device_behavior": "ALREADY_COMMITTED"})
+            self.assertEqual(sink.write("g/t/0", 7, rows).outcome, {"device_behavior": "WRITTEN"})
+            self.assertEqual(sink.write("g/t/0", 7, rows).outcome, {"device_behavior": "ALREADY_COMMITTED"})
+            self.assertEqual(sink.write("g/t/0", 5, rows).outcome, {"device_behavior": "ALREADY_COMMITTED"})
             table = DeltaTable(uri)
             data = table.to_pyarrow_table().to_pylist()
             self.assertEqual(len(data), 2)
             self.assertEqual(table.schema().to_pyarrow(), pa.schema(fields))
             self.assertEqual({r["event_timestamp"] for r in data}, {T})
             self.assertEqual(table.transaction_versions()["g/t/0"].version, 7)
+            # A replayed batch at a new offset whose keys are all stored appends nothing
+            # but still records its version.
+            self.assertEqual(sink.write("g/t/0", 9, rows).rows_written, 0)
+            self.assertEqual(DeltaTable(uri).transaction_versions()["g/t/0"].version, 9)
+            self.assertEqual(len(DeltaTable(uri).to_pyarrow_table()), 2)
             # Spark parses commitInfo strictly: writer metadata must stay in userMetadata
             # (a top-level "version" string made Spark 3.5 unable to read the table).
-            commit = table.history(1)[0]
+            commit = DeltaTable(uri).history(1)[0]
             self.assertNotIsInstance(commit.get("version"), str)
             self.assertIn('"pipeline":"ewallet-feature-writer"', commit["userMetadata"])
+
+
+    def test_stored_key_is_never_overwritten_and_redis_gets_the_canonical_row(self):
+        """A DP3 correction already at the key wins over a lagging streaming update."""
+        import pyarrow as pa
+        from deltalake import DeltaTable, write_deltalake
+
+        spec = FEATURE_SPECS["device_behavior"]
+        ts = pa.timestamp("us", tz="UTC")
+        schema = pa.schema([("device_id", pa.string()), ("event_timestamp", ts)] + [
+            (name, pa.int64() if name in spec["integer_features"] else pa.float64()) for name in spec["features"]
+        ] + [("created", ts)])
+        corrected = update("d1", T, 7)  # what DP3 wrote at (d1, T)
+        with tempfile.TemporaryDirectory() as directory:
+            root = f"{directory}/lakehouse-v2"
+            uri = f"{root}/features/feat_device_behavior"
+            write_deltalake(uri, pa.Table.from_pylist(
+                [{"device_id": "d1", "event_timestamp": T, "created": T, **corrected.values}], schema=schema))
+            redis = FakeRedis()
+            lagging = [update("d1", T, 1), update("d1", T + timedelta(seconds=1), 2)]
+            consumer = FakeConsumer([Message(i, u.to_json().encode()) for i, u in enumerate(lagging)])
+            writer = FeatureWriter(consumer, OfflineDeltaFeatureSink(root), redis, [].append,
+                                   group="g", batch_size=10, flush_seconds=60)
+            stats = run_feature_writer(consumer, writer, StopSignal(), max_idle_seconds=0)
+            rows = DeltaTable(uri).to_pyarrow_table().to_pylist()
+            at_t = [r for r in rows if r["event_timestamp"] == T]
+            self.assertEqual(len(rows), 2)  # only the new key was appended
+            self.assertEqual([r["device_tx_count_1h"] for r in at_t], [7])
+            self.assertEqual(stats["rows_offline"], 1)
+            self.assertEqual(redis.store[("device_behavior", "d1")].values["device_tx_count_1h"], 2)
+            # Redis replay after Delta succeeded: the canonical rows are pushed, not the stream's.
+            redis2 = FakeRedis()
+            consumer.committed.clear()
+            consumer.restart()
+            writer = FeatureWriter(consumer, OfflineDeltaFeatureSink(root), redis2, [].append,
+                                   group="g", batch_size=1, flush_seconds=60)
+            run_feature_writer(consumer, writer, StopSignal(), max_idle_seconds=0)
+            self.assertEqual(len(DeltaTable(uri).to_pyarrow_table()), 2)
+            pushed = sorted(redis2.store.values(), key=lambda u: u.feature_timestamp)
+            self.assertEqual(pushed[-1].values["device_tx_count_1h"], 2)
+
+
+class FeatureWriterManifestTest(unittest.TestCase):
+    def test_manifest_sets_every_variable_the_writer_needs_at_start(self):
+        from pathlib import Path
+
+        manifest = (Path(__file__).resolve().parents[2]
+                    / "infra/kubernetes/streaming-block-a/feature-writer.yaml.tmpl").read_text()
+        # online_operator._authorized_target and online_repo/feature_definitions.py
+        for name in ("EWALLET_EXECUTION_POLICY", "EWALLET_ONLINE_STORE_ID", "EWALLET_REDIS_SECRET_NAME",
+                     "EWALLET_DATASET_VERSION", "EWALLET_FEAST_REGISTRY", "EWALLET_REDIS_CONNECTION_STRING",
+                     "EWALLET_FEAST_OFFLINE_DATA_ROOT"):
+            self.assertIn(f"name: {name}", manifest)
+        self.assertNotIn("serviceAccountName: training", manifest)
 
 
 if __name__ == "__main__":

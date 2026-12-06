@@ -338,8 +338,9 @@ PY
 Accept the run only if the DagRun is `success` and the decision is `NEW_WINDOW`
 (or a `PARTIAL` that loads only the views that need it). The registry generation
 must change, readback must show non-zero comparisons and 0 mismatches, and
-DataHub must report `PASS`. `COMPLETED` and `NO_NEW_DATA` are valid no-ops, not
-incremental loads.
+DataHub must report `PASS` when `DATAHUB_GMS_URL` names a real GMS; without one the
+stage reports `DISABLED` and publishes nothing (the materialization is unaffected).
+`COMPLETED` and `NO_NEW_DATA` are valid no-ops, not incremental loads.
 
 To view the result:
 
@@ -486,3 +487,114 @@ docker stop fs-test-redis
 The local stack of real Redpanda, Flink, writers, Feast and Redis in Docker
 (used for the replay check) is described in the
 [C runbook, section 3.1](C_DATA_PLATFORM_RUNBOOK.md#31-local-rehearsal).
+
+## 7. Production Online Store and Fraud API integration
+
+Sections 1–6 verify the Feature Store on isolated databases. This section covers the
+canonical 5 GB path into production. Step states: `ACCEPTED`, `READY_TO_RUN`,
+`IMPLEMENTATION_PENDING`, `OWNER_APPROVAL_REQUIRED`. Labels as in the
+[safety classes](#safety-classes).
+
+| Item | State | Basis |
+|---|---|---|
+| Feast 0.68 Offline over canonical Delta (`lakehouse-v2/features`, DuckDB) | `ACCEPTED` | DATA-R1 G-FEAST-1 on GKE: 3,887 lookups, 31 features, 0 mismatches (`~/ewallet-evidence/data-r1/final-iam/DATA_R1_LIFECYCLE_CLOSURE_REPORT.md`); ML-R1 KFP run read the same tables (`~/ewallet-evidence/ml-r1/integration/ML_R1_GCP_ACCEPTANCE_REPORT.md` §4) |
+| Production Online ownership | rule | Redis DB 0 through Secret `feast-online-redis` serves the Fraud API. It is the only `canonical-online` store (`EXECUTION_POLICY=production` in `scripts/mlops/feast_online_job.sh`). Owner decision 2026-12-06: canonical 5 GB (`rehearsal-5gb-v1`) is the only production dataset; the binding admits only it and refuses `canonical-100gb-v1` (whose GCS data is kept). The Feature Writer, the Feature API and DB 0 use the registry `features/registries/rehearsal-5gb-v1/online/production-v1/registry.db`. Before the first writer start, `online-bootstrap-job.yaml.tmpl` with `BOOTSTRAP_MODE=check` decodes every DB 0 project key (read-only) and counts canonical keys, bootstrap-added keys and keys of other entities; nothing is flushed or overwritten (C_DATA_PLATFORM §0.6) |
+| Canonical bootstrap | `ACCEPTED` on GKE (P1 2026-12-05) | `ops/mlops/online_parity.py bootstrap` through `infra/kubernetes/streaming-block-a/online-bootstrap-job.yaml.tmpl`. Window 2026-05-31 22:00–24:00: DB 13 rehearsal 8,689 keys, compare 0 mismatches, rerun refused, rollback to 0; then DB 0 additive 8,689 keys (173,382 → 182,071, 0 existing keys, compare PASS). DB 0 rollback manifest sha256 `ee68bc8a…` in `~/ewallet-evidence/p1/gcp-20261205T124023Z/06-redis/`. The keys survived a Redis restart (AOF) |
+| Streaming incremental updates | `ACCEPTED` on GKE for the path (P1 final 2026-12-06: Flink → Writer → Delta + DB 0 → Feature API, values equal); known limitation: bootstrap window defect, fix `LOCAL_PASS`, not deployed; existing checkpoints keep the affected window state (C_DATA_PLATFORM §0.6). P1 lifecycle `P1_LIFECYCLE_ACCEPTED_WITH_KNOWN_LIMITATIONS` | The single Feature Writer inserts absent `(entity, event_timestamp)` keys into the canonical Delta tables and mirrors the stored row to Redis (`data_platform/streaming/sinks/feature_writer.py`) |
+| DP3 corrections in Redis | `ACCEPTED` on GKE DB 0 (P1 final 2026-12-06: DP3 v2 correction → Writer → Feature API) | Feast skips a write whose timestamp is not newer than the stored one, so a DP3 correction at the same key never arrives by push. Every 60 s the Feature Writer reads the Change Data Feed of DP3's commits since its last recorded table version (Delta app transaction `<group>/online-corrections`). For each touched entity it writes the current canonical latest row through Feast with `skip_dedup`. A Redis row newer than canonical can only be a key DP3 deleted, so it is replaced too. The value always comes from the current snapshot, so an older correction cannot win. It runs only while the single replica owns every online partition. Residual: an entity whose canonical rows were all deleted keeps its last Redis row (counted as `entities_without_rows`; Feast has no per-entity delete) |
+| Zero rolling values for a new event | Correct by design (P1 check) | Each 24 h/7 d/5 m feature of a row at T covers `[T − window, T)`: strictly earlier events of that entity. A new event whose entity's newest history is months old (P1 local run: May history, December event) therefore gets 0 counts, sums and rates. These are true values, not missing data, and DP3 computes the same (parity 62/0). A second event of the same entity inside the window gets non-zero values |
+| 31-feature parity, DB 0 vs canonical | `READY_TO_RUN` (`READ_ONLY` compare) | `online_parity.py compare`; FAILs on DB 0 today (ML-R1 report §7) |
+| Feature freshness | rule | Rows keep their real timestamps. The Fraud API rejects any feature older than 10 minutes (`StaleFeatureError`), so a bootstrapped May 2026 row is never served as current; live freshness comes only from new CDC events |
+| Fraud API on canonical features | Feature lookup `ACCEPTED` on GKE; predict needs KServe (P3) | P1 GKE: official Feature API `/v1/features/lookup` on DB 0 returned 31 features (HTTP 200) at feature time + 30 s and 424 `stale_feature` now. Same `FeastOnlineAdapter` as `/v1/fraud/predict`. Local P1 run: Feast 0.68 bootstrap and Feast 0.67 writer, read by the Fraud API's Feast 0.66 adapter, 31 features at the new event's timestamp |
+| Redis rollback and recovery | rule | below |
+
+DB 13 was used by ML-R1 as an isolated parity database and emptied afterwards. It is
+never production, but do not assume it is free: check `DBSIZE` and key owners before use,
+and clean up only with the bootstrap's rollback manifest or `drop` (project keys only,
+never `FLUSHDB`). Never overwrite DB 0 without an explicit owner approval naming the
+window, the source version and the rollback.
+
+### 7.1 Read-only checks on DB 0 (`READ_ONLY`)
+
+```bash
+R 0 DBSIZE
+R 0 INFO memory | grep -E '^used_memory:|^maxmemory:|^maxmemory_policy:'
+R 0 INFO persistence | grep -E '^aof_enabled:|^aof_last_write_status:'
+```
+
+`R` is the helper from section 2. Then run the compare-only parity: the ML-R1 Job's first
+block (`== db0-readonly`) compares DB 0 with `lakehouse-v2/features` without writing.
+**PASS** for production integration: 0 missing, 0 mismatched, 0 stale in the sample.
+
+### 7.2 Canonical bootstrap (`REDIS-WRITE`)
+
+Runs in the Feast 0.68 environment (the `f9-feast-prep` image on GKE, as the ML-R1
+parity Job), reading the canonical Delta features read-only:
+
+```bash
+P="python -m ops.mlops.online_parity --features-root /data/features --registry /tmp/registry.db"
+$P --db <isolated db> bootstrap --start <window start> --end <window end> --rollback-manifest /tmp/boot.json
+$P --db <isolated db> compare --as-of <window end> --sample-size 20         # expect PASS
+$P --db <isolated db> rollback --manifest /tmp/boot.json                    # cleanup: only the keys it added
+```
+
+On GKE the same commands run as the Job in `infra/kubernetes/streaming-block-a/online-bootstrap-job.yaml.tmpl`
+(KSA `feast-offline-reader`, inline read-only GCS FUSE volume, pod label
+`feast-online-operator`). `BOOTSTRAP_MODE=rehearsal` runs bootstrap, compare, a refused
+rerun and the rollback; `keep` runs bootstrap and compare (the only mode allowed on DB 0).
+The Job prints the manifest as gzip+base64 with its SHA-256: decode it from `kubectl logs`
+and check the hash before the pod is removed.
+
+`--rollback-manifest` lists the Feast keys of every canonical entity in the window before
+writing. If any of them already exists the run stops; `--allow-existing` first saves their
+values (Redis `DUMP`) in the manifest. After the run the manifest records the keys it added.
+`rollback` deletes exactly those keys and restores the saved ones, and touches nothing else.
+Copy the manifest out of the pod (`kubectl cp`) before the pod ends. Local P1 check:
+8 keys added, a rerun refused, `--allow-existing` saved 8 keys and its rollback restored
+them, rollback deleted the 8 added keys, and an unrelated key survived every step.
+
+The window covers the rows to load: one row per entity, the latest inside it. Feast
+skips a row whose timestamp is not newer than the stored one, so a rerun changes nothing
+and a newer streaming value is never replaced. The command refuses a Redis without
+bounded `noeviction` memory or with less than 10 % free.
+
+**Production key check (`READ_ONLY`).** `$P --db 0 legacy-check --rollback-manifest /tmp/boot.json`
+SCANs `*ewallet_fraud_online`, decodes each key's entity and looks it up in the canonical
+feature tables. Output: `project_keys`, `canonical_added_by_bootstrap`,
+`canonical_collisions` (canonical entity keys not added by the recorded bootstrap),
+`other_entities` (keys from earlier datasets) and `undecodable`. Keys that are not
+canonical are reported, never deleted.
+
+**DB 0 (`OWNER_APPROVAL_REQUIRED`).** Before: run the read-only checks of 7.1 and record
+`DBSIZE`, `used_memory` and the owner marker; estimate the load (entities × about 512 B).
+Then run the same command with `--db 0 --production-db0 --rollback-manifest <file>` and
+`EWALLET_DB0_BOOTSTRAP_APPROVED=yes` in that command's environment only, followed by
+`compare`. Without all three, the command refuses DB 0. Do not pass `--allow-existing`
+on DB 0 unless the owner approved overwriting the listed keys.
+
+Run the bootstrap **before** the Feature Writer starts. On its first start the writer
+records each feature table's current Delta version as its correction baseline, so DP3
+commits made between the bootstrap and that start would not be mirrored. If one
+happened, rerun the bootstrap for its window first.
+
+### 7.3 Rollback and recovery
+
+- Redis keeps data on its PVC with append-only persistence (`infra/kubernetes/feast-online/redis.yaml`),
+  capped at 768 MB with `noeviction`. A full instance rejects writes to every database, DB 0 included.
+- Loss or corruption is repaired by materializing again from the Offline store, never by `FLUSHDB` or `FLUSHALL`.
+- Before any DB 0 write, record `DBSIZE` and `used_memory` and keep the previous registry
+  object. Rollback of a bootstrap is `rollback --manifest <file>` (stop the Feature Writer
+  first, so no added key carries newer streaming data). Unknown production keys are never deleted.
+
+### 7.4 Evidence to capture after the integration is implemented
+
+| Evidence | Screenshot (suggested) | PASS |
+|---|---|---|
+| DB 0 bootstrap Job and readback | `fs_prod_01_bootstrap_job.png` | Job Complete; readback non-zero comparisons, 0 mismatches |
+| Compare-only parity on DB 0 | `fs_prod_02_db0_parity.png` | 0 missing, 0 mismatched, 0 stale |
+| Feature Writer running, offsets advancing | `fs_prod_03_feature_writer.png` | consumer lag falls; no dead-letter growth |
+| Fraud API prediction with a fresh feature timestamp | `fs_prod_04_fraud_api_fresh.png` | HTTP 200, timestamp inside the expected window |
+
+Store raw output in `~/ewallet-evidence/fs-prod-<UTC>/`. The historical FS-11/FS-12
+evidence (2026-11-12, 2026-11-14) stays valid only for the isolated batch and
+streaming verification it covers.

@@ -647,7 +647,7 @@ def resolve_datahub_gms_url(
     runtime_config: RuntimeConfig,
     override: str | None,
 ) -> str:
-    return (override or runtime_config.services.datahub_gms_url).rstrip("/")
+    return (override or runtime_config.services.require_datahub_gms_url()).rstrip("/")
 
 
 def create_trino_connection(runtime_config: RuntimeConfig):

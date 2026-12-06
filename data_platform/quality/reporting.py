@@ -44,7 +44,7 @@ def cloud_environ(args: argparse.Namespace) -> Mapping[str, str]:
         "GCP_REGION": args.region or "",
         "EWALLET_DATA_BUCKET": args.data_bucket or "",
         "DATAHUB_GMS_URL": getattr(args, "datahub_gms_url", None)
-        or os.environ.get("DATAHUB_GMS_URL", "http://datahub-gms.invalid:8080"),
+        or os.environ.get("DATAHUB_GMS_URL", ""),
     }
 
 

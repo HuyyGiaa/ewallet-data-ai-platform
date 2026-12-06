@@ -27,6 +27,7 @@ AR=asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform
 6. [Troubleshooting the verified failures](#6-troubleshooting-the-verified-failures)
 7. [Failure handling and recovery](#7-failure-handling-and-recovery)
 8. [GKE lifecycle: guarded sleep and wake](#8-gke-lifecycle-guarded-sleep-and-wake)
+9. [Streaming production release (rubric row 36)](#9-streaming-production-release-rubric-row-36)
 
 ## 1. Operating model
 
@@ -384,3 +385,48 @@ After the wake, complete these steps before running CD again:
 1. Reseed the staging Redis (§8.2).
 2. Reopen the Jenkins port-forward.
 3. Re-check B1–B4 (§5).
+
+## 9. Streaming production release (rubric row 36)
+
+Target flow: `Git → Jenkins TEST → Cloud Build → Artifact Registry → Jenkins DEPLOY → GKE`,
+for Flink, the single dual-sink Feature Writer, canonical Delta Offline and Feast Redis
+Online. Rows 33–35 are out of scope. The RAG, MCP and Coordinator pipelines are not changed for this row.
+
+### 9.1 Status
+
+| Part | State | Basis |
+|---|---|---|
+| Jenkins TEST, Cloud Build, Artifact Registry, digest readback, Trivy | `ACCEPTED` (rehearsal) | Streaming Build #3, `e73e85a3` ([evidence §8](CICD_RELEASE_EVIDENCE.md#8-streaming-3-block-a-on-gke)) |
+| Bounded Block A campaign on GKE with parity | `ACCEPTED` (rehearsal) | Same build: 182 comparisons, 0 mismatches |
+| Production deploy unit | `IMPLEMENTATION_PENDING` | `jenkins/catalog/release-units.json` maps `release/streaming` to `"production": []` |
+| Feature Writer image and deployment | Deployed on GKE DB 0 by the P1 final campaign (2026-12-06), not by CI | `infra/kubernetes/streaming-block-a/feature-writer.yaml.tmpl` was applied with `streaming-sinks@sha256:dcdebbf6…` (snapshot `d0125447…`); the bootstrap feeder Job (`feature-bootstrap-job.yaml.tmpl`, 8 Gi) used `streaming-sinks@sha256:578b8bc9…` (snapshot `40d9276f…`); `flink-block-a@sha256:01927998…`, `f9-feast-prep@sha256:161720ad…`; profiles `flink-optimized-shared.yaml` (live, p2) and `flink-optimized.yaml` (bootstrap, p4). It checks the Online Store binding and capacity at start (template now sets the campaign and capacity variables). It runs from the existing `streaming-sinks` image with exactly 1 replica (it also mirrors DP3 corrections to Redis). CI runs only its unit tests |
+| Durable Flink checkpoints and consumer recovery on GKE | `ACCEPTED` on GKE by the P1 campaign (HA restore, savepoint resume); CI does not deploy it | Build #3 kept its checkpoint on the pod filesystem. P1 adds `streaming-runtime.yaml.tmpl` (GCS checkpoints and savepoints, Kubernetes HA, durable Redpanda) and `cdc-source.yaml.tmpl`. The `flink-benchmark` image now carries the delta-flink jar set for the CDC landing job. P2 interface: [C runbook §0.6](../../runbooks/edai2/C_DATA_PLATFORM_RUNBOOK.md#06-p1-streaming-runtime-on-gke-deployed_on_official_gke_workloads-production_deployment_sleeping). P2 must build these three images (`flink-block-a`, `streaming-sinks`, `f9-feast-prep`) from the reviewed commit and pin their digests in the rendered manifests. A `flink-block-a` built from this commit carries the bootstrap watermark fix (`LOCAL_PASS`, not on GKE); rolling it out restores the feature job from its savepoint and does not repair the affected window state (C runbook §0.6, known limitation). Deploy and rollback of the feature job are stop-with-savepoint → resubmit with `--savepoint-path`, never a new bootstrap |
+| Verified rollback | `IMPLEMENTATION_PENDING` | Procedure written (C runbook §0.6: previous digest; Flink only from a state-compatible savepoint), not executed |
+
+Build #3 evidence proves a rehearsal only (`production_changed: false`). Never cite it as a production deployment.
+
+### 9.2 Prerequisites that have expired since Build #3
+
+- The B3 GCS bindings for `ewallet-cicd-streaming` expired on 2026-11-27 (§5). A new run needs a new, owner-approved grant.
+- Redis DB 10 is owned by `verify-cicd-e73e85a3ecac-3`. Use another empty database, or get an owner decision.
+- The Trivy exceptions for `flink-block-a` expire on 2026-12-20.
+- The controller snapshot must be rebuilt for the new release SHA (§2).
+
+### 9.3 Evidence to capture once the production unit exists
+
+Each step reuses §2–§4. All steps are `OWNER_APPROVAL_REQUIRED`; the cluster steps are `GCP_COST` and `K8S_MUTATION`.
+
+| Evidence | Where | Suggested name | PASS |
+|---|---|---|---|
+| Stage View with every stage green | Jenkins job page | `STREAMING36_01_Stage_View.png` | all stages SUCCESS |
+| Source SHA | `source-metadata.txt`, `release-request.json` | `STREAMING36_02_Source_SHA.png` | equals `EXPECTED_GIT_SHA` |
+| Focused test result | Build → Test Result | `STREAMING36_03_Tests.png` | 0 failures |
+| Image digests | `image-manifest.json` and `gcloud artifacts docker images describe` (§4.2) | `STREAMING36_04_Digests.png` | Artifact Registry digest equals `digest_ref` |
+| Production deployment result | `release/release-verdict.json` | `STREAMING36_05_Release_Verdict.png` | `production_changed: true`, verdict PASS |
+| GKE workload readback | `kubectl get deploy,pods -o wide` with image IDs | `STREAMING36_06_GKE_Readback.png` | running image IDs equal the digests |
+| Checkpoint and consumer recovery | Flink UI Checkpoints after a restart; consumer-group lag | `STREAMING36_07_Recovery.png` | restored from a checkpoint, lag returns to 0 |
+| Offline and Online updates | new Delta version under `lakehouse-v2/features`; Redis readback | `STREAMING36_08_Feature_Updates.png` | the same keys and values in both stores |
+| Verified rollback | previous digests running again, then readback | `STREAMING36_09_Rollback.png` | previous image IDs, parity still PASS |
+
+Store the archived build evidence under `docs/evidence/edai2/cicd/<campaign>/streaming-<build>/`,
+next to the unchanged `cicd-v2-20261121/` set.

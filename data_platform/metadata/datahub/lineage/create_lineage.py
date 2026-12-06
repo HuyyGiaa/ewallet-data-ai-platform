@@ -168,7 +168,7 @@ def publish_lineage(emitter: DatahubRestEmitter, lineage_mapping=None) -> None:
 def create_emitter(runtime_config: RuntimeConfig) -> DatahubRestEmitter:
     """Create a publisher against the GMS endpoint selected by the profile."""
     return DatahubRestEmitter(
-        gms_server=runtime_config.services.datahub_gms_url
+        gms_server=runtime_config.services.require_datahub_gms_url()
     )
 
 

@@ -1,0 +1,339 @@
+# P1 streaming runtime on the existing GKE cluster: durable Redpanda, and one Flink
+# session cluster for the two official jobs (CDC landing, managed feature state).
+# Unlike block-a.yaml.tmpl (ephemeral verification stack), every state here
+# survives a Pod restart and a GKE sleep/wake:
+#
+#   Redpanda       PVC (topics, consumer-group offsets, Debezium's Connect topics)
+#   Flink          checkpoints/savepoints in GCS, JobManager HA (Kubernetes HA:
+#                  leader ConfigMaps + job graphs under ${FLINK_STATE_ROOT}/ha)
+#
+# Recovery: an unplanned JobManager/TaskManager loss restores the running jobs from
+# their latest completed checkpoint by itself (HA). A planned GKE sleep first stops
+# both jobs with a savepoint (runbook C_DATA_PLATFORM_RUNBOOK.md §0.2): topic
+# retention is time-based and keeps running while the cluster sleeps, so a job must
+# not resume from a checkpoint whose Kafka offsets may have been deleted.
+# The Kafka sources use the checkpointed offsets; Kafka consumer offsets are only
+# a monitoring aid and never restore Flink state.
+#
+# Render (owner release path; nothing here is applied by this repository change):
+#   FLINK_IMAGE=<registry>/flink-block-a@sha256:<digest>
+#   FLINK_KSA=flink-streaming    # Workload Identity principal, bound directly on the managed folders
+#                                # streaming-state/, lakehouse-v2/bronze/transactions_cdc/ and
+#                                # .inprogress/<bucket>/streaming-state/ (Flink's gs:// recoverable writer
+#                                # stages checkpoint/savepoint files there); objectUser, no GSA, no key
+#   FLINK_STATE_ROOT=gs://<bucket>/streaming-state/flink
+#   envsubst < streaming-runtime.yaml.tmpl | kubectl apply --dry-run=server -f -
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ${FLINK_KSA}
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+---
+# Kubernetes HA: the JobManager writes leader/job ConfigMaps labelled with the
+# cluster id; TaskManagers watch them. Namespace-scoped, ConfigMaps only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: streaming-flink-ha
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: streaming-flink-ha
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: streaming-flink-ha}
+subjects:
+  - {kind: ServiceAccount, name: "${FLINK_KSA}", namespace: ml-platform}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: streaming-redpanda
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/name: streaming-redpanda}
+  ports:
+    - {name: kafka, port: 29092, targetPort: 29092}
+    - {name: admin, port: 9644, targetPort: 9644}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: streaming-redpanda
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  serviceName: streaming-redpanda
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: streaming-redpanda}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: streaming-redpanda, app.kubernetes.io/part-of: ewallet-streaming}
+    spec:
+      securityContext: {fsGroup: 101}
+      containers:
+        - name: redpanda
+          image: docker.redpanda.com/redpandadata/redpanda@sha256:3387a7ac6b2307129032562bf957653de13373a2748f82de7ab588a39d50b88d
+          args:
+            - redpanda
+            - start
+            - --overprovisioned
+            - --smp=1
+            - --memory=1G
+            - --reserve-memory=0M
+            - --node-id=0
+            - --check=false
+            # The image's default redpanda.yaml bootstraps dev-container cluster defaults
+            # (auto_create_topics_enabled=true, write_caching_default=true). The streaming-topics Job
+            # sets both to false through the admin API (persisted in the controller log on the PVC).
+            - --kafka-addr=INTERNAL://0.0.0.0:29092
+            - --advertise-kafka-addr=INTERNAL://streaming-redpanda-0.streaming-redpanda.ml-platform.svc.cluster.local:29092
+          ports:
+            - {containerPort: 29092}
+            - {containerPort: 9644}
+          readinessProbe:
+            tcpSocket: {port: 29092}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 500m, memory: 1536Mi}
+            limits: {cpu: "1", memory: 1536Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/redpanda/data}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: {requests: {storage: 20Gi}}
+---
+# The topic contract (data_platform/streaming/contracts/topics.py) plus the CDC raw
+# topic Debezium routes to. Idempotent: an existing topic is left unchanged.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: streaming-topics
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: streaming-topics, app.kubernetes.io/part-of: ewallet-streaming}
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: rpk
+          image: docker.redpanda.com/redpandadata/redpanda@sha256:3387a7ac6b2307129032562bf957653de13373a2748f82de7ab588a39d50b88d
+          command: ["/bin/bash", "-ec"]
+          args:
+            - |
+              H=streaming-redpanda-0.streaming-redpanda.ml-platform.svc.cluster.local
+              B=$H:29092
+              for i in $(seq 60); do rpk cluster info --brokers "$B" >/dev/null 2>&1 && break; sleep 5; done
+              # Topics come only from this Job; acks=all is acknowledged only after fsync.
+              rpk cluster config set auto_create_topics_enabled false -X admin.hosts=$H:9644
+              rpk cluster config set write_caching_default false -X admin.hosts=$H:9644
+              create() {  # name partitions retention_hours
+                if rpk topic describe "$1" --brokers "$B" >/dev/null 2>&1; then echo "exists $1"; return; fi
+                rpk topic create "$1" -p "$2" -r 1 -c retention.ms=$(( $3 * 3600000 )) --brokers "$B"
+              }
+              create ewallet.transactions.raw.v1      12 168
+              create ewallet.transactions.retry.v1    12 72
+              create ewallet.transactions.dlq.v1       6 720
+              create ewallet.transactions.late.v1     12 720
+              create ewallet.transactions.accepted.v1 12 720
+              create ewallet.features.online.v1       12 72
+              # Debezium heartbeat (heartbeat.interval.ms): with auto-create off, a missing
+              # topic blocks the connector's producer, and table changes behind it.
+              create __debezium-heartbeat.ewallet       1 24
+              rpk topic list --brokers "$B"
+              rpk cluster config get auto_create_topics_enabled -X admin.hosts=$H:9644
+              rpk cluster config get write_caching_default -X admin.hosts=$H:9644
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 200m, memory: 256Mi}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: streaming-flink
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+data:
+  # Comments stay outside FLINK_PROPERTIES: the image's entrypoint copies every line of the
+  # block into the Flink config, so a comment line became a junk property on GKE.
+  # - rocksdb.localdir / io.tmp.dirs: local working files on the bounded emptyDir, not the
+  #   node's boot disk.
+  # - fs.gs.create.items.conflict.check.enable=false: access is folder-scoped (managed folder
+  #   streaming-state/); the connector's parent "file conflict" check reads the bucket-root
+  #   object streaming-state, outside the folder (403). Flink never creates a file named like
+  #   one of its directories.
+  FLINK_PROPERTIES: |
+    jobmanager.memory.process.size: 1280m
+    taskmanager.memory.process.size: 3072m
+    taskmanager.numberOfTaskSlots: 4
+    parallelism.default: 1
+    state.checkpoints.dir: ${FLINK_STATE_ROOT}/checkpoints
+    state.savepoints.dir: ${FLINK_STATE_ROOT}/savepoints
+    state.checkpoints.num-retained: 3
+    state.backend.rocksdb.localdir: /flink-data/rocksdb
+    io.tmp.dirs: /flink-data/tmp
+    execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
+    high-availability.type: kubernetes
+    high-availability.storageDir: ${FLINK_STATE_ROOT}/ha
+    fs.gs.create.items.conflict.check.enable: false
+    kubernetes.cluster-id: ewallet-streaming
+    kubernetes.namespace: ml-platform
+    python.executable: /opt/venv/bin/python
+    python.client.executable: /opt/venv/bin/python
+  # Flink's own gs:// filesystem (same 1.19.1 build as the runtime) for checkpoints,
+  # savepoints and HA metadata; credentials from the metadata server.
+  ENABLE_BUILT_IN_PLUGINS: flink-gs-fs-hadoop-1.19.1.jar
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: streaming-flink-jobmanager
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  selector: {app.kubernetes.io/name: streaming-flink-jobmanager}
+  ports:
+    - {name: rpc, port: 6123}
+    - {name: blob, port: 6124}
+    - {name: rest, port: 8081}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: streaming-flink-jobmanager
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}  # never two leaders contending for the same HA ConfigMaps
+  selector:
+    matchLabels: {app.kubernetes.io/name: streaming-flink-jobmanager}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: streaming-flink-jobmanager, app.kubernetes.io/part-of: ewallet-streaming}
+    spec:
+      serviceAccountName: ${FLINK_KSA}
+      nodeSelector: {iam.gke.io/gke-metadata-server-enabled: "true"}
+      containers:
+        - name: jobmanager
+          image: ${FLINK_IMAGE}
+          # With Kubernetes HA the JobManager advertises its Pod IP; TaskManagers find it via the leader ConfigMap.
+          args: ["jobmanager", "$(POD_IP)"]
+          env:
+            - name: POD_IP
+              valueFrom: {fieldRef: {apiVersion: v1, fieldPath: status.podIP}}
+          envFrom:
+            - configMapRef: {name: streaming-flink}
+          ports:
+            - {containerPort: 6123}
+            - {containerPort: 6124}
+            - {containerPort: 8081}
+          readinessProbe:
+            httpGet: {path: /overview, port: 8081}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 250m, memory: 1280Mi}
+            limits: {cpu: "1", memory: 1280Mi}
+          volumeMounts:
+            - {name: flink-data, mountPath: /flink-data}  # io.tmp.dirs: blob store, web uploads
+      volumes:
+        - name: flink-data
+          emptyDir: {sizeLimit: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: streaming-flink-taskmanager
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: streaming-flink-taskmanager}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: streaming-flink-taskmanager, app.kubernetes.io/part-of: ewallet-streaming}
+    spec:
+      serviceAccountName: ${FLINK_KSA}
+      nodeSelector: {iam.gke.io/gke-metadata-server-enabled: "true"}
+      containers:
+        - name: taskmanager
+          image: ${FLINK_IMAGE}
+          args: ["taskmanager"]
+          envFrom:
+            - configMapRef: {name: streaming-flink}
+          resources:
+            requests: {cpu: 500m, memory: 3Gi}
+            limits: {cpu: "2", memory: 3Gi}
+          volumeMounts:
+            # Working files only (rebuilt from the checkpoint after a restart). 2 Gi fits the
+            # CDC landing job. The feature-state job's 30-day bootstrap does NOT fit this
+            # TaskManager: measured ~72 tx/s at 2 CPU and ~1.8 KB state per transaction, i.e.
+            # ~15 h and ~7 GB state for the 3.94 M-transaction window (runbook §0.6 sizing).
+            - {name: flink-data, mountPath: /flink-data}
+      volumes:
+        - name: flink-data
+          emptyDir: {sizeLimit: 2Gi}
+---
+# Same CVE-2026-35194 mitigation as jobmanager-ingress.networkpolicy.yaml: REST 8081
+# admits no peer (jobs are submitted from inside the JobManager pod).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: streaming-flink-jobmanager-ingress
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: streaming-flink-jobmanager}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: streaming-flink-taskmanager}
+      ports:
+        - {protocol: TCP, port: 6123}
+        - {protocol: TCP, port: 6124}
+---
+# Redpanda: only the streaming workloads (Flink, Debezium, topic Job) and the Feature Writer.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: streaming-redpanda-ingress
+  namespace: ml-platform
+  labels: {app.kubernetes.io/part-of: ewallet-streaming}
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: streaming-redpanda}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/part-of: ewallet-streaming}
+        - podSelector:
+            matchLabels: {app.kubernetes.io/component: feature-writer}
+      ports:
+        - {protocol: TCP, port: 29092}
+    # Admin API: only the topic Job (cluster config set/get).
+    - from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: streaming-topics}
+      ports:
+        - {protocol: TCP, port: 9644}

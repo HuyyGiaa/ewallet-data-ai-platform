@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!-- Hadoop gs:// for Delta Standalone (CDC landing job). Credentials come from the
+     metadata server (GKE Workload Identity); no key file is configured. -->
+<configuration>
+  <property>
+    <name>fs.gs.impl</name>
+    <value>com.google.cloud.hadoop.fs.gcs.GoogleHadoopFileSystem</value>
+  </property>
+  <property>
+    <name>fs.AbstractFileSystem.gs.impl</name>
+    <value>com.google.cloud.hadoop.fs.gcs.GoogleHadoopFS</value>
+  </property>
+  <!-- Access is folder-scoped (managed folder bronze/transactions_cdc/): the parent
+       "file conflict" check reads objects such as lakehouse-v2/bronze outside the folder
+       (403). Delta never creates a file named like one of its directories. -->
+  <property>
+    <name>fs.gs.create.items.conflict.check.enable</name>
+    <value>false</value>
+  </property>
+</configuration>
