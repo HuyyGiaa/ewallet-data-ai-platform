@@ -46,6 +46,8 @@ RUN cp /opt/flink/opt/flink-python-1.19.1.jar /opt/flink/lib/ \
 # hadoop-common/-annotations/-auth/-mapreduce-client-core plus only the libraries this job loads
 # (measured with class-load tracing), at the versions Hadoop 3.3.6 declares, except
 # hadoop-shaded-guava 1.6.0 (Guava 33.7.2); no hadoop-client-runtime release is clean.
+# scala-collection-compat_2.12 2.4.3 is a declared dependency of delta-standalone 3.2.1: its Delta log
+# checkpoint (every 10 commits) needs scala.jdk.CollectionConverters (P2-C C4: landing failed at v10 without it).
 # Delta Standalone commits its log through Hadoop, so gs:// also needs the
 # shaded GCS connector; it authenticates with the Pod's Workload Identity (metadata
 # server), never a key file. Checkpoints use Flink's own gs plugin instead
@@ -76,6 +78,7 @@ RUN set -eu; mkdir -p /opt/delta-flink-jars; cd /opt/delta-flink-jars; \
       6a783d8f9dba3d3cf7265435f134402f63c05838aa6cbcc4297ad3a5b2842baf=org/locationtech/jts/jts-core/1.20.0/jts-core-1.20.0.jar \
       e51e6636c003359e106bea4ad99def70e613c290190c8c84f10f9560dd5b00ae=org/scala-lang/scala-library/2.12.18/scala-library-2.12.18.jar \
       148d118f2fab77217bee022edd399062aab1d36ef389c2e8bd59b0850e2a12a5=com/chuusai/shapeless_2.12/2.3.4/shapeless_2.12-2.3.4.jar \
+      8499054aa4e490ae94703b2be653af954db5193e277673f17886bd2e57d16c90=org/scala-lang/modules/scala-collection-compat_2.12/2.4.3/scala-collection-compat_2.12-2.4.3.jar \
       daddea1ea0be0f56978ab3006b8ac92834afeefbd9b7e4e6316fca57df0fa636=commons-logging/commons-logging/1.2/commons-logging-1.2.jar \
       b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c=com/google/guava/guava/33.7.2-jre/guava-33.7.2-jre.jar \
       cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb=com/google/guava/failureaccess/1.0.3/failureaccess-1.0.3.jar \
