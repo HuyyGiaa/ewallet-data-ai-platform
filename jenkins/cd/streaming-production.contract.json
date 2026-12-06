@@ -51,7 +51,16 @@
                 "streaming-sinks": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:dcdebbf63d010e3a206bfa61823078377af48d5094b5ea4e50a5fde2917457e9"},
      "state_fingerprint": "d553c51241689bccbdda5deaff324115895a54705c767f35d390f71b92d335f8",
      "flink_version": "1.19.1",
-     "legacy_job_names": {"features": "insert-into_default_catalog.default_database.bootstrap_control_log,default_catalog.default_database.accepted_sink,default_catalog.default_database.late_sink,default_catalog.default_database.dlq_invalid_sink,default_catalog.default_database.feature_online_sink,default_catalog.default_database.feature_retry_sink,default_catalog.default_database.feature_dlq_sink"}}
+     "legacy_job_names": {"features": "insert-into_default_catalog.default_database.bootstrap_control_log,default_catalog.default_database.accepted_sink,default_catalog.default_database.late_sink,default_catalog.default_database.dlq_invalid_sink,default_catalog.default_database.feature_online_sink,default_catalog.default_database.feature_retry_sink,default_catalog.default_database.feature_dlq_sink"}},
+    {"id": "p1-s1-d0125447de8a-sec1",
+     "description": "P1-patched (security remediation of P1, not built by Jenkins): Cloud Build dd3bb2e4 of source archive s1 with only infra/docker/flink-benchmark/Dockerfile replaced by its 65c13c10 version (archive d921e935...; the historical P1 archive d0125447... is unchanged); attested by `python -m scripts.ci.streaming_release attest-baseline` from ~/ewallet-evidence/p2/p2c-20261206/g0-sec (archive SHA-256 = Cloud Build sourceProvenance SHA-256; digests = build results). No legacy job names: the feature job runs under the contract name (P2-C c2/16-resume-verify.txt).",
+     "build": "dd3bb2e4-2d1d-4b9f-8189-b91daa75335d",
+     "source_sha256": "d921e9351607a48d4c1cf90d0202019e3c75e82405682118dadb7aeecc519a2e",
+     "images": {"flink-block-a": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:2ed1ae995c83812d21611f5a7147d3989c1bef593e72380e9a513324c8829d50",
+                "streaming-sinks": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:c45cd7f55fd11a44d21fdc0ccc369e2809c4d982aaa3d95c87714a27321f6925"},
+     "state_fingerprint": "d553c51241689bccbdda5deaff324115895a54705c767f35d390f71b92d335f8",
+     "flink_version": "1.19.1",
+     "legacy_job_names": {}}
   ],
   "timeouts": {"stop": 600, "rollout": 600, "restore": 600, "checkpoint": 300, "writer_settle": 90,
                "writer_drain": 600, "poll": 5}
