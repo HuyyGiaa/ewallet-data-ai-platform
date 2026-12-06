@@ -105,7 +105,10 @@ class JenkinsSharedPipelineTests(unittest.TestCase):
 
     def test_an_attested_rollback_is_a_request_field_through_the_same_stages(self) -> None:
         # The id goes into both requests; the policy decides. Nothing is built, the scan and the handoff stay.
-        self.assertEqual(2, self.text.count('--rollback-baseline "\\$ROLLBACK_BASELINE_ID"'))
+        # Jenkins withEnv drops a variable whose value is empty, so under `set -u` a normal release needs the
+        # default (edai2-cd-streaming #4 failed with "ROLLBACK_BASELINE_ID: unbound variable").
+        self.assertEqual(2, self.text.count('--rollback-baseline "\\${ROLLBACK_BASELINE_ID:-}"'))
+        self.assertNotIn('"\\$ROLLBACK_BASELINE_ID"', self.text)
         attested = self.text.index("stage('Attested baseline images')")
         self.assertLess(self.text.index("stage('Plan release units')"), attested)
         self.assertLess(attested, self.text.index("stage('Scan images')"))

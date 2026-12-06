@@ -150,7 +150,7 @@ def run(Map configuration) {
                 --approved-by "\$RELEASE_APPROVED_BY" --triggered-by "\$TRIGGERED_BY" \\
                 --branch "\$RELEASE_BRANCH_REF" --git-sha "$EXPECTED_GIT_SHA" \\
                 --environment "$ENVIRONMENT" --kube-context "$KUBE_CONTEXT" \\
-                --image-manifest '${imageManifest}' --rollback-baseline "\$ROLLBACK_BASELINE_ID" \\
+                --image-manifest '${imageManifest}' --rollback-baseline "\${ROLLBACK_BASELINE_ID:-}" \\
                 --evidence-dir '${evidenceDir}/release' --output '${evidenceDir}/release-request.json'
               python3 -m scripts.ci.release_policy --root "$WORKSPACE" images \\
                 --request '${evidenceDir}/release-request.json' --output '${evidenceDir}/release-images.json'
@@ -233,7 +233,7 @@ def run(Map configuration) {
                   --stage production --production-identity "$PRODUCTION_IDENTITY" \\
                   --branch "\$RELEASE_BRANCH_REF" --git-sha "$EXPECTED_GIT_SHA" \\
                   --environment "$ENVIRONMENT" --kube-context "$PRODUCTION_KUBE_CONTEXT" \\
-                  --image-manifest '${imageManifest}' --rollback-baseline "\$ROLLBACK_BASELINE_ID" \\
+                  --image-manifest '${imageManifest}' --rollback-baseline "\${ROLLBACK_BASELINE_ID:-}" \\
                   --evidence-dir '${evidenceDir}/production' --output '${evidenceDir}/production-request.json'
                 python3 -m scripts.ci.release_policy --root "$WORKSPACE" build \\
                   --request '${evidenceDir}/production-request.json' --image-manifest '${imageManifest}' \\
