@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import re
 import tempfile
@@ -184,7 +186,8 @@ class ReplayDatasetTest(unittest.TestCase):
 
     def test_functional_publish_supports_fixed_partition(self) -> None:
         source = (ROOT / "data_platform/streaming/benchmark/replay.py").read_text()
-        self.assertIn('partition = 0 if args.mode == "functional" else None', source)
+        self.assertIn('partition = 0 if single_partition else None', source)
+        self.assertIn('single_partition = args.mode == "functional"', source)
         self.assertIn('{"partition": partition}', source)
 
     def test_logical_watermark_driver_rejects_all_injected_negative_cases(self) -> None:
@@ -333,7 +336,7 @@ class OutputSummaryTest(unittest.TestCase):
                 (run / "input").mkdir(parents=True)
                 (run / "input/input_manifest.json").write_text(json.dumps({"payload_sha256": "abc"}))
             text = report(base, opt, require_valid=False)
-        self.assertIn("Identical logical input (payload SHA-256): **True**", text)
+        self.assertIn("(identical: **True**)", text)
         self.assertIn("| latency_p95_ms | n/a | n/a |", text)
 
 
@@ -352,12 +355,17 @@ class RunValidityTest(unittest.TestCase):
         run = root / status
         (run / "metrics").mkdir(parents=True)
         (run / "input").mkdir()
-        (run / "run.json").write_text(json.dumps({"status": status, "failures": [], "mode": mode}))
-        outputs = {"functional_checks": {"all_passed": passed}}
+        (run / "run.json").write_text(json.dumps({"status": status, "failures": [], "mode": mode, "git_sha": "abc", "image_revision": "abc"}))
+        outputs = {"functional_checks": {"all_passed": passed},
+                   # R2 D1 gates: raw CreateTime = event time, watermarks inside event time.
+                   "raw_timestamp_contract": {"passed": True, "min_event_time_ms": 500}}
         if oracle is not None:
             outputs["feature_oracle"] = oracle
         (run / "outputs_summary.json").write_text(json.dumps(outputs))
-        (run / "input/input_manifest.json").write_text(json.dumps({"payload_sha256": payload_sha256}))
+        (run / "input/input_manifest.json").write_text(json.dumps(
+            {"payload_sha256": payload_sha256, "drain": {"marker_event_time_ms": 200_000}}))
+        (run / "metrics/snapshot_0099.json").write_text(json.dumps(
+            {"vertices": [{"watermarks": [{"id": "0.currentInputWatermark", "value": "1000"}]}]}))
         snapshot = json.dumps({"checkpoints": {"counts": {"completed": completed}}})
         (run / "metrics/snapshot_0000.json").write_text(snapshot)
         if mode == "performance":
@@ -457,6 +465,22 @@ class RunValidityTest(unittest.TestCase):
             (optimized / "outputs_summary.json").write_text(json.dumps(data))
             with self.assertRaisesRegex(ValueError, "semantic output parity mismatch"):
                 report(baseline, optimized)
+            # --report-parity-mismatch writes the finding and exits 3, never 0 (CR-07).
+            from data_platform.streaming.benchmark.compare import main as compare_main
+            out = Path(tmp, "report.md")
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = compare_main(["--baseline", str(baseline), "--optimized", str(optimized),
+                                     "--out", str(out), "--report-parity-mismatch"])
+            self.assertEqual(3, code)
+            self.assertIn("O4 PARITY MISMATCH", out.read_text())
+
+    def test_compare_requires_the_image_built_from_the_run_revision(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = self._run(Path(tmp), "complete", True, 1)
+            meta = json.loads((run / "run.json").read_text())
+            (run / "run.json").write_text(json.dumps({**meta, "image_revision": ""}))  # the old unlabelled image
+            with self.assertRaisesRegex(ValueError, "image revision"):
+                report(run, run)
 
     def test_driver_no_longer_swallows_failures(self) -> None:
         script = (ROOT / "scripts/streaming/flink_bench.sh").read_text()

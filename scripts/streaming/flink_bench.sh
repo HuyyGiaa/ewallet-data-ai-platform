@@ -1,25 +1,99 @@
 #!/usr/bin/env bash
-# Local Flink baseline/optimized benchmark driver (run from a WSL2 shell on the
-# benchmark PC, inside any clone of the repository).
+# Local Flink baseline/optimized benchmark driver (Linux or WSL2 shell, inside any
+# clone of the repository).
 #
 #   scripts/streaming/flink_bench.sh prereq
-#   scripts/streaming/flink_bench.sh up
+#   scripts/streaming/flink_bench.sh up            # builds from a clean HEAD, labels the image
 #   scripts/streaming/flink_bench.sh functional baseline|optimized
 #   scripts/streaming/flink_bench.sh perf baseline|optimized <100|500|1000|2000> [duration_s]
-#   scripts/streaming/flink_bench.sh compare <baseline_run_dir> <optimized_run_dir>
+#   scripts/streaming/flink_bench.sh tsprobe        # gate R2_KAFKA_TIMESTAMP_CONTRACT (broker)
+#   scripts/streaming/flink_bench.sh canonical baseline|optimized correctness|p1|p2
+#   scripts/streaming/flink_bench.sh gate-p1b <P1-B run dir>   # re-evaluate the pre-drain gate
+#   scripts/streaming/flink_bench.sh compare [--report-parity-mismatch] <baseline_run_dir> <optimized_run_dir>
 #   scripts/streaming/flink_bench.sh down
 #
 # Every run is bounded (fixed event count), uses a fresh namespace (topics,
 # consumer group, checkpoint dir) and restarts the Flink cluster first so no
 # JVM/Python-worker warm state carries over between profiles.
+#
+# R2 canonical runs read a slice prepared on the host (canonical.py prepare) under
+# evidence/flink-benchmark/inputs/$R2_SLICE. FLINK_BENCH_HOLD=1 keeps the job RUNNING
+# after all evidence is collected, until "$run/RELEASE" exists (web UI capture window;
+# FLINK_BENCH_HOLD_MAX_S, default 2700 s), then cancels it as usual.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 COMPOSE=(docker compose -f "$ROOT/infra/docker/flink-benchmark/compose.yml")
 EVIDENCE="$ROOT/evidence/flink-benchmark"
 FLINK_URL="http://localhost:18081"
+R2_SLICE="${R2_SLICE:-r2-silver-v2-20260530T0000Z-20260531T0200Z}"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
+
+# Host resource STOP gates (R2 runbook, CR-05); below a gate the command stops (nothing is
+# pruned or worked around). Container caps (limits, not reservations) sum to 21 GiB: redpanda 4,
+# jobmanager 2, taskmanager 7, generator 3, sink-reader 5. Expected peak use is about 14 GiB:
+# redpanda --memory=3G, taskmanager process 6 GiB, jobmanager 1.6 GiB, sink-reader oracle
+# 3.2 GiB (measured offline, after publishing), generator < 1 GiB; plus 4 GiB host headroom.
+UP_MIN_MEM_GIB=18
+RUN_MIN_MEM_GIB=10
+UP_MIN_DISK_GIB=15
+RUN_MIN_DISK_GIB=6
+
+resource_gate() {
+  local need_mem="$1" need_disk="$2" mem disk
+  mem=$(awk '/^MemAvailable:/ {printf "%d", $2 / 1048576}' /proc/meminfo)
+  disk=$(df -Pk "$ROOT" | awk 'NR == 2 {printf "%d", $4 / 1048576}')
+  echo "resource gate: MemAvailable=${mem}GiB (need ${need_mem}), disk free=${disk}GiB (need ${need_disk})"
+  [[ "$mem" -ge "$need_mem" && "$disk" -ge "$need_disk" ]] \
+    || die "RESOURCE_GATE_BLOCKED: insufficient host resources; do not prune, stop unrelated services or lower the thresholds (R2 runbook, Phase 0)"
+}
+
+# INT-01: the image copies whole source directories (Dockerfile COPY data_platform/streaming),
+# so untracked files count as dirty too. .gitignore'd paths (evidence/) are not reported.
+source_tree_status() { git -C "$ROOT" status --porcelain --untracked-files=all; }
+require_clean_tree() {
+  [[ -z "$(source_tree_status)" ]] \
+    || die "STOP: working tree not clean (tracked or untracked changes); the image must be built from a committed revision"
+}
+
+# INT-02: every `up` opens a new stack session; gate receipts are bound to HEAD and to it.
+GATES="$EVIDENCE/gates"
+STACK_SESSION_FILE="$EVIDENCE/stack_session.json"
+current_session() {
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["stack_session"])' "$STACK_SESSION_FILE" 2>/dev/null \
+    || die "STOP: no stack session; run: flink_bench.sh up"
+}
+# Archive (never delete) the active receipts of the previous session, then record the new one.
+start_stack_session() {
+  local session archive f
+  session="$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+  mkdir -p "$GATES"
+  archive="$GATES/archive/superseded-by-$session"
+  for f in "$GATES"/*.json; do
+    [[ -e "$f" ]] || continue
+    mkdir -p "$archive"
+    mv -n "$f" "$archive/" && [[ ! -e "$f" ]] || die "could not archive $f"
+  done
+  printf '{"stack_session": "%s", "git_sha": "%s", "started_at": "%s"}\n' \
+    "$session" "$(git -C "$ROOT" rev-parse HEAD)" "$(date -u +%FT%TZ)" >"$STACK_SESSION_FILE"
+  echo "stack session $session (previous gate receipts archived: ${archive#"$EVIDENCE"/})"
+}
+# Fail-closed: passed, for the current HEAD and the current stack session.
+require_gate() {
+  local gate="$1" head session
+  head=$(git -C "$ROOT" rev-parse HEAD)
+  session=$(current_session)
+  python3 - "$GATES/$gate.json" "$head" "$session" <<'PYEOF' || die "STOP: no PASS receipt of $gate for HEAD $head and stack session $session in $GATES"
+import json, sys
+try:
+    data = json.load(open(sys.argv[1]))
+except (OSError, ValueError):
+    sys.exit(1)
+sys.exit(0 if data.get("passed") is True and data.get("git_sha") == sys.argv[2]
+         and data.get("stack_session") == sys.argv[3] else 1)
+PYEOF
+}
 
 flink_get() { curl -fsS "$FLINK_URL$1"; }
 
@@ -57,8 +131,15 @@ cmd_prereq() {
 }
 
 cmd_up() {
+  resource_gate "$UP_MIN_MEM_GIB" "$UP_MIN_DISK_GIB"
   mkdir -p "$EVIDENCE"
+  require_clean_tree
+  start_stack_session  # before the build: a failed up still invalidates the old receipts
+  SOURCE_SHA="$(git -C "$ROOT" rev-parse HEAD)"
+  export SOURCE_SHA
   "${COMPOSE[@]}" build jobmanager
+  [[ "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' ewallet-flink-bench:local)" == "$SOURCE_SHA" ]] \
+    || die "built image revision label is not $SOURCE_SHA"
   "${COMPOSE[@]}" up -d redpanda jobmanager taskmanager
   wait_flink
   echo "Flink UI: $FLINK_URL   Redpanda (host): localhost:19092"
@@ -70,19 +151,42 @@ image_ref() {
   docker image inspect --format '{{.Id}}' "$1" 2>/dev/null || echo unavailable
 }
 
+image_revision() {
+  docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$1" 2>/dev/null || echo unavailable
+}
+
+# Keep the job RUNNING for web UI capture after evidence collection (no effect on the
+# measured interval, which has ended). Bounded; Codex releases with: touch "$run/RELEASE".
+hold_for_capture() {
+  local run="$1" job_id="$2"
+  [[ "${FLINK_BENCH_HOLD:-0}" == 1 ]] || return 0
+  local max="${FLINK_BENCH_HOLD_MAX_S:-2700}" waited=0
+  printf 'job_id=%s\nui=%s/#/job/running/%s/overview\nrelease=touch %s/RELEASE\nheld_at=%s\n' \
+    "$job_id" "$FLINK_URL" "$job_id" "$run" "$(date -u +%FT%TZ)" >"$run/HOLD.txt"
+  echo "== HOLD: job $job_id kept RUNNING for capture; release with: touch $run/RELEASE (max ${max}s) =="
+  until [[ -e "$run/RELEASE" || "$waited" -ge "$max" ]]; do sleep 5; waited=$((waited + 5)); done
+  echo "released_at=$(date -u +%FT%TZ) waited_s=$waited" >>"$run/HOLD.txt"
+}
+
 run_benchmark() {
-  local profile="$1" mode="$2" rate="${3:-}" duration="${4:-120}"
+  local profile="$1" mode="$2" rate="${3:-}" duration="${4:-120}" workload="${5:-}"
   [[ "$profile" == baseline || "$profile" == optimized ]] || die "profile must be baseline|optimized"
   [[ -z "$(running_jobs)" ]] || die "a Flink job is already running; benchmarks run sequentially"
+  resource_gate "$RUN_MIN_MEM_GIB" "$RUN_MIN_DISK_GIB"
   local stamp ns run replay_args
   stamp=$(date -u +%Y%m%dt%H%M%Sz)
-  if [[ "$mode" == functional ]]; then
-    ns="bench-func-${profile}-${stamp}"
-    replay_args=(--mode functional)
-  else
-    ns="bench-perf-${profile}-${rate}-${stamp}"
-    replay_args=(--mode performance --rate "$rate" --duration-seconds "$duration")
-  fi
+  case "$mode" in
+    functional)
+      ns="bench-func-${profile}-${stamp}"
+      replay_args=(--mode functional) ;;
+    performance)
+      ns="bench-perf-${profile}-${rate}-${stamp}"
+      replay_args=(--mode performance --rate "$rate" --duration-seconds "$duration") ;;
+    canonical-correctness|canonical-performance)
+      ns="bench-r2-${workload}-${profile}-${stamp}"
+      replay_args=(--mode canonical --workload "/evidence/inputs/$R2_SLICE/$workload" --rate "$rate") ;;
+    *) die "unknown mode $mode" ;;
+  esac
   run="$EVIDENCE/$ns"
   mkdir -p "$run/input"
   local failures=()
@@ -93,6 +197,8 @@ run_benchmark() {
 
   local config_sha
   config_sha=$("${COMPOSE[@]}" exec -T jobmanager python -c "from data_platform.streaming.config.settings import profile_by_name; print(profile_by_name('$profile').config_sha256)")
+  local stack_session
+  stack_session=$(current_session)
   python3 - "$run/run.json" <<EOF
 import json, subprocess, sys
 def sh(*a):
@@ -100,8 +206,13 @@ def sh(*a):
     except Exception as e: return f"unavailable: {e}"
 json.dump({
   "namespace": "$ns", "profile": "$profile", "mode": "$mode", "target_rate_eps": "${rate}" or None,
-  "git_sha": sh("git", "rev-parse", "HEAD"), "git_dirty": bool(sh("git", "status", "--porcelain")),
+  "git_sha": sh("git", "rev-parse", "HEAD"),
+  "git_dirty": bool(sh("git", "status", "--porcelain", "--untracked-files=all")),
+  "git_dirty_check": "git status --porcelain --untracked-files=all",
+  "stack_session": "$stack_session",
   "config_sha256": "$config_sha",
+  "workload": "${workload}" or None, "r2_slice": "${R2_SLICE}" if "${workload}" else None,
+  "image_revision": "$(image_revision ewallet-flink-bench:local)",
   "images": {"flink_bench": "$(image_ref ewallet-flink-bench:local)",
              "redpanda": "$(image_ref docker.redpanda.com/redpandadata/redpanda@sha256:3387a7ac6b2307129032562bf957653de13373a2748f82de7ab588a39d50b88d)"},
   "compose_sha256": sh("sha256sum", "infra/docker/flink-benchmark/compose.yml").split()[0],
@@ -142,7 +253,7 @@ EOF
   # EXIT too: die() exits without running RETURN traps, which leaked samplers.
   trap 'kill ${stats_pid:-} ${telemetry_pid:-} 2>/dev/null || true' RETURN EXIT
 
-  if [[ "$mode" == performance ]]; then
+  if [[ "$mode" != functional ]]; then
     echo "== sample Flink/Kafka telemetry during replay =="
     local telemetry_samples=$((duration / 5 + 1))
     "${COMPOSE[@]}" run --rm -T sink-reader data_platform.streaming.benchmark.metrics \
@@ -181,8 +292,13 @@ EOF
   echo "== read isolated output topics =="
   local oracle=()
   [[ "$mode" == functional ]] && oracle=(--oracle)
+  # Correctness: O1-O3 gate the run. Performance: reported only (after the measured interval).
+  [[ "$mode" == canonical-* ]] && oracle=(--canonical-oracle "/evidence/inputs/$R2_SLICE/$workload"
+                                          --dp3 "/evidence/inputs/$R2_SLICE/dp3_expected.jsonl.gz")
   "${COMPOSE[@]}" run --rm -T sink-reader data_platform.streaming.benchmark.outputs \
     --namespace "$ns" --run-dir "/evidence/$ns" "${oracle[@]}" || failures+=("functional_checks_failed")
+
+  hold_for_capture "$run" "$job_id"
 
   echo "== cancel job =="
   curl -fsS -X PATCH "$FLINK_URL/jobs/$job_id?mode=cancel" >/dev/null || true
@@ -202,16 +318,65 @@ data["failures"] = failures
 json.dump(data, open(path, "w"), indent=2)
 PYEOF
   echo "RUN_DIR=$run"
+  LAST_RUN="$run"
   [[ $# -eq 0 ]] || die "run INVALID ($*); partial evidence kept in $run"
 }
 
+# R2_KAFKA_TIMESTAMP_CONTRACT, broker part: historical CreateTime timestamps survive the
+# benchmark Redpanda unchanged. Own probe namespace; no Flink job involved.
+cmd_tsprobe() {
+  [[ -f "$EVIDENCE/inputs/$R2_SLICE/SLICE_MANIFEST.json" ]] || die "no prepared slice (canonical.py prepare)"
+  local head ns session status=0
+  head=$(git -C "$ROOT" rev-parse HEAD)
+  session=$(current_session)
+  [[ "$(image_revision ewallet-flink-bench:local)" == "$head" ]] || die "STOP: image revision is not HEAD $head (run up)"
+  ns="bench-r2-tsprobe-$(date -u +%Y%m%dt%H%M%Sz)"
+  mkdir -p "$EVIDENCE/$ns" "$GATES"
+  "${COMPOSE[@]}" run --rm -T generator --mode canonical --workload "/evidence/inputs/$R2_SLICE/performance-p1" \
+    --namespace "$ns" --out "/evidence/$ns" --timestamp-probe || status=$?
+  python3 - "$EVIDENCE/$ns/timestamp_probe.json" "$GATES/R2_KAFKA_TIMESTAMP_CONTRACT.json" "$head" "$ns" "$session" <<'PYEOF' || true
+import json, sys
+try:
+    probe = json.load(open(sys.argv[1]))
+except (OSError, ValueError):
+    probe = {"passed": False, "verdict": "R2_KAFKA_TIMESTAMP_CONTRACT_FAILED", "reason": "no probe result"}
+json.dump({**probe, "gate": "R2_KAFKA_TIMESTAMP_CONTRACT", "git_sha": sys.argv[3], "probe_namespace": sys.argv[4],
+           "stack_session": sys.argv[5]},
+          open(sys.argv[2], "w"), indent=2, sort_keys=True)
+PYEOF
+  [[ "$status" -eq 0 ]] || die "R2_KAFKA_TIMESTAMP_CONTRACT_FAILED: see $EVIDENCE/$ns/timestamp_probe.json; no C1/P1/P2, no LogAppendTime fallback"
+  require_gate R2_KAFKA_TIMESTAMP_CONTRACT
+  echo "R2_KAFKA_TIMESTAMP_CONTRACT (broker part) PASS: $GATES/R2_KAFKA_TIMESTAMP_CONTRACT.json"
+}
+
+# P1_B_PRE_DRAIN_WATERMARK_GATE: physical feature-state watermark advances in May-2026 event
+# time before the drain starts (compare.run_pre_drain_gate). Required before C1, P1-O, P2.
+cmd_gate_p1b() {
+  local run
+  run="$(cd "${1:?P1-B run dir}" && pwd)"
+  [[ "$run" == "$EVIDENCE"/bench-r2-performance-p1-baseline-* ]] || die "not a P1-B run dir: $run"
+  local session run_session
+  session=$(current_session)
+  run_session=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("stack_session") or "")' "$run/run.json" 2>/dev/null || true)
+  [[ "$run_session" == "$session" ]] \
+    || die "WATERMARK_PRE_DRAIN_GATE_FAILED: P1-B run is from stack session '${run_session}', not the current '$session'; rerun P1-B"
+  mkdir -p "$GATES"
+  "${COMPOSE[@]}" run --rm -T sink-reader data_platform.streaming.benchmark.compare \
+    --pre-drain-gate "/evidence/${run#"$EVIDENCE"/}" --out /evidence/gates/P1_B_PRE_DRAIN_WATERMARK_GATE.json \
+    || die "WATERMARK_PRE_DRAIN_GATE_FAILED: see $GATES/P1_B_PRE_DRAIN_WATERMARK_GATE.json; STOP before C1/P2"
+  require_gate P1_B_PRE_DRAIN_WATERMARK_GATE
+  echo "P1_B_PRE_DRAIN_WATERMARK_GATE PASS: $GATES/P1_B_PRE_DRAIN_WATERMARK_GATE.json"
+}
+
 cmd_compare() {
-  [[ $# -eq 2 ]] || die "usage: compare <baseline_run_dir> <optimized_run_dir>"
+  local extra=()
+  if [[ "${1:-}" == --report-parity-mismatch ]]; then extra=(--report-parity-mismatch); shift; fi
+  [[ $# -eq 2 ]] || die "usage: compare [--report-parity-mismatch] <baseline_run_dir> <optimized_run_dir>"
   local b o
   b="$(cd "$1" && pwd)"; o="$(cd "$2" && pwd)"
   [[ "$b" == "$EVIDENCE"/* && "$o" == "$EVIDENCE"/* ]] || die "run dirs must be under $EVIDENCE"
   "${COMPOSE[@]}" run --rm -T sink-reader data_platform.streaming.benchmark.compare \
-    --baseline "/evidence/${b#"$EVIDENCE"/}" --optimized "/evidence/${o#"$EVIDENCE"/}" \
+    --baseline "/evidence/${b#"$EVIDENCE"/}" --optimized "/evidence/${o#"$EVIDENCE"/}" "${extra[@]}" \
     --out "/evidence/compare-$(basename "$b")-vs-$(basename "$o").md"
 }
 
@@ -219,10 +384,30 @@ case "${1:-}" in
   prereq) cmd_prereq ;;
   up) cmd_up ;;
   down) cmd_down ;;
+  tsprobe) cmd_tsprobe ;;
+  gate-p1b) cmd_gate_p1b "${2:-}" ;;
   functional) run_benchmark "${2:?profile}" functional ;;
   perf)
     case "${3:-}" in 100|500|1000|2000) ;; *) die "rate must be one of 100 500 1000 2000" ;; esac
     run_benchmark "${2:?profile}" performance "$3" "${4:-120}" ;;
+  canonical)
+    profile="${2:?profile}"
+    slice_dir="$EVIDENCE/inputs/$R2_SLICE"
+    [[ -f "$slice_dir/SLICE_MANIFEST.json" ]] || die "no prepared slice at $slice_dir (canonical.py prepare)"
+    case "${3:-}" in
+      correctness) workload=correctness; mode=canonical-correctness ;;
+      p1) workload=performance-p1; mode=canonical-performance ;;
+      p2) workload=performance-p2; mode=canonical-performance ;;
+      *) die "workload must be correctness|p1|p2" ;;
+    esac
+    read -r rate duration < <(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); r=m["default_rate_eps"]; print(r, int(m["emitted_records"]/r)+30)' "$slice_dir/$workload/manifest.json")
+    (( duration <= 3600 )) || die "planned replay longer than one hour"
+    require_gate R2_KAFKA_TIMESTAMP_CONTRACT
+    p1b=0; [[ "$profile" == baseline && "$workload" == performance-p1 ]] && p1b=1
+    [[ "$p1b" -eq 1 ]] || require_gate P1_B_PRE_DRAIN_WATERMARK_GATE
+    run_benchmark "$profile" "$mode" "$rate" "$duration" "$workload"
+    if [[ "$p1b" -eq 1 ]]; then cmd_gate_p1b "$LAST_RUN"; fi
+    ;;
   compare) shift; cmd_compare "$@" ;;
   *) sed -n '2,15p' "$0"; exit 1 ;;
 esac
