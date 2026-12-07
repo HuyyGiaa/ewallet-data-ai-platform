@@ -113,3 +113,20 @@ def test_oracle_value_equality_treats_null_only_as_null():
 
     assert same_value(None, None) and same_value(3, 3.0) and same_value(0.1 + 0.2, 0.3)
     assert not same_value(None, 0) and not same_value(0, None) and not same_value(1.0, 1.001)
+
+
+def test_concurrent_traffic_keeps_order_users_and_stickiness():
+    entities = [{"user_id": f"u{i}", "transaction_id": f"t{i}"} for i in range(12)]
+
+    def send(payload):
+        arm = "b" if payload["user_id"] in ("u1", "u7") else "a"
+        return 200, {"experiment": {"assigned_arm": arm, "served_arm": arm, "fallback": False},
+                     "model_version": "1" if arm == "a" else "2", "fraud_probability": 0.1}
+
+    serial = run_traffic(send, entities, 3)
+    parallel = run_traffic(send, entities, 3, workers=4)
+    assert [(r["user_id"], r["served_arm"]) for r in parallel] == [(r["user_id"], r["served_arm"]) for r in serial]
+    summary = summarise(parallel, {"a": 90, "b": 10})
+    assert summary["total_requests"] == 36 and summary["unique_users"] == 12
+    assert summary["arms"]["b"]["requests"] == 6 and summary["arms"]["b"]["users"] == 2
+    assert summary["non_sticky_users"] == 0

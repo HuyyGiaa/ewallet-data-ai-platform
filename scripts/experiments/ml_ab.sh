@@ -103,7 +103,8 @@ case "$action" in
     if [ -f "$name" ]; then config=$name name=$(basename "$name" .json); fi
     PYTHONPATH=$root python3 -m ops.experiments.ml_ab_traffic \
       --url "${FRAUD_API_URL:-http://127.0.0.1:18080}/v1/fraud/predict" \
-      --entities "$entities" --config "$config" --out "$evidence/$name"
+      --entities "$entities" --config "$config" --out "$evidence/$name" \
+      --repeat "${TRAFFIC_REPEAT:-2}" --workers "${TRAFFIC_WORKERS:-1}"
     ;;
   remove)
     k -n ml-platform rollout undo deployment/fraud-api ${PRE_AB_REVISION:+--to-revision=$PRE_AB_REVISION}

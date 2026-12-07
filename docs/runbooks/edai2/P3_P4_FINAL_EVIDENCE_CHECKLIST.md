@@ -88,3 +88,22 @@ Estimated cost: about $1.1/h while awake; a 1-hour window ≈ $1.2.
 - Full restore to the pre-campaign Fraud API only on owner decision: runbook §6.9.
 - Sleep only after `plan-sleep` = `SAFE_TO_SLEEP`, no running KFP run, Flink `/jobs` `[]`, Redis DB 0 `dbsize` unchanged, and all
   port-forwards stopped. Plain sleep only.
+
+## 6. Closure campaign capture order (one GKE window)
+
+Plan for the final ML closure window (see ML_R1_RUNBOOK §6 and the closure ledger). Row numbers refer to section 2. The owner
+captures; Claude records time, IDs and the matching raw evidence for each image.
+
+| When | Rows | Needs | Notes |
+|---|---|---|---|
+| Before wake (now) | 1, 2, 8, 9, 15, 16, 18, 19 (as historical 2026-12-07 readbacks) | nothing on GKE | label 18/19 as the first campaign's CANARY HOLD, not the closure run |
+| Right after wake | 10, 11 | arms Ready | KServe RF/HGB Ready, digests, V2 checks |
+| After registry cutover | 12, 14, 20 | Fraud API on `production-v1` | env shows the canonical registry; one live prediction; oracle PASS |
+| Any time while awake | 3, 4, 5, 6, 7, 17 | KFP and MLflow port-forwards | KFP run `90d5ecb6`, MLflow v4/v5, monitoring run `975b9ef9…` |
+| During BASELINE | 13 | router 100/0 | ConfigMap + rollout history |
+| After CANARY decide | new: CANARY summary + decision | `experiment-CANARY` of the closure run | requests, users, split, p95, decision |
+| After AB decide (only if CANARY ADVANCE) | new: AB summary + decision | `experiment-AB` | same fields |
+| After final BASELINE readback | 19 (closure run) | readback summary | 0 candidate requests |
+| After sleep | 21 | `cloud_lab.py status` | `pool_vms []` |
+
+Everything stays `PENDING_SCREENSHOT` until the owner verifies the image.

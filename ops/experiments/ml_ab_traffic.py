@@ -2,13 +2,17 @@
 
 Standard library only, so it runs in a Job. Each entity row is sent ``--repeat`` times:
 a user that appears on two arms is a stickiness failure. Failed requests stay in the
-raw log and in the error count.
+raw log and in the error count. ``--workers`` sends different users concurrently; the
+repeats of one user stay sequential, and the log keeps the input order. Repeats are
+operational load on the same users, not independent observations: the summary reports
+distinct users beside request counts.
 """
 
 from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 import json
 from pathlib import Path
@@ -39,8 +43,12 @@ def http_sender(url: str, timeout: float = 15.0) -> Send:
     return send
 
 
-def run_traffic(send: Send, entities: Iterable[Mapping[str, Any]], repeat: int) -> list[dict[str, Any]]:
+def run_traffic(send: Send, entities: Iterable[Mapping[str, Any]], repeat: int, workers: int = 1) -> list[dict[str, Any]]:
     """Send every entity ``repeat`` times and return one record per request."""
+    if workers > 1:
+        with ThreadPoolExecutor(workers) as pool:
+            batches = list(pool.map(lambda entity: run_traffic(send, [entity], repeat), entities))
+        return [record for batch in batches for record in batch]
     records = []
     for entity in entities:
         for attempt in range(repeat):
@@ -72,6 +80,7 @@ def summarise(records: list[dict[str, Any]], configured: Mapping[str, int]) -> d
         latencies = [row["latency_seconds"] for row in rows]
         arms[arm] = {
             "requests": len(rows),
+            "users": len({row["user_id"] for row in rows}),
             "model_versions": sorted({str(row["model_version"]) for row in rows}),
             "p50_seconds": percentile(latencies, 0.5) if latencies else None,
             "p95_seconds": percentile(latencies, 0.95) if latencies else None,
@@ -79,6 +88,7 @@ def summarise(records: list[dict[str, Any]], configured: Mapping[str, int]) -> d
         }
     return {
         "total_requests": len(records),
+        "unique_users": len({row["user_id"] for row in records}),
         "failed_requests": len(records) - len(success),
         "fallbacks": sum(1 for row in success if row["fallback"]),
         "non_sticky_users": sum(1 for arms_seen in assigned_by_user.values() if len(arms_seen) > 1),
@@ -95,11 +105,12 @@ def main() -> int:
     parser.add_argument("--entities", type=Path, required=True)
     parser.add_argument("--config", type=Path, required=True, help="experiment split JSON")
     parser.add_argument("--repeat", type=int, default=2)
+    parser.add_argument("--workers", type=int, default=1, help="users sent concurrently")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     entities = [json.loads(line) for line in args.entities.read_text().splitlines() if line.strip()]
     configured = {arm["name"]: arm["weight"] for arm in json.loads(args.config.read_text())["arms"]}
-    records = run_traffic(http_sender(args.url), entities, args.repeat)
+    records = run_traffic(http_sender(args.url), entities, args.repeat, args.workers)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "requests.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
     summary = summarise(records, configured)
