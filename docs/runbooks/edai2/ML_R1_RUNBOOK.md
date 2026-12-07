@@ -647,6 +647,48 @@ Final state at sleep (11:41:46Z): Fraud API rev 11 on `production-v1`, router BA
 | Port-forward `lost connection to pod`, requests with status 0 | laptop link resets to the API endpoint | in-cluster runner (6.11) |
 | `kubectl exec` stream closed mid-run | same | `ml_ab_incluster.sh` retries short calls and keeps long runs detached |
 | Monitoring would submit retraining | a decisive breach with eligible labels | keep `kfp_host` closed unless a new F9 run is authorized |
+| A predictor pod is missing right after wake (ReplicaSet `FailedCreate`, `kserve-webhook-server-service` has no endpoints) | KServe's pod webhook starts after the predictor ReplicaSets | wait; the ReplicaSet retries (RF Ready ~12 min after resize on 2026-12-07) |
+| A few status-0 requests (15 s timeouts) right after a router change | first requests during the Fraud API pod switchover | warm up with a few other users before a gated run (6.13); never count warm-up in the gate |
+
+### 6.13 Production promotion and rollback (P5, verified on GKE 2026-12-07)
+
+Owner-approved promotion of HGB v5. Evidence: `~/ewallet-evidence/ml-promotion/20261207/` (`ML_PROMOTION_FINAL_REPORT.md`).
+Production serving is decided by the router ConfigMap, not by the alias (the model is in the image), so
+`ops/mlops/promote_production.py` changes both, router first. It is not an A/B stage: VERIFY100 keeps RF as control and stays
+disabled. The production config puts the champion **first** (router control: no silent fallback, readiness needs it) and
+keeps RF v4 at weight 0 as the Ready rollback target.
+
+```bash
+E=~/ewallet-evidence/ml-promotion/<date> G=~/ewallet-evidence/p3-p4/gke-integrated-20261207
+P="ai_platform/inference/.venv/bin/python -m ops.mlops.promote_production --state-dir $E/state \
+   --champion-bake $G/06-images/bake-v5.json --standby-bake $G/06-images/bake-v4.json"
+export KUBE_CONTEXT=gke_ewallet-data-ai-platform-hg26_asia-southeast1-b_ewallet-dev EXP_APPROVED=yes
+PYTHONPATH=. $P plan                                 # target config only, no cluster
+PYTHONPATH=. $P status                               # live router, deployment, arms, aliases, classification
+A="--approval-ref <owner approval>"; export PROMOTION_APPROVED=yes
+PYTHONPATH=. $P snapshot $A --expect-router <closure>/B7-baseline/experiment-BASELINE.json   # once; never overwritten
+PYTHONPATH=. $P route $A                             # identity checks, ConfigMap + rollout, readback
+scripts/experiments/ml_ab_incluster.sh up
+TRAFFIC_REPEAT=1 scripts/experiments/ml_ab_incluster.sh traffic <20 other users> $E/state/production-config.json $E/warmup
+TRAFFIC_REPEAT=2 TRAFFIC_WORKERS=4 scripts/experiments/ml_ab_incluster.sh traffic <300 users> $E/state/production-config.json $E/gate
+PYTHONPATH=. $P alias $A --requests $E/gate/production-config/requests.jsonl   # production=<champion> only if 100 % proven
+PYTHONPATH=. $P rollback $A                          # router + production alias back to the snapshot
+```
+
+- `route` refuses when the MLflow run/version/lineage tags, the InferenceService image or the running imageID differ from the bake
+  record, or when the live router/aliases match neither the snapshot nor the target. `alias` refuses until the router is on the
+  target and every gated request was 200, assigned to and served by the champion at its version, without fallback.
+- A failure inside `route` or `alias` restores the snapshot before exiting (seen: 4/600 timeouts → automatic rollback).
+- Rollback restores the snapshot exactly: `production` is deleted when it did not exist (never `production=4`); `candidate` and
+  `challenger` are never written. Repeating `route`/`alias` on a promoted state changes nothing.
+- Monitoring after promotion: `11-monitoring/run.sh` with `model_version` 5 and `bake-v5.json`
+  (`$E/monitoring-v5/run.sh`); `verify_identity` then also checks `production` = 5.
+
+Result 2026-12-07: promotion 600/600 HGB v5 → oracle PASS → monitoring v5 RETRAIN_HOLD (post window WARNING, score PSI 0.105)
+→ rollback drill 600/600 RF v4, aliases = snapshot → final promotion (one retry with warm-up) 600/600 HGB v5, `production=5`.
+Final state: router `fraud-production` HGB 100 / RF 0, Fraud API rev 16. Limitation: the Deployment env still names the legacy v1
+predictor (`EWALLET_MODEL_VERSION=1`); it is used only if the router ConfigMap is removed or the rollout is undone past rev 8 —
+use `rollback`, never `ml_ab.sh remove`, to leave production.
 
 ## 7. Official documents that are out of date (owner review; not edited)
 
