@@ -298,8 +298,8 @@ Do not assume the candidate wins; record the result either way.
 | 2 | `configs/experiments/ml-ab/*.json` hard-code legacy versions `1`/`2`, and the control arm points at the production predictor. New split files must name the two new versions and Services | `LOCAL_IMPLEMENTED`: `ml_ab.sh stage <STAGE> <ab_pair.json> <dir>` renders the router config from the pair evidence (`ml_ab_stage render`) and applies it. `ACCEPTED` on GKE for BASELINE and CANARY (section 6.8) |
 | 3 | The control must also be served from the canonical model, not production v1. `ml_ab.sh` deploys only one candidate InferenceService | `LOCAL_IMPLEMENTED`: `ml_ab.sh deploy-arm rf|hgb` deploys `fraud-detector-rf` and `fraud-detector-hgb` beside the unchanged production `fraud-detector`. `ACCEPTED` on GKE (section 6.5) |
 | 4 | `ml_ab.sh deploy` (C7) and `serve_model.sh` both use the InferenceService name `fraud-detector-v2`. Never run them at the same time. The P4 arms use their own names | rule |
-| 5 | Conditional VERIFY100 (controller with gates) is not on `main` | `LOCAL_IMPLEMENTED` as an offline stage decision (`ml_ab_stage decide`); thresholds in `configs/mlops/ml-ab-rf-hgb-stage-policy.json` are `PROPOSED_REQUIRES_OWNER_REVIEW` and never advance a stage until approved. The 2026-12-07 campaign used a campaign-scoped APPROVED copy with identical numbers (section 6.8); the committed file stays PROPOSED |
-| 6 | The Fraud API path depends on canonical Redis (section 4) | DB 0 bootstrap and feature lookup `ACCEPTED` on GKE (P1); Fraud API → Redis → KServe predict `ACCEPTED_WITH_LIMITATIONS` (P3, section 6.6): legacy registry file (IAM) and controlled latest-snapshot serving (F08) |
+| 5 | Conditional VERIFY100 (controller with gates) is not on `main` | `LOCAL_IMPLEMENTED` as an offline stage decision (`ml_ab_stage decide`); thresholds in `configs/mlops/ml-ab-rf-hgb-stage-policy.json` are `PROPOSED_REQUIRES_OWNER_REVIEW` and never advance a stage until approved. The 2026-12-07 campaign used a campaign-scoped APPROVED copy with identical numbers (section 6.8); the committed file stays PROPOSED. Closure: CANARY and AB both ADVANCE (section 6.11) |
+| 6 | The Fraud API path depends on canonical Redis (section 4) | DB 0 bootstrap and feature lookup `ACCEPTED` on GKE (P1); Fraud API → Redis → KServe predict `ACCEPTED` on the canonical registry (closure, section 6.11); limitation: controlled latest-snapshot serving (F08) |
 
 ### 5.2 Capture plan, once the blockers are closed
 
@@ -349,6 +349,9 @@ attribution and latency.
 
 ## 6. P3/P4 integrated lifecycle on GKE (verified 2026-12-07)
 
+Two GKE windows on 2026-12-07: the first campaign (06:43–09:47Z, sections 6.1–6.10) and the ML closure
+(10:56–11:42Z, section 6.11, evidence `~/ewallet-evidence/p3-p4/closure-20261207/`).
+
 Every command below ran in the campaign of 2026-12-07 (code `ef0122e6` + pin `1fc3e6cf`) unless it is
 marked `NOT_RUN`. Raw evidence: `~/ewallet-evidence/p3-p4/gke-integrated-20261207/` (`E` below), report
 `$E/P3_P4_INTEGRATED_GKE_FINAL_REPORT.md`, ledger `$E/LEDGER.md`. Screenshots were not taken; see
@@ -361,12 +364,13 @@ marked `NOT_RUN`. Raw evidence: `~/ewallet-evidence/p3-p4/gke-integrated-2026120
 | F9 `ab_pair=true`, MLflow v4 RF / v5 HGB | 6.3 | PASS |
 | Predictor images | 6.4 | PASS |
 | KServe arms | 6.5 | PASS |
-| Fraud API registry repoint | 6.6 | BLOCKED (IAM) |
-| Fraud API BASELINE + serving E2E + Delta oracle | 6.6 | PASS with limitations |
+| Fraud API registry repoint | 6.6, 6.11 | BLOCKED in the first campaign; PASS in the closure (IAM granted, cutover verified) |
+| Fraud API BASELINE + serving E2E + Delta oracle | 6.6, 6.11 | PASS (closure: on the canonical registry); limitation F08 latest-snapshot |
 | Monitoring RF v4 | 6.7 | PASS, RETRAIN_HOLD |
-| A/B CANARY | 6.8 | HOLD `CANDIDATE_SAMPLE_BELOW_FLOOR` |
-| A/B AB 50/50, VERIFY100 | 6.8 | NOT_RUN |
-| Router rollback to BASELINE | 6.8 | PASS (traffic readback) |
+| A/B CANARY | 6.8, 6.11 | first campaign HOLD (354 < 1,000); closure ADVANCE (1,062, six requests per user) |
+| A/B AB 50/50 | 6.11 | closure ADVANCE → PROMOTION_PENDING_OWNER (5,544 ≥ 5,000) |
+| VERIFY100 | — | NOT_RUN (disabled by policy) |
+| Router rollback to BASELINE | 6.8, 6.11 | PASS (traffic readback, both campaigns) |
 | Full Fraud API restore (`ml_ab.sh remove`) | 6.9 | NOT_RUN (available) |
 | Safe sleep | 6.10 | PASS |
 
@@ -456,14 +460,14 @@ Expected: both Ready within a minute, 0 restarts, running `imageID` = the digest
 
 ### 6.6 Fraud API: registry, BASELINE cutover, serving E2E
 
-**Registry (BLOCKED, owner IAM).** The renderer output is ready (`$E/05-fraud-api/fraud-api-canonical-registry.yaml`, keda mode,
+**Registry (BLOCKED in the first campaign; granted and cut over in 6.11).** The renderer output is ready (`$E/05-fraud-api/fraud-api-canonical-registry.yaml`, keda mode,
 same image, `MODEL_VERSION` unchanged; the diff is only the registry URI). It cannot be applied until:
 
 ```bash
 gcloud storage managed-folders add-iam-policy-binding \
   gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/features/registries/rehearsal-5gb-v1/online/production-v1/ \
   --member=serviceAccount:ewallet-fraud-api@ewallet-data-ai-platform-hg26.iam.gserviceaccount.com \
-  --role=roles/storage.objectViewer          # owner decision, NOT_RUN
+  --role=roles/storage.objectViewer          # done in the closure campaign (6.11)
 ```
 
 Applying that rendered Deployment removes the router volume; re-run `ml_ab.sh stage BASELINE` afterwards. Until then the
@@ -570,7 +574,67 @@ ai_platform/ml/.venv/bin/python ops/gcp/cloud_lab.py cost-status                
 Observed: 09:42:42→09:46:55Z, 0 VMs, ≈ $0.21/h asleep. Plain sleep only; guarded flags need explicit owner approval.
 The RF/HGB arms and the BASELINE router stay declared and come back with the next wake.
 
-### 6.11 Troubleshooting (seen in this campaign)
+### 6.11 ML closure campaign (canonical registry, CANARY and AB)
+
+Evidence `C=~/ewallet-evidence/p3-p4/closure-20261207` (report `ML_CLOSURE_FINAL_REPORT.md`, ledger `LEDGER.md`).
+Verdict: `P3_CANONICAL_SERVING_ACCEPTED`, `P4_ML_AB_ACCEPTED`; champion HGB recommended to the owner, not promoted.
+
+**Registry IAM (done 2026-12-07, owner-approved, folder-scoped).**
+
+```bash
+F=gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/features/registries/rehearsal-5gb-v1/online/production-v1/
+gcloud storage managed-folders get-iam-policy $F --format=json          # before / after readback
+gcloud storage managed-folders add-iam-policy-binding $F \
+  --member=serviceAccount:ewallet-fraud-api@ewallet-data-ai-platform-hg26.iam.gserviceaccount.com --role=roles/storage.objectViewer
+```
+
+Expected: objectViewer members = feature-writer, ewallet-feature-api, ewallet-fraud-api. gcloud may answer HTTP 412 although
+the binding was written; trust the readback, not the exit code. Rollback: `remove-iam-policy-binding` with the same arguments.
+
+**Cutover.** `kubectl diff -f <gke-integrated-20261207>/05-fraud-api/fraud-api-canonical-registry.yaml` must show only the
+`EWALLET_FEAST_REGISTRY` line (the router patch is not in last-applied, so `apply` keeps it); then `kubectl apply -f` the same file.
+Proof from the pod: the log line `feast_registry_mirrored` with the `production-v1` URI and the GCS object generation
+(`gcloud storage objects describe <F>registry.db --format="value(generation)"`).
+
+**In-cluster runner (use when port-forwards drop).** The laptop link reset the API-server connection and a port-forward lost
+71 of 200 probe requests (status 0); those would count as control errors. Traffic, re-fit and oracle collection therefore run from a
+temporary pod (`infra/kubernetes/load-test/ml-ab-traffic-runner.yaml`, label `real-load-runner`, so the existing
+`allow-real-load-runner-to-*` NetworkPolicies admit it; standard library only):
+
+```bash
+export EXP_APPROVED=yes KUBE_CONTEXT=$C_CTX   # the ewallet-dev context
+scripts/experiments/ml_ab_incluster.sh up
+scripts/experiments/ml_ab_incluster.sh refit <fitted pool>.jsonl $C/B1-refit/entities-refit.jsonl        # 1,852/1,852, identical
+scripts/experiments/ml_ab_incluster.sh oracle-collect $C/B1-refit/entities-refit.jsonl 300 $C/B2-registry/served-and-online.jsonl
+#   then serving_oracle delta-rows / compare locally (6.6)                                                 # PASS, max diff 0.0
+scripts/experiments/ml_ab.sh stage CANARY ab_pair.json $C/B4-canary
+TRAFFIC_REPEAT=6 TRAFFIC_WORKERS=4 scripts/experiments/ml_ab_incluster.sh traffic $C/B1-refit/entities-refit.jsonl \
+  $C/B4-canary/experiment-CANARY.json $C/B4-canary                                                     # ~8 min
+#   observe / decide as in 6.8 (policy-campaign-approved.json)                                           # ADVANCE -> AB
+scripts/experiments/ml_ab.sh stage AB ab_pair.json $C/B5-ab   # then traffic, observe, decide            # ADVANCE -> PROMOTION_PENDING_OWNER
+scripts/experiments/ml_ab.sh stage BASELINE ab_pair.json $C/B7-baseline
+TRAFFIC_REPEAT=2 TRAFFIC_WORKERS=4 scripts/experiments/ml_ab_incluster.sh traffic $C/B7-baseline/ab-hgb-users.jsonl \
+  $C/B7-baseline/experiment-BASELINE.json $C/B7-baseline                                               # 0 candidate requests
+scripts/experiments/ml_ab_incluster.sh down                                                            # before sleep
+```
+
+Transfers are retried and checked by sha256; the run is detached in the pod with a start guard, so a reset exec stream neither loses
+nor repeats it.
+
+| Stage | Requests / users | Candidate requests (users) | Failed / fallback / leaks | p95 control / candidate | Decision |
+|---|---|---|---|---|---|
+| CANARY 90/10 | 11,112 / 1,852 | 1,062 (177) | 0 / 0 / 0 | 0.231 / 0.163 s | ADVANCE → AB |
+| AB 50/50 | 11,112 / 1,852 | 5,544 (924) | 0 / 0 / 0 | 0.192 / 0.171 s | ADVANCE → PROMOTION_PENDING_OWNER |
+| BASELINE readback | 1,848 / 924 | 0 | 0 / 0 / 0 | — | rollback verified |
+
+The floor counts HTTP 200 requests assigned to the candidate (fallbacks included there but also counted as failures); there is no
+distinct-user rule. Six requests per user is owner-authorized operational repetition: report users beside requests and claim no
+independence or significance. Monitoring was not rerun (the cutover does not change batch re-scoring of canonical Delta); MLflow
+aliases were read back inside the MLflow pod (`/api/2.0/mlflow/registered-models/get`) when the 5000 forward failed.
+
+Final state at sleep (11:41:46Z): Fraud API rev 11 on `production-v1`, router BASELINE → RF v4; arms kept; aliases unchanged.
+
+### 6.12 Troubleshooting (seen in this campaign)
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -579,7 +643,9 @@ The RF/HGB arms and the BASELINE router stay declared and come back with the nex
 | 18080 refuses connections after a stage | `stage`/rollout restart replaced the pod behind the port-forward | re-open the forward |
 | A cleanup `kill` ends your own shell | `pgrep -f <port>` matched the shell's command line | select with `pgrep -x kubectl` and read `/proc/<pid>/cmdline` |
 | MLflow pyfunc rejects int64 inputs locally | the signature is double; the V2 wire sends FP64 | cast as `serving_oracle compare` does |
-| Fraud API registry change fails with 403 | GSA lacks objectViewer on `production-v1` | owner IAM (6.6); never bypass |
+| Fraud API registry change fails with 403 | GSA lacks objectViewer on `production-v1` | folder-scoped grant (6.11); never bypass |
+| Port-forward `lost connection to pod`, requests with status 0 | laptop link resets to the API endpoint | in-cluster runner (6.11) |
+| `kubectl exec` stream closed mid-run | same | `ml_ab_incluster.sh` retries short calls and keeps long runs detached |
 | Monitoring would submit retraining | a decisive breach with eligible labels | keep `kfp_host` closed unless a new F9 run is authorized |
 
 ## 7. Official documents that are out of date (owner review; not edited)
@@ -590,10 +656,10 @@ may update:
 | Document | Point |
 |---|---|
 | `docs/edai2/mlops/ML_PIPELINE_SERVING.md` §6 | still describes serving as production v1 (`cba90c22`); add the P3/P4 arms `fraud-detector-rf` v4 / `fraud-detector-hgb` v5, BASELINE router, the Delta-oracle E2E and the F08 latest-snapshot limitation |
-| same, §6 | Fraud API registry: legacy file still in use because of the IAM gap; content equivalence to `production-v1` |
+| same, §6 | Fraud API registry: now `production-v1` (closure, IAM folder grant); before that the legacy file with equivalent content |
 | same, §7 | monitoring now targets an exact deployed version (RF v4 results in 6.7) |
-| same, §8 Limitations | "serving promotion uses the acceptance slot, without traffic splitting" is outdated: router stages exist; A/B reached CANARY HOLD |
-| `docs/edai2/mlops/ML_AB_DESIGN.md` | the RF/HGB canonical pair (v4/v5) replaces the legacy 100 GB arms; floors vs the servable entity pool |
+| same, §8 Limitations | "serving promotion uses the acceptance slot, without traffic splitting" is outdated: router stages exist; A/B reached AB ADVANCE → PROMOTION_PENDING_OWNER; HGB recommended, not promoted |
+| `docs/edai2/mlops/ML_AB_DESIGN.md` | the RF/HGB canonical pair (v4/v5) replaces the legacy 100 GB arms; closure result CANARY + AB ADVANCE with six requests per user on 1,852 users (repetition, not independent samples); in-cluster traffic runner |
 | Feature Store document (`docs/edai2/mlops/FEATURE_STORE.md`) | Redis latest-only, final window 2026-05-31 21:00–24:00 UTC (+P1/P2 updates) as the serving pool |
 
 A text proposal for the serving document is kept at `$E/local-artifacts/serving-doc-proposed.diff`.

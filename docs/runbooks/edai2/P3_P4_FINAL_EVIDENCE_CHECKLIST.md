@@ -5,8 +5,8 @@ Purpose: the owner captures screenshots of the P3/P4 integrated campaign of 2026
 [ML_R1_RUNBOOK.md §6](ML_R1_RUNBOOK.md#6-p3p4-integrated-lifecycle-on-gke-verified-2026-12-07); points to update in the
 official documents are in §7 of that runbook.
 
-Raw evidence root: `E=~/ewallet-evidence/p3-p4/gke-integrated-20261207` (report `P3_P4_INTEGRATED_GKE_FINAL_REPORT.md`,
-ledger `LEDGER.md`). Suggested screenshot folder: `$E/screenshots/`. Once reviewed, the owner may copy selected images to
+Raw evidence roots: `E=~/ewallet-evidence/p3-p4/gke-integrated-20261207` (first campaign, report `P3_P4_INTEGRATED_GKE_FINAL_REPORT.md`)
+and `C=~/ewallet-evidence/p3-p4/closure-20261207` (ML closure, report `ML_CLOSURE_FINAL_REPORT.md`); each has a `LEDGER.md`. Suggested screenshot folder: `$E/screenshots/`. Once reviewed, the owner may copy selected images to
 `docs/evidence/edai2/screenshots/mlops/` under new names. Do not overwrite or delete existing images there.
 
 Rules:
@@ -49,17 +49,19 @@ Columns: **Run?** = `READBACK` (open existing results, no rerun), `LIVE_READ` (n
 | 9 | Predictor images | `$E/06-images/bake-v*.json`, logs | Artifact Registry console → `fraud-detector-predictor` tags `git-1fc3e6cf271d-mv4` / `-mv5` | `p3p4_10_artifact_registry.png` | LIVE_READ (no cluster needed) | digests `b7d1ee55…`, `bf71e124…` | PENDING_SCREENSHOT |
 | 10 | KServe arms Ready | `$E/08-kserve/isvc-status.txt`, `$E/12-final-state/kserve.txt` | terminal: `kubectl -n fraud-serving get isvc -o wide` + pods with `imageID` | `p3p4_11_kserve_ready.png` | LIVE_READ | three ISVC Ready; arm digests equal the bakes; 0 restarts | PENDING_SCREENSHOT |
 | 11 | V2 metadata + version + rejection | `$E/08-kserve/parity.json` | terminal through a port-forward to each predictor | `p3p4_12_kserve_v2_checks.png` | LIVE_READ | 41 inputs; `model_version` 4 / 5; wrong schema → 400 | PENDING_SCREENSHOT |
-| 12 | Fraud API registry state | `$E/05-fraud-api/` (backup, rendered manifest, diff, comparison) | terminal: deployment env `EWALLET_FEAST_REGISTRY` | `p3p4_13_fraud_api_registry.png` | LIVE_READ | legacy path shown, labelled `BLOCKED_IAM`; or `production-v1` if row 20 was done | PENDING_SCREENSHOT |
+| 12 | Fraud API registry state | first: `$E/05-fraud-api/`; closure: `$C/A2-iam/`, `$C/B2-registry/` (diff, live-after, startup log, registry-object) | terminal: deployment env `EWALLET_FEAST_REGISTRY` + `feast_registry_mirrored` log line | `p3p4_13_fraud_api_registry.png` | LIVE_READ (or READBACK of `$C/B2-registry/live-after.txt`) | `production-v1` URI; log generation `1796502068358937` = GCS object | PENDING_SCREENSHOT |
 | 13 | Router BASELINE | `$E/09-ab/experiment-BASELINE.json`, `final-baseline/`, `$E/12-final-state/fraud-api.txt` | terminal: ConfigMap `fraud-api-ab` + `rollout history` | `p3p4_14_router_baseline.png` | LIVE_READ | rf-control 100 / hgb-candidate 0 | PENDING_SCREENSHOT |
 | 14 | One live prediction | `$E/10-serving-e2e/served-and-online.jsonl` (300 recorded) | terminal: one fitted entity → `POST /v1/fraud/predict` | `p3p4_15_fraud_api_predict.png` | RERUN (one request, read-only scoring) | HTTP 200, `model_version` 4, `served_arm` rf-control, `fallback` false | PENDING_SCREENSHOT |
-| 15 | Delta oracle | `$E/10-serving-e2e/delta-oracle-result.json` | terminal readback | `p3p4_16_delta_oracle.png` | READBACK | 300 entities, 0 mismatches, max diff 0.0, PASS | PENDING_SCREENSHOT |
+| 15 | Delta oracle | first: `$E/10-serving-e2e/delta-oracle-result.json`; closure (canonical registry): `$C/B2-registry/delta-oracle-result.json` | terminal readback | `p3p4_16_delta_oracle.png` | READBACK | 300 entities, 0 mismatches, max diff 0.0, PASS | PENDING_SCREENSHOT |
 | 16 | Monitoring DAG | `$E/11-monitoring/` (logs, decision.json), `$E/local-artifacts/airflow-home/airflow.db` | local Airflow UI from the saved DB (no cluster) → `model_monitoring` grid | `p3p4_17_airflow_grid.png` | READBACK | 2 runs; prepare + evaluate success; `trigger_retraining` skipped | PENDING_SCREENSHOT |
 | 17 | Monitoring run in MLflow | `decision.json` (`mlflow_run_id`) | MLflow UI → `fraud-monitoring` → run `975b9ef9…` | `p3p4_18_mlflow_monitoring_run.png` | LIVE_READ | model_version 4, score PSI 0.072, status OK | PENDING_SCREENSHOT |
-| 18 | A/B CANARY decision | `$E/09-ab/experiment-CANARY/summary.json`, `observed-CANARY.json`, `decision-CANARY.json`, `policy-campaign-approved.json` | terminal readback | `p3p4_19_ab_canary.png` | READBACK | 3,704 req, 0 failed, split 90.44/9.56, candidate 354 → `HOLD CANDIDATE_SAMPLE_BELOW_FLOOR` | PENDING_SCREENSHOT |
-| 19 | Rollback readback | `$E/09-ab/final-baseline/experiment-BASELINE/summary.json`, `requests.jsonl`, `canary-hgb-users.jsonl` | terminal readback | `p3p4_20_rollback_readback.png` | READBACK | 354/354 rf-control, 0 candidate | PENDING_SCREENSHOT |
-| 20 | Registry repoint (only if the owner grants IAM) | `$E/05-fraud-api/fraud-api-canonical-registry.yaml` | terminal | `p3p4_21_registry_repoint.png` | RERUN: IAM binding, apply manifest, `ml_ab.sh stage BASELINE`, then `serving_oracle collect/delta-rows/compare` | env shows `production-v1`; oracle PASS again | PENDING_SCREENSHOT (NOT_RUN) |
+| 18 | A/B CANARY decision | first (HOLD): `$E/09-ab/…CANARY…`; closure (ADVANCE): `$C/B4-canary/experiment-CANARY/summary.json`, `observed-CANARY.json`, `decision-CANARY.json`, `candidate-served-check.txt` | terminal readback | `p3p4_19_ab_canary.png` | READBACK | closure: 11,112 req / 1,852 users, candidate 1,062 (177 users), 0 failed/fallback, split 90.44/9.56 → `ADVANCE` | PENDING_SCREENSHOT |
+| 19 | Rollback readback | first: `$E/09-ab/final-baseline/`; closure: `$C/B7-baseline/experiment-BASELINE/summary.json`, `ab-hgb-users.jsonl` | terminal readback | `p3p4_20_rollback_readback.png` | READBACK | closure: 1,848/1,848 rf-control v4 for the 924 former HGB users, 0 candidate | PENDING_SCREENSHOT |
+| 20 | Registry IAM + repoint | `$C/A2-iam/` (policy before/after/readback2, diff, testPermissions), `$C/B2-registry/` | terminal readback of the policy JSON | `p3p4_21_registry_repoint.png` | READBACK | ewallet-fraud-api added as objectViewer on the folder only | PENDING_SCREENSHOT |
 | 21 | Sleep receipt | `$E/13-sleep/` (plan-sleep, status, cost-status, SLEEP_RECEIPT.md) | terminal readback, then a fresh `cloud_lab.py status` after the final sleep | `p3p4_22_sleep.png` | READBACK + LIVE_READ at the end | `SAFE_TO_SLEEP`; `pool_vms []` | PENDING_SCREENSHOT |
-| — | AB 50/50, VERIFY100, champion promotion | none | — | — | NOT_RUN | not executed; do not capture | NOT_RUN |
+| 22 | A/B AB 50/50 decision (closure) | `$C/B5-ab/experiment-AB/summary.json`, `observed-AB.json`, `decision-AB.json`, `candidate-served-check.txt` | terminal readback | `p3p4_23_ab_50_50.png` | READBACK | 11,112 req / 1,852 users, candidate 5,544 (924), 0 failed/fallback, split 50.11/49.89 → `ADVANCE` → `PROMOTION_PENDING_OWNER` | PENDING_SCREENSHOT |
+| 23 | Closure sleep receipt | `$C/B9-final/` | terminal readback | `p3p4_24_closure_sleep.png` | READBACK | SAFE_TO_SLEEP; `pool_vms []` at 11:41:46Z | PENDING_SCREENSHOT |
+| — | VERIFY100, champion promotion | none | — | — | NOT_RUN | disabled by policy / owner decision; do not capture | NOT_RUN |
 
 ## 3. Order (shortest awake time)
 
@@ -107,3 +109,10 @@ captures; Claude records time, IDs and the matching raw evidence for each image.
 | After sleep | 21 | `cloud_lab.py status` | `pool_vms []` |
 
 Everything stays `PENDING_SCREENSHOT` until the owner verifies the image.
+
+## 7. Status after the ML closure (2026-12-07)
+
+The closure window ran without waiting for screenshots (owner decision), so no image was captured. Every row is still
+`PENDING_SCREENSHOT`. Rows that can be captured with GKE asleep: 1, 2, 8, 9, 12 (readback), 15, 16, 18, 19, 20, 22, 23.
+Rows that need a live UI and therefore a future wake (about 1 h, ≈ $1.2): 3–7 (KFP, MLflow UI), 10, 11 (KServe live), 13, 14 (live
+prediction), 17 (MLflow monitoring run), 21 (live status). Nothing needs a rerun of F9, DP1–DP3 or A/B traffic.

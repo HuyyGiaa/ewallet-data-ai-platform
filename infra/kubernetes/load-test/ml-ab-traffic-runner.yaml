@@ -1,0 +1,86 @@
+# Temporary in-cluster runner for the ML A/B traffic (P4 closure, 2026-12-07).
+# Created and deleted by scripts/experiments/ml_ab_incluster.sh; never part of a release.
+# It reuses the real-load-runner label, so the existing additive NetworkPolicies
+# (allow-real-load-runner-to-fraud-api / -feature-api in real-load-runner.yaml) admit it.
+# Standard library only: ops/experiments/{ml_ab_traffic,ab_stats,fraud_entities}.py come from a
+# ConfigMap and nothing is installed. Entities and stage configs are streamed into /tmp. Anti-affinity keeps it off the API, predictor and Redis nodes.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ml-ab-traffic-runner
+  namespace: ml-platform
+  labels:
+    app.kubernetes.io/name: real-load-runner
+    ewallet.io/temporary: ml-ab-traffic
+spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 5
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          namespaces: [ml-platform]
+          labelSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [fraud-api, feature-api]
+        - topologyKey: kubernetes.io/hostname
+          namespaces: [feature-store]
+          labelSelector:
+            matchLabels:
+              statefulset.kubernetes.io/pod-name: redis-0
+  containers:
+    - name: runner
+      # python:3.12.12-slim-bookworm (same image as real-load-runner)
+      image: docker.io/library/python@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c
+      command: ["sh", "-c", "touch /tmp/ready && exec sleep infinity"]
+      env:
+        - name: HOME
+          value: /tmp
+        - name: PYTHONPATH
+          value: /work
+      readinessProbe:
+        exec:
+          command: ["test", "-f", "/tmp/ready"]
+        periodSeconds: 5
+      resources:
+        requests:
+          cpu: 500m
+          memory: 256Mi
+        limits:
+          cpu: "1"
+          memory: 512Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+      volumeMounts:
+        - { name: tmp, mountPath: /tmp }
+        - { name: code, mountPath: /work/ops/experiments, readOnly: true }
+        - { name: code-root, mountPath: /work/ops/__init__.py, subPath: ops_init.py, readOnly: true }
+  volumes:
+    - name: tmp
+      emptyDir:
+        sizeLimit: 512Mi
+    - name: code
+      configMap:
+        name: ml-ab-traffic-code
+        items:
+          - { key: __init__.py, path: __init__.py }
+          - { key: ab_stats.py, path: ab_stats.py }
+          - { key: ml_ab_traffic.py, path: ml_ab_traffic.py }
+          - { key: fraud_entities.py, path: fraud_entities.py }
+          - { key: serving_oracle.py, path: serving_oracle.py }
+    - name: code-root
+      configMap:
+        name: ml-ab-traffic-code
+        items:
+          - { key: ops_init.py, path: ops_init.py }

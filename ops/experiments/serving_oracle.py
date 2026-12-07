@@ -34,8 +34,11 @@ def same_value(online: Any, delta: Any) -> bool:
     return math.isclose(float(online), float(delta), rel_tol=1e-9, abs_tol=1e-9)
 
 
-def collect(entities: list[Mapping[str, Any]], fraud_api: str, feature_api: str, out: Path) -> dict:
-    from ai_platform.inference.contracts import HISTORICAL_FEATURE_COLUMNS
+def collect(entities: list[Mapping[str, Any]], fraud_api: str, feature_api: str, out: Path,
+            feature_names: list[str] | None = None) -> dict:
+    """``feature_names`` (the 31 historical columns) lets this step run with the standard library only."""
+    if feature_names is None:
+        from ai_platform.inference.contracts import HISTORICAL_FEATURE_COLUMNS as feature_names
 
     predict = http_sender(f"{fraud_api}/v1/fraud/predict")
     lookup = http_sender(f"{feature_api}/v1/features/lookup")
@@ -43,7 +46,7 @@ def collect(entities: list[Mapping[str, Any]], fraud_api: str, feature_api: str,
     with out.open("w", encoding="utf-8") as handle:
         for entity in entities:
             served_status, served = predict(entity)
-            names = [c for c in HISTORICAL_FEATURE_COLUMNS if entity.get("merchant_id") or not c.startswith("merchant_")]
+            names = [c for c in feature_names if entity.get("merchant_id") or not c.startswith("merchant_")]
             request = {key: entity.get(key) for key in (*KEYS.values(), "event_timestamp")}
             online_status, online = lookup({**request, "feature_names": names})
             key = f"{served_status}/{online_status}"
@@ -136,6 +139,7 @@ def main() -> int:
     step.add_argument("--limit", type=int, default=300)
     step.add_argument("--fraud-api", default="http://127.0.0.1:18080")
     step.add_argument("--feature-api", default="http://127.0.0.1:18081")
+    step.add_argument("--feature-names", type=Path, help="JSON list of the 31 historical columns")
     step.add_argument("--out", type=Path, required=True)
     step = sub.add_parser("delta-rows")
     step.add_argument("--collected", type=Path, required=True)
@@ -148,7 +152,8 @@ def main() -> int:
     step.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "collect":
-        result = collect(_jsonl(args.entities)[: args.limit], args.fraud_api, args.feature_api, args.out)
+        names = json.loads(args.feature_names.read_text()) if args.feature_names else None
+        result = collect(_jsonl(args.entities)[: args.limit], args.fraud_api, args.feature_api, args.out, names)
     elif args.command == "delta-rows":
         result = delta_rows(_jsonl(args.collected), args.features_root, args.out)
     else:
