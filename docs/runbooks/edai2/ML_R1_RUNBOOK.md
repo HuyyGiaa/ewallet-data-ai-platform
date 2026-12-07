@@ -246,12 +246,12 @@ production path below is not yet integrated. Do not reuse ML-R1 results as evide
 |---|---|---|
 | Fraud API → canonical Redis → KServe | Feature lookup `ACCEPTED` on GKE DB 0 (P1 2026-12-05); KServe predict P3 | ML-R1 found none of the 80 sampled canonical entities on DB 0 (report §7). P1 bootstrapped the window 2026-05-31 22:00–24:00 additively (8,689 keys, compare PASS). The official Feature API then returned 31 features at feature time + 30 s and `stale_feature` now. The predict call needs the KServe predictor (P3). Live features need the Flink feature job (bootstrap blocked by sizing) or DP3 → Feature Writer (DP2 label gate blocked); see C_DATA_PLATFORM §0.6. See the [Feature Store runbook §7](FEATURE_STORE_RUNBOOK.md#7-production-online-store-and-fraud-api-integration) P1 final (2026-12-06): the Feature API reads registry `production-v1` and returned the streaming updates of live transactions and the DP3 correction from DB 0 (C_DATA_PLATFORM §0.6). P1 lifecycle accepted with known limitations: the streaming window features of the bootstrap window entities miss 2 events (fix `LOCAL_PASS`, not deployed) |
 | Production model readiness | `READY_TO_RUN` (diagnosis only) | Production `fraud-detector` was Ready=False after the 2026-12-05 wake; never investigated |
-| Monitoring of the deployed model | `IMPLEMENTATION_PENDING` | The DAG selects a model by alias (`latest`, `challenger`, `production`), not by the version or digest that is actually deployed |
+| Monitoring of the deployed model | `ACCEPTED` (P3 GKE 2026-12-07, section 6.7) | The DAG takes an exact `model_version` and checks it against the bake record of the served image (`DEPLOYED_IDENTITY_MATCHES_REGISTRY` for RF v4) |
 | Retraining from new data and labels | `READY_TO_RUN`, `OWNER_APPROVAL_REQUIRED` | Section 2.4 with new `label_as_of`, `validation_start`, `test_start` after a DATA incremental run |
 | MLflow model and data lineage | `ACCEPTED` | Tags on every canonical version (report §5) |
 | Registration and approval | `ACCEPTED` (registration), `OWNER_APPROVAL_REQUIRED` (approval) | The pipeline never sets `production` |
 | Production deployment and readback | `IMPLEMENTATION_PENDING` | `serve_model.sh` deploys only the slot `fraud-detector-v2`; no repository command replaces the production predictor |
-| Rollback | `ACCEPTED` for the slot; `IMPLEMENTATION_PENDING` for production | `serve_model.sh rollback` |
+| Rollback | `ACCEPTED` for the slot; router rollback to BASELINE `ACCEPTED` with traffic readback (section 6.8); full Fraud API restore `READY_TO_RUN`, `NOT_RUN` | `serve_model.sh rollback`; `ml_ab.sh stage BASELINE`; `ml_ab.sh remove` with `PRE_AB_REVISION` |
 
 ### 4.1 Production readiness diagnosis (`READ_ONLY`)
 
@@ -294,12 +294,12 @@ Do not assume the candidate wins; record the result either way.
 
 | # | Gap | State |
 |---|---|---|
-| 1 | F9 trains all four candidates but registers only the winner. ML-R1's winner was `random_forest` (v2); `hist_gradient_boosting` has no registered version. Registering a named candidate from the same run needs a change to F9 | `LOCAL_IMPLEMENTED` (P4, 2026-12-07): F9 parameter `ab_pair=true` replaces only the last step with `runtime publish-ab-pair`, which registers both arms from the same run with their own baseline and lineage, no alias. The default run is unchanged. Full pipeline passed through `kfp.local` in both modes. Needs a new runtime image and a re-pinned compiled package (section 2.1) |
-| 2 | `configs/experiments/ml-ab/*.json` hard-code legacy versions `1`/`2`, and the control arm points at the production predictor. New split files must name the two new versions and Services | `LOCAL_IMPLEMENTED`: `ml_ab.sh stage <STAGE> <ab_pair.json> <dir>` renders the router config from the pair evidence (`ml_ab_stage render`) and applies it |
-| 3 | The control must also be served from the canonical model, not production v1. `ml_ab.sh` deploys only one candidate InferenceService | `LOCAL_IMPLEMENTED`: `ml_ab.sh deploy-arm rf|hgb` deploys `fraud-detector-rf` and `fraud-detector-hgb` beside the unchanged production `fraud-detector` |
+| 1 | F9 trains all four candidates but registers only the winner. ML-R1's winner was `random_forest` (v2); `hist_gradient_boosting` has no registered version. Registering a named candidate from the same run needs a change to F9 | `LOCAL_IMPLEMENTED` (P4, 2026-12-07): F9 parameter `ab_pair=true` replaces only the last step with `runtime publish-ab-pair`, which registers both arms from the same run with their own baseline and lineage, no alias. The default run is unchanged. Full pipeline passed through `kfp.local` in both modes. Needs a new runtime image and a re-pinned compiled package (section 2.1). `ACCEPTED` on GKE 2026-12-07: v4 RF + v5 HGB from KFP run `90d5ecb6` (section 6.3) |
+| 2 | `configs/experiments/ml-ab/*.json` hard-code legacy versions `1`/`2`, and the control arm points at the production predictor. New split files must name the two new versions and Services | `LOCAL_IMPLEMENTED`: `ml_ab.sh stage <STAGE> <ab_pair.json> <dir>` renders the router config from the pair evidence (`ml_ab_stage render`) and applies it. `ACCEPTED` on GKE for BASELINE and CANARY (section 6.8) |
+| 3 | The control must also be served from the canonical model, not production v1. `ml_ab.sh` deploys only one candidate InferenceService | `LOCAL_IMPLEMENTED`: `ml_ab.sh deploy-arm rf|hgb` deploys `fraud-detector-rf` and `fraud-detector-hgb` beside the unchanged production `fraud-detector`. `ACCEPTED` on GKE (section 6.5) |
 | 4 | `ml_ab.sh deploy` (C7) and `serve_model.sh` both use the InferenceService name `fraud-detector-v2`. Never run them at the same time. The P4 arms use their own names | rule |
-| 5 | Conditional VERIFY100 (controller with gates) is not on `main` | `LOCAL_IMPLEMENTED` as an offline stage decision (`ml_ab_stage decide`); thresholds in `configs/mlops/ml-ab-rf-hgb-stage-policy.json` are `PROPOSED_REQUIRES_OWNER_REVIEW` and never advance a stage until approved |
-| 6 | The Fraud API path depends on canonical Redis (section 4) | DB 0 bootstrap and feature lookup `ACCEPTED` on GKE (P1); predict needs KServe (P3) |
+| 5 | Conditional VERIFY100 (controller with gates) is not on `main` | `LOCAL_IMPLEMENTED` as an offline stage decision (`ml_ab_stage decide`); thresholds in `configs/mlops/ml-ab-rf-hgb-stage-policy.json` are `PROPOSED_REQUIRES_OWNER_REVIEW` and never advance a stage until approved. The 2026-12-07 campaign used a campaign-scoped APPROVED copy with identical numbers (section 6.8); the committed file stays PROPOSED |
+| 6 | The Fraud API path depends on canonical Redis (section 4) | DB 0 bootstrap and feature lookup `ACCEPTED` on GKE (P1); Fraud API → Redis → KServe predict `ACCEPTED_WITH_LIMITATIONS` (P3, section 6.6): legacy registry file (IAM) and controlled latest-snapshot serving (F08) |
 
 ### 5.2 Capture plan, once the blockers are closed
 
@@ -325,9 +325,11 @@ The local 2026-11-06 evidence in that folder stays as the historical local run.
 ### 5.3 P4 command sequence (RF control, HGB candidate)
 
 ```bash
+# Verified command lines with real values: section 6.
 # Training: one F9 run, both arms (2.4 with the re-pinned package)
 ... submit_f9_run.py ... --param ab_pair=true --param label_as_of=2026-05-31T23:59:59Z
-# -> publish-ab-pair evidence (KFP artifact) = ab_pair.json: versions, run ids, test metrics
+# -> ab_pair.json: versions, run ids, test metrics of both arms (section 6.4 builds it from the
+#    MLflow reports of the two versions)
 # Bake each version (2.5 bake_serving_image.py --version <rf> / <hgb>), then
 EXP_APPROVED=yes ARM_IMAGE=<rf digest> ARM_MODEL_VERSION=<rf> scripts/experiments/ml_ab.sh deploy-arm rf
 EXP_APPROVED=yes ARM_IMAGE=<hgb digest> ARM_MODEL_VERSION=<hgb> scripts/experiments/ml_ab.sh deploy-arm hgb
@@ -344,3 +346,254 @@ uv run --project ai_platform/inference python -m ops.experiments.ml_ab_stage dec
 An unapproved policy always returns `HOLD POLICY_NOT_APPROVED`. Quality comes from the
 offline test metrics of both arms; routed synthetic traffic only gives health,
 attribution and latency.
+
+## 6. P3/P4 integrated lifecycle on GKE (verified 2026-12-07)
+
+Every command below ran in the campaign of 2026-12-07 (code `ef0122e6` + pin `1fc3e6cf`) unless it is
+marked `NOT_RUN`. Raw evidence: `~/ewallet-evidence/p3-p4/gke-integrated-20261207/` (`E` below), report
+`$E/P3_P4_INTEGRATED_GKE_FINAL_REPORT.md`, ledger `$E/LEDGER.md`. Screenshots were not taken; see
+[P3_P4_FINAL_EVIDENCE_CHECKLIST.md](P3_P4_FINAL_EVIDENCE_CHECKLIST.md).
+
+| Step | Section | State |
+|---|---|---|
+| Wake (resize 0→5, Flink not resumed) | 6.1 | PASS |
+| Canonical data + Feast registry | 6.2 | PASS (read-only) |
+| F9 `ab_pair=true`, MLflow v4 RF / v5 HGB | 6.3 | PASS |
+| Predictor images | 6.4 | PASS |
+| KServe arms | 6.5 | PASS |
+| Fraud API registry repoint | 6.6 | BLOCKED (IAM) |
+| Fraud API BASELINE + serving E2E + Delta oracle | 6.6 | PASS with limitations |
+| Monitoring RF v4 | 6.7 | PASS, RETRAIN_HOLD |
+| A/B CANARY | 6.8 | HOLD `CANDIDATE_SAMPLE_BELOW_FLOOR` |
+| A/B AB 50/50, VERIFY100 | 6.8 | NOT_RUN |
+| Router rollback to BASELINE | 6.8 | PASS (traffic readback) |
+| Full Fraud API restore (`ml_ab.sh remove`) | 6.9 | NOT_RUN (available) |
+| Safe sleep | 6.10 | PASS |
+
+### 6.0 Prerequisites
+
+- Worktree at `1fc3e6cf` or later on `feat/p3-p4-ml-lifecycle`; locked envs `ai_platform/{ml,ml/pipelines,ml/feast_prep,inference}/.venv`.
+- `gcloud` ADC for the project; kubeconfig and context from the top of this runbook.
+- Local Airflow at `~/miniconda3/envs/airflow/bin/airflow`; `uv` at `~/miniconda3/envs/fintech/bin/uv`.
+- About 6 GB free for the read-only canonical copy (gcsfuse is not installed).
+- Port-forwards (stop them by PID before sleep; never kill by a pattern that matches your own shell):
+
+```bash
+C=$KUBE_CONTEXT
+kubectl --context $C -n kubeflow port-forward svc/ml-pipeline-ui 8888:80 &
+kubectl --context $C -n ml-platform port-forward svc/mlflow 5000:5000 &
+kubectl --context $C -n ml-platform port-forward svc/feature-api 18081:80 &
+kubectl --context $C -n ml-platform port-forward svc/fraud-api 18080:80 &   # re-open after every Fraud API rollout
+for p in $(pgrep -x kubectl); do tr '\0' ' ' </proc/$p/cmdline | grep -q port-forward && kill $p; done   # cleanup
+```
+
+### 6.1 Wake
+
+`gcloud container clusters resize ewallet-dev --node-pool cpu-pool --num-nodes 5 --zone asia-southeast1-b --project ewallet-data-ai-platform-hg26 --quiet`
+(06:43:20→06:44:28Z). Expected: 5 nodes Ready; P2 Deployments (cdc-connect, feature-writer, redpanda, Flink JM/TM)
+start by themselves and are left alone; Flink `/jobs` = `[]`; Redis DB 0 `dbsize` 182071; 8 `ewallet-agents`/`kagent` pods stay
+Pending (node affinity to another pool). Read-only checks:
+
+```bash
+kubectl --context $C -n ml-platform exec streaming-flink-jobmanager-0 -- sh -c 'curl -s localhost:8081/jobs'
+kubectl --context $C -n feature-store exec redis-0 -- sh -c 'REDISCLI_AUTH="${REDIS_PASSWORD:-}" redis-cli -n 0 dbsize'
+```
+
+### 6.2 Canonical data and Feast registry
+
+Delta at the run: silver.transactions v2, silver.fraud_labels v0, four feature tables v8 (bucket
+`ewallet-data-ai-platform-hg26-rehearsal-5gb-data`, prefix `lakehouse-v2`). Feast image `f9-feast-prep@sha256:03513a3b…` is reused
+(equivalence proven at Gate A: byte-identical prep output). Local read-only copy for monitoring and the oracle:
+`gcloud storage cp -r` of `features/`, `silver/transactions/`, `silver/fraud_labels/` into `~/ewallet-canonical-ro`, then
+`chmod -R a-w`; compare byte totals with `gcloud storage du -s`. Delete it after the Final Evidence Campaign.
+
+### 6.3 F9 (one run, both arms)
+
+```bash
+PYTHONPATH=. ai_platform/ml/pipelines/.venv/bin/python ops/mlops/submit_f9_run.py \
+  --package ai_platform/ml/pipelines/compiled/f9_canonical_pipeline.yaml \
+  --expected-package-sha256 740381213240b22636f6d83071d6307d18ce2ba5a34d93d10110eaa464172eae \
+  --run-name p3p4-ab-pair --timeout-seconds 5400 --evidence $E/03-f9/run.json \
+  --param mlflow_tracking_uri=http://mlflow.ml-platform.svc.cluster.local:5000 \
+  --param runtime_image=$AR/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc \
+  --param git_commit_sha=ef0122e67d32b09d926e1df054f02f124e472c9c \
+  --param dataset_version=rehearsal-5gb-v1 --param label_as_of=2026-05-31T23:59:59Z --param ab_pair=true
+```
+
+Expected (observed): run `90d5ecb6-770c-49e2-8a64-cc3562b80222` SUCCEEDED in 17.5 min; MLflow `fraud-detector` v4
+(`random_forest`, tag `ab_role=control`, run `5c18ce95…`) and v5 (`hist_gradient_boosting`, `candidate`, run `af56865e…`),
+same `training_set_sha256` `97361969…`, 177,727 rows; aliases unchanged (`candidate=1`, `challenger=3`, no `production`).
+Test metrics: RF PR-AUC 0.8179 / Recall@1%FPR 0.8065; HGB 0.8198 / 0.8141. Do not submit a second run for evidence: the run
+name carries a parameter hash and the result is in KFP and MLflow.
+
+### 6.4 Predictor images and `ab_pair.json`
+
+```bash
+for v in 4 5; do PYTHONPATH=. ai_platform/ml/.venv/bin/python ops/mlops/bake_serving_image.py \
+  --tracking-uri http://127.0.0.1:5000 --model-name fraud-detector --version $v \
+  --image-repository $AR/fraud-detector-predictor --git-sha $(git rev-parse HEAD) \
+  --context-dir <scratch>/bake-v$v --evidence $E/06-images/bake-v$v.json --execute; done
+```
+
+Observed: v4 `fraud-detector-predictor@sha256:b7d1ee55…400f`, v5 `@sha256:bf71e124…b91e` (Cloud Build). `ab_pair.json`
+(`$E/09-ab/ab_pair.json`) holds `status PASS`, `dataset_version`, and per arm `model_family`, `registered_model_version`, run id
+and the test `pr_auc` / `recall_at_fpr_1pct` copied from each version's `reports/test_evaluation.json` in MLflow.
+
+### 6.5 KServe arms
+
+```bash
+EXP_APPROVED=yes KUBE_CONTEXT=$C ARM_IMAGE=$AR/fraud-detector-predictor@sha256:b7d1ee555fe964dd83b434a57b975a28b095d9aebee906d31e906ff67e38400f \
+  ARM_MODEL_VERSION=4 scripts/experiments/ml_ab.sh deploy-arm rf
+EXP_APPROVED=yes KUBE_CONTEXT=$C ARM_IMAGE=$AR/fraud-detector-predictor@sha256:bf71e124bec498faa1bff034d1b9fadba4e273577aa332df68011b6b92afb91e \
+  ARM_MODEL_VERSION=5 scripts/experiments/ml_ab.sh deploy-arm hgb
+kubectl --context $C -n fraud-serving get isvc -o wide
+```
+
+Expected: both Ready within a minute, 0 restarts, running `imageID` = the digest. Check through a port-forward to
+`svc/fraud-detector-{rf,hgb}-predictor`: `/v2/models/fraud-detector` lists 41 inputs; an infer response carries `model_version`
+4 / 5; a request with another `feature_schema_sha256` returns HTTP 400. Observed parity on 500 test rows: max |diff| 0.0
+(`$E/08-kserve/parity.json`, script `$E/10-serving-e2e/scripts/parity.py`).
+
+### 6.6 Fraud API: registry, BASELINE cutover, serving E2E
+
+**Registry (BLOCKED, owner IAM).** The renderer output is ready (`$E/05-fraud-api/fraud-api-canonical-registry.yaml`, keda mode,
+same image, `MODEL_VERSION` unchanged; the diff is only the registry URI). It cannot be applied until:
+
+```bash
+gcloud storage managed-folders add-iam-policy-binding \
+  gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/features/registries/rehearsal-5gb-v1/online/production-v1/ \
+  --member=serviceAccount:ewallet-fraud-api@ewallet-data-ai-platform-hg26.iam.gserviceaccount.com \
+  --role=roles/storage.objectViewer          # owner decision, NOT_RUN
+```
+
+Applying that rendered Deployment removes the router volume; re-run `ml_ab.sh stage BASELINE` afterwards. Until then the
+Fraud API reads the legacy file `gs://ewallet-data-ai-platform-hg26-data/features/registries/canonical-100gb-v1/online/online-20261031-163506/registry.db`,
+whose serving content equals `production-v1`, over the same Secret `feast-online-redis` (DB 0).
+
+**BASELINE (router ON, RF 100 / HGB 0).**
+
+```bash
+EXP_APPROVED=yes KUBE_CONTEXT=$C scripts/experiments/ml_ab.sh stage BASELINE $E/09-ab/ab_pair.json $E/09-ab
+```
+
+Expected: `pre-ab-revision.txt` = previous revision (4), ConfigMap `fraud-api-ab`, rollout complete. Re-open the 18080 forward.
+
+**Entity pool (F08: controlled latest-snapshot).** Redis keeps the latest row per entity, only for the last materialized window,
+so test-split entities rarely fit (9 of 14,721). Use each user's latest transaction in that window:
+
+```bash
+PYTHONPATH=. ai_platform/ml/feast_prep/.venv/bin/python -m ops.experiments.fraud_entities build-window \
+  --transactions ~/ewallet-canonical-ro/silver/transactions --start 2026-05-31T20:00:00Z --end 2026-06-01T00:00:00Z \
+  --out $E/07-traffic-preflight/entities-final-window.jsonl                    # 13,486 entities
+PYTHONPATH=. ai_platform/inference/.venv/bin/python -m ops.experiments.fraud_entities prepare --workers 12 \
+  --entities $E/07-traffic-preflight/entities-final-window.jsonl --feature-api http://127.0.0.1:18081 \
+  --out $E/07-traffic-preflight/entities-final-window-fitted.jsonl              # 1,852 fitted, ~7 min
+```
+
+**Serving E2E and Delta oracle.**
+
+```bash
+O="ops.experiments.serving_oracle"; D=$E/10-serving-e2e
+PYTHONPATH=. ai_platform/inference/.venv/bin/python -m $O collect --entities $E/07-traffic-preflight/entities-final-window-fitted.jsonl \
+  --limit 300 --out $D/served-and-online.jsonl
+PYTHONPATH=. ai_platform/ml/feast_prep/.venv/bin/python -m $O delta-rows --collected $D/served-and-online.jsonl \
+  --features-root ~/ewallet-canonical-ro/features --out $D/delta-oracle-rows.json
+PYTHONPATH=. ai_platform/ml/.venv/bin/python -m $O compare --collected $D/served-and-online.jsonl --delta $D/delta-oracle-rows.json \
+  --model-dir <bake-v4 context>/models/fraud/model --out $D/delta-oracle-result.json
+```
+
+Expected (observed): 300/300 HTTP 200, `model_version` 4, `served_arm` rf-control, no fallback; 0 online/Delta mismatches;
+max |oracle − served| 0.0; `verdict PASS`. This proves the controlled snapshot path, not live scoring of new transactions.
+
+### 6.7 Monitoring of the deployed version (local Airflow)
+
+`$E/11-monitoring/run.sh <window_start> <window_end> <tag>` wraps section 2.7 with `model_version=4`,
+`deployed_identity_path=$E/06-images/bake-v4.json`, `label_as_of=2026-05-31T23:59:59Z`, the local copy, and `kfp_host`
+pointing at a closed port (`http://127.0.0.1:9`) so a recommendation cannot submit an unauthorized F9 run.
+
+| Window | Observed | Decision |
+|---|---|---|
+| 2026-05-09T02:38:44Z..2026-05-24T23:59:59Z | 19,695 rows, labels all matured, score PSI 0.072, PR-AUC 0.8179 | `retrain=false` (`NO_DECISIVE_DRIFT_BREACH`, `RETRAIN_SPLIT_NOT_SET`) |
+| 2026-05-25T00:00:00Z..2026-05-31T23:59:59Z | 8,523 rows, 0 matured labels, max PSI 0.078 | `retrain=false` (+ `SUPERVISED_NO_LABELS`) |
+
+Both: `DEPLOYED_IDENTITY_MATCHES_REGISTRY`; the DAG ends with `trigger_retraining` skipped. Airflow state:
+`$E/local-artifacts/airflow-home/airflow.db`.
+
+### 6.8 A/B stages
+
+Policy: the committed numbers with `status APPROVED` only in a campaign copy (`$E/09-ab/policy-campaign-approved.json`; the
+approval reference is the owner's campaign prompt of 2026-12-07). Never edit numbers after seeing results.
+
+```bash
+I="PYTHONPATH=. ai_platform/inference/.venv/bin/python -m ops.experiments.ml_ab_stage"; A=$E/09-ab
+EXP_APPROVED=yes KUBE_CONTEXT=$C scripts/experiments/ml_ab.sh stage CANARY $A/ab_pair.json $A      # then re-open 18080
+EXP_APPROVED=yes KUBE_CONTEXT=$C scripts/experiments/ml_ab.sh traffic $E/07-traffic-preflight/entities-final-window-fitted.jsonl \
+  $A/experiment-CANARY.json $A                                                                     # ~27 min, 3,704 requests
+eval $I observe --pair $A/ab_pair.json --config $A/experiment-CANARY.json \
+  --requests $A/experiment-CANARY/requests.jsonl --output $A/observed-CANARY.json
+eval $I decide --stage CANARY --policy $A/policy-campaign-approved.json --observed $A/observed-CANARY.json
+```
+
+Observed: 0 failed, 0 fallback, 0 version leak, 0 non-sticky; split 90.44/9.56 (χ² 0.40); p95 control 0.543 s, candidate
+0.539 s; candidate 354 requests → `HOLD CANDIDATE_SAMPLE_BELOW_FLOOR`. The fitted pool (1,852 users) is the ceiling: at 10 %
+and 2 requests per user CANARY yields about 354 candidate requests; AB 50/50 would yield about 1,850 (< 5,000). Do not repeat
+requests to inflate the count or lower floors. AB and VERIFY100: `NOT_RUN`.
+
+Return to BASELINE with readback (PASS):
+
+```bash
+EXP_APPROVED=yes KUBE_CONTEXT=$C scripts/experiments/ml_ab.sh stage BASELINE $A/ab_pair.json $A/final-baseline
+# re-send the users HGB served in CANARY (canary-hgb-users.jsonl, 177 users)
+EXP_APPROVED=yes KUBE_CONTEXT=$C scripts/experiments/ml_ab.sh traffic $A/final-baseline/canary-hgb-users.jsonl \
+  $A/final-baseline/experiment-BASELINE.json $A/final-baseline
+```
+
+Expected (observed): 354/354 rf-control, model version 4, 0 candidate requests. On a FAIL decision use `stage ROLLBACK`
+(also 100/0) and the same readback.
+
+### 6.9 Full restore (NOT_RUN, available)
+
+`PRE_AB_REVISION=4 EXP_APPROVED=yes KUBE_CONTEXT=$C scripts/experiments/ml_ab.sh remove` (rollout undo to revision 4, delete
+`fraud-api-ab`), then `ml_ab.sh remove-arm rf` and `remove-arm hgb`. Production `fraud-detector` v1 is never touched.
+
+### 6.10 Safe sleep
+
+```bash
+export KUBECONFIG=~/.cache/ewallet-fs-cloud/kubeconfig
+# no running KFP runs; Flink /jobs = []; Redis DB 0 dbsize unchanged; all port-forwards stopped
+ai_platform/ml/.venv/bin/python ops/gcp/cloud_lab.py plan-sleep                    # SAFE_TO_SLEEP
+CLOUD_LAB_APPROVED=yes ai_platform/ml/.venv/bin/python ops/gcp/cloud_lab.py sleep --execute --confirm-cluster ewallet-dev
+ai_platform/ml/.venv/bin/python ops/gcp/cloud_lab.py status                        # pool_vms []
+ai_platform/ml/.venv/bin/python ops/gcp/cloud_lab.py cost-status                   # nodes 0
+```
+
+Observed: 09:42:42→09:46:55Z, 0 VMs, ≈ $0.21/h asleep. Plain sleep only; guarded flags need explicit owner approval.
+The RF/HGB arms and the BASELINE router stay declared and come back with the next wake.
+
+### 6.11 Troubleshooting (seen in this campaign)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `fraud_entities prepare` fits almost nothing (`missing_view`) | Redis holds only the final materialized window; test-split entities are absent | `build-window` on that window (6.6) |
+| `views_too_far_apart` | the entity's views were written > 10 min apart | drop it; freshness is never relaxed |
+| 18080 refuses connections after a stage | `stage`/rollout restart replaced the pod behind the port-forward | re-open the forward |
+| A cleanup `kill` ends your own shell | `pgrep -f <port>` matched the shell's command line | select with `pgrep -x kubectl` and read `/proc/<pid>/cmdline` |
+| MLflow pyfunc rejects int64 inputs locally | the signature is double; the V2 wire sends FP64 | cast as `serving_oracle compare` does |
+| Fraud API registry change fails with 403 | GSA lacks objectViewer on `production-v1` | owner IAM (6.6); never bypass |
+| Monitoring would submit retraining | a decisive breach with eligible labels | keep `kfp_host` closed unless a new F9 run is authorized |
+
+## 7. Official documents that are out of date (owner review; not edited)
+
+`docs/edai1/` and `docs/edai2/` are owner-verified documents and were not changed. After the Final Evidence Campaign the owner
+may update:
+
+| Document | Point |
+|---|---|
+| `docs/edai2/mlops/ML_PIPELINE_SERVING.md` §6 | still describes serving as production v1 (`cba90c22`); add the P3/P4 arms `fraud-detector-rf` v4 / `fraud-detector-hgb` v5, BASELINE router, the Delta-oracle E2E and the F08 latest-snapshot limitation |
+| same, §6 | Fraud API registry: legacy file still in use because of the IAM gap; content equivalence to `production-v1` |
+| same, §7 | monitoring now targets an exact deployed version (RF v4 results in 6.7) |
+| same, §8 Limitations | "serving promotion uses the acceptance slot, without traffic splitting" is outdated: router stages exist; A/B reached CANARY HOLD |
+| `docs/edai2/mlops/ML_AB_DESIGN.md` | the RF/HGB canonical pair (v4/v5) replaces the legacy 100 GB arms; floors vs the servable entity pool |
+| Feature Store document (`docs/edai2/mlops/FEATURE_STORE.md`) | Redis latest-only, final window 2026-05-31 21:00–24:00 UTC (+P1/P2 updates) as the serving pool |
+
+A text proposal for the serving document is kept at `$E/local-artifacts/serving-doc-proposed.diff`.
