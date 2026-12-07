@@ -158,15 +158,24 @@ CONF='{"features_root":"'$M'/features","transactions_root":"'$M'/silver/transact
  "labels_root":"'$M'/silver/fraud_labels","mlflow_tracking_uri":"http://127.0.0.1:5000",
  "kfp_host":"http://127.0.0.1:8888","kfp_package":"'$PWD'/ai_platform/ml/pipelines/compiled/f9_canonical_pipeline.yaml",
  "kfp_package_sha256":"<compiled sha256>","pipeline_runtime_image":"'$F9_RUNTIME_IMAGE'",
- "git_sha":"'$(git rev-parse HEAD)'","output_dir":"'$HOME'/ewallet-evidence/ml-r1/<campaign>/g3"'
-# Default window = test period 2026-05-09..05-24: it BREACHES even at factor 1.0
-# (device_age_seconds grows with calendar time, PSI 0.772 on 2026-12-05) -> one KFP retraining run
+ "git_sha":"'$(git rev-parse HEAD)'","output_dir":"'$HOME'/ewallet-evidence/ml-r1/<campaign>/g3",
+ "model_version":"<exact deployed version>","label_as_of":"<cut-off, not before window_end>",
+ "deployed_identity_path":"<model_identity.json of the serving image or bake.json>",
+ "retrain_validation_start":"<before test_start>","retrain_test_start":"<before label_as_of - 7 d>"'
+# Test-period window: device_age_seconds PSI ~0.77 is reported as excluded_breach, not decisive (P3 M3)
 ~/miniconda3/envs/airflow/bin/airflow dags test model_monitoring --conf "$CONF,\"synthetic_amount_factor\":1.0}"
-# Repeat on the same window: trigger_retraining reports reused_existing_run: true (no second run)
+# Synthetic shift: BREACH is reported, retrain_blockers = [SYNTHETIC_SHIFT], trigger_retraining skipped
 ~/miniconda3/envs/airflow/bin/airflow dags test model_monitoring --conf "$CONF,\"synthetic_amount_factor\":3.0}"
-# Training-period window: OK (max PSI 0.080), trigger_retraining skipped
-~/miniconda3/envs/airflow/bin/airflow dags test model_monitoring --conf "$CONF,\"window_start\":\"2026-03-01T00:00:00Z\",\"window_end\":\"2026-03-14T23:59:59Z\",\"synthetic_amount_factor\":1.0}"
 ```
+
+Since P3 M3 (2026-12-07) the DAG needs `model_version` (no alias, no `latest`) and
+`label_as_of`; without `deployed_identity_path` it fails closed unless
+`require_deployed_identity` is false (local checks only). A version without
+`monitoring/baseline.json` (production v1) is `BLOCKED: BASELINE_MISSING`.
+Retraining is recommended only for a decisive BREACH with enough matured labels,
+real data and split boundaries before maturity. Windows are reused only for the same
+request and Delta versions, and the KFP run name carries a hash of every parameter.
+The 2026-12-05 g3 windows have no `purpose` and are refused (`WINDOW_NOT_MONITORING`).
 
 ### 2.8 Cleanup and sleep
 
@@ -285,11 +294,11 @@ Do not assume the candidate wins; record the result either way.
 
 | # | Gap | State |
 |---|---|---|
-| 1 | F9 trains all four candidates but registers only the winner. ML-R1's winner was `random_forest` (v2); `hist_gradient_boosting` has no registered version. Registering a named candidate from the same run needs a change to F9 | `IMPLEMENTATION_PENDING` |
-| 2 | `configs/experiments/ml-ab/*.json` hard-code legacy versions `1`/`2`, and the control arm points at the production predictor. New split files must name the two new versions and Services | `IMPLEMENTATION_PENDING` |
-| 3 | The control must also be served from the canonical model, not production v1. `ml_ab.sh` deploys only one candidate InferenceService | `IMPLEMENTATION_PENDING` |
-| 4 | `ml_ab.sh` and `serve_model.sh` both use the InferenceService name `fraud-detector-v2`. Never run them at the same time | rule |
-| 5 | Conditional VERIFY100 (controller with gates) is not on `main` | `IMPLEMENTATION_PENDING` |
+| 1 | F9 trains all four candidates but registers only the winner. ML-R1's winner was `random_forest` (v2); `hist_gradient_boosting` has no registered version. Registering a named candidate from the same run needs a change to F9 | `LOCAL_IMPLEMENTED` (P4, 2026-12-07): F9 parameter `ab_pair=true` replaces only the last step with `runtime publish-ab-pair`, which registers both arms from the same run with their own baseline and lineage, no alias. The default run is unchanged. Full pipeline passed through `kfp.local` in both modes. Needs a new runtime image and a re-pinned compiled package (section 2.1) |
+| 2 | `configs/experiments/ml-ab/*.json` hard-code legacy versions `1`/`2`, and the control arm points at the production predictor. New split files must name the two new versions and Services | `LOCAL_IMPLEMENTED`: `ml_ab.sh stage <STAGE> <ab_pair.json> <dir>` renders the router config from the pair evidence (`ml_ab_stage render`) and applies it |
+| 3 | The control must also be served from the canonical model, not production v1. `ml_ab.sh` deploys only one candidate InferenceService | `LOCAL_IMPLEMENTED`: `ml_ab.sh deploy-arm rf|hgb` deploys `fraud-detector-rf` and `fraud-detector-hgb` beside the unchanged production `fraud-detector` |
+| 4 | `ml_ab.sh deploy` (C7) and `serve_model.sh` both use the InferenceService name `fraud-detector-v2`. Never run them at the same time. The P4 arms use their own names | rule |
+| 5 | Conditional VERIFY100 (controller with gates) is not on `main` | `LOCAL_IMPLEMENTED` as an offline stage decision (`ml_ab_stage decide`); thresholds in `configs/mlops/ml-ab-rf-hgb-stage-policy.json` are `PROPOSED_REQUIRES_OWNER_REVIEW` and never advance a stage until approved |
 | 6 | The Fraud API path depends on canonical Redis (section 4) | DB 0 bootstrap and feature lookup `ACCEPTED` on GKE (P1); predict needs KServe (P3) |
 
 ### 5.2 Capture plan, once the blockers are closed
@@ -309,5 +318,29 @@ Every step is `K8S_MUTATION` and `OWNER_APPROVAL_REQUIRED` unless marked.
 | Approved promotion | section 4.2 | `mlab_08_promotion.png` | owner decision recorded |
 | Rollback and readback | `ml_ab.sh split rollback-100-0`, then `traffic` | `mlab_09_rollback.png` | 0 candidate requests |
 
-Cleanup: `ml_ab.sh remove`. Evidence: `docs/evidence/edai2/ml_ab/gke_<timestamp>/`.
+Cleanup: `ml_ab.sh remove` (with `PRE_AB_REVISION` from `pre-ab-revision.txt`), then
+`ml_ab.sh remove-arm rf` and `remove-arm hgb`. Evidence: `docs/evidence/edai2/ml_ab/gke_<timestamp>/`.
 The local 2026-11-06 evidence in that folder stays as the historical local run.
+
+### 5.3 P4 command sequence (RF control, HGB candidate)
+
+```bash
+# Training: one F9 run, both arms (2.4 with the re-pinned package)
+... submit_f9_run.py ... --param ab_pair=true --param label_as_of=2026-05-31T23:59:59Z
+# -> publish-ab-pair evidence (KFP artifact) = ab_pair.json: versions, run ids, test metrics
+# Bake each version (2.5 bake_serving_image.py --version <rf> / <hgb>), then
+EXP_APPROVED=yes ARM_IMAGE=<rf digest> ARM_MODEL_VERSION=<rf> scripts/experiments/ml_ab.sh deploy-arm rf
+EXP_APPROVED=yes ARM_IMAGE=<hgb digest> ARM_MODEL_VERSION=<hgb> scripts/experiments/ml_ab.sh deploy-arm hgb
+# Per stage: apply, drive traffic, observe what answered, decide
+E=<evidence>; EXP_APPROVED=yes scripts/experiments/ml_ab.sh stage CANARY ab_pair.json $E
+EXP_APPROVED=yes scripts/experiments/ml_ab.sh traffic entities.jsonl $E/experiment-CANARY.json $E
+uv run --project ai_platform/inference python -m ops.experiments.ml_ab_stage observe --pair ab_pair.json \
+  --config $E/experiment-CANARY.json --requests $E/experiment-CANARY/requests.jsonl --output $E/observed-CANARY.json
+uv run --project ai_platform/inference python -m ops.experiments.ml_ab_stage decide --stage CANARY \
+  --policy configs/mlops/ml-ab-rf-hgb-stage-policy.json --observed $E/observed-CANARY.json
+# ADVANCE -> next stage; HOLD -> stay; FAIL -> `stage ROLLBACK` (100/0 RF). Promotion is section 4.2 only.
+```
+
+An unapproved policy always returns `HOLD POLICY_NOT_APPROVED`. Quality comes from the
+offline test metrics of both arms; routed synthetic traffic only gives health,
+attribution and latency.

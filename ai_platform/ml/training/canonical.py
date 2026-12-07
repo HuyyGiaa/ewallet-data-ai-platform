@@ -16,6 +16,12 @@ monitoring DAG. It replaces the old external training snapshot:
    output directory (a KFP artifact), with the Delta versions read.
 
 Labels never enter the Feast entity dataframe.
+
+``purpose="monitoring"`` builds a drift window instead: rows after the
+maturity cut-off and live transactions without a label are kept with a null
+label (counted in the manifest, never filled with 0), so drift covers the whole
+window while supervised metrics use only the matured, labelled rows. Training
+keeps the strict one-to-one label join.
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shutil
 import tempfile
 import time
 from datetime import timedelta
@@ -40,7 +47,7 @@ from ai_platform.ml.training.build import (
     null_rates,
 )
 from ai_platform.ml.training.contract import MODEL_FEATURE_COLUMNS, OUTPUT_COLUMNS
-from ai_platform.ml.training.source import join_transactions_labels
+from ai_platform.ml.training.source import join_monitoring_labels, join_transactions_labels
 from ai_platform.ml.training.temporal import SPLIT_ORDER, split_boundaries
 from ai_platform.ml.training.validation import validate_training_frame
 
@@ -48,6 +55,7 @@ DATASET_SCHEMA_VERSION = "ml-r1-training-dataset-v1"
 DEFAULT_LABEL_AS_OF = "2026-05-31T23:59:59Z"
 DEFAULT_MATURITY_DAYS = 7
 DEFAULT_SAMPLE_MODULUS = 100
+PURPOSES = ("training", "monitoring")
 TRANSACTION_COLUMNS = (
     "transaction_id", "user_id", "account_id", "device_id", "merchant_id",
     "amount", "type", "channel", "timestamp",
@@ -210,15 +218,32 @@ def build_training_set(
     window_start: str = "",
     window_end: str = "",
     duckdb_memory_limit: str = "2GB",
+    purpose: str = "training",
 ) -> dict[str, object]:
-    """``window_start``/``window_end`` bound the transactions (monitoring windows);
-    the end is never later than the label maturity cut-off."""
+    """``window_start``/``window_end`` bound the transactions. For training the
+    end is never later than the label maturity cut-off; a monitoring window
+    keeps its end and needs ``label_as_of`` at or after it."""
     started = time.perf_counter()
+    request = window_request(
+        features_root=features_root, transactions_root=transactions_root, labels_root=labels_root,
+        dataset_version=dataset_version, label_as_of=label_as_of, maturity_days=maturity_days,
+        sample_modulus=sample_modulus, validation_start=validation_start, test_start=test_start,
+        window_start=window_start, window_end=window_end, purpose=purpose,
+    )
+    monitoring = purpose == "monitoring"
     validation, test = split_boundaries(validation_start, test_start)
     as_of = pd.Timestamp(label_as_of).tz_convert("UTC")
     matured_until = as_of - timedelta(days=maturity_days)
     start = pd.Timestamp(window_start).tz_convert("UTC") if window_start else None
-    end = min(matured_until, pd.Timestamp(window_end).tz_convert("UTC")) if window_end else matured_until
+    if monitoring:
+        if not window_end:
+            raise ValueError("a monitoring window needs window_end")
+        end = pd.Timestamp(window_end).tz_convert("UTC")
+        if as_of < end:
+            # Typically the historical default cut-off reused for newer data.
+            raise ValueError(f"label_as_of {as_of.isoformat()} precedes the window end {end.isoformat()}")
+    else:
+        end = min(matured_until, pd.Timestamp(window_end).tz_convert("UTC")) if window_end else matured_until
     feature_tables = {
         spec["table"]: f"{features_root.rstrip('/')}/{spec['table']}"
         for spec in FEATURE_SPECS.values()
@@ -233,7 +258,17 @@ def build_training_set(
         transactions_root, modulus=sample_modulus, start=start, end=end
     )
     labels = read_labels(labels_root, transactions["transaction_id"])
-    source = join_transactions_labels(transactions, labels)
+    if monitoring:
+        source = join_monitoring_labels(transactions, labels)
+        unlabeled = int(source["label"].isna().sum())
+        immature = source["label"].notna() & (source["event_timestamp"] > matured_until)
+        source.loc[immature, ["label", "fraud_type"]] = None
+        label_coverage = {"matured_labeled": int(source["label"].notna().sum()),
+                          "immature_label_withheld": int(immature.sum()), "unlabeled": unlabeled}
+    else:
+        source = join_transactions_labels(transactions, labels)
+        label_coverage = {"matured_labeled": int(len(source)), "immature_label_withheld": 0,
+                          "unlabeled": 0}
     source["merchant_present"] = source["merchant_id"].notna()
     source = source.sort_values(["event_timestamp", "transaction_id"]).reset_index(drop=True)
 
@@ -248,7 +283,16 @@ def build_training_set(
         )
 
     frame = assemble_training_frame(source, historical, validation, test)
-    validation_report = validate_training_frame(frame, source, validation, test)
+    validation_report = validate_training_frame(
+        frame, source, validation, test, allow_unlabeled=monitoring
+    )
+    if not monitoring:
+        empty = [split for split in SPLIT_ORDER if not (frame["split"] == split).any()]
+        if empty:
+            raise ValueError(
+                f"temporal split leaves {empty} empty: pass validation_start/test_start "
+                f"before the maturity cut-off {matured_until.isoformat()}"
+            )
 
     output.mkdir(parents=True, exist_ok=True)
     files = {}
@@ -257,7 +301,7 @@ def build_training_set(
         part = frame[frame["split"] == split]
         split_summary[split] = {
             "rows": int(len(part)),
-            "fraud": int(part["label"].sum()),
+            "fraud": int((part["label"] == 1).sum()),
             "normal": int((part["label"] == 0).sum()),
         }
         if part.empty:
@@ -269,6 +313,9 @@ def build_training_set(
 
     manifest = {
         "schema_version": DATASET_SCHEMA_VERSION,
+        "purpose": purpose,
+        "request": request,
+        "label_coverage": label_coverage,
         "dataset_version": dataset_version,
         "source": "canonical lakehouse Delta through Feast 0.68 DuckDB",
         "features_root": features_root,
@@ -313,6 +360,32 @@ def build_training_set(
     return manifest
 
 
+def window_request(**parameters: object) -> dict[str, object]:
+    """Every input that defines a prepared dataset; part of its reuse identity."""
+    if parameters["purpose"] not in PURPOSES:
+        raise ValueError(f"purpose must be one of {PURPOSES}")
+    return {key: ("" if value is None else value) for key, value in sorted(parameters.items())}
+
+
+def check_reusable(output: Path, request: dict[str, object]) -> dict[str, object]:
+    """An existing dataset may be reused only if it was built from the same
+    request and its Delta tables have not moved since; otherwise fail closed."""
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    if manifest.get("request") != request:
+        raise ValueError(f"{output} was prepared from a different request; use a new output directory")
+    current_sources = {
+        "silver.transactions": delta_version(request["transactions_root"]),
+        "silver.fraud_labels": delta_version(request["labels_root"]),
+    }
+    current_features = {
+        spec["table"]: delta_version(f"{str(request['features_root']).rstrip('/')}/{spec['table']}")
+        for spec in FEATURE_SPECS.values()
+    }
+    if current_sources != manifest["source_versions"] or current_features != manifest["feature_table_versions"]:
+        raise ValueError(f"{output} was prepared from other Delta versions; use a new output directory")
+    return manifest
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--features-root", required=True)
@@ -328,16 +401,35 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--window-start", default="")
     parser.add_argument("--window-end", default="")
     parser.add_argument("--duckdb-memory-limit", default="2GB")
+    parser.add_argument("--purpose", choices=PURPOSES, default="training")
+    parser.add_argument("--reuse-if-identical", action="store_true",
+                        help="reuse --output if it holds the same request and Delta versions; "
+                             "fail if it holds another; else build into <output>.partial and rename")
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.reuse_if_identical and (args.output / "manifest.json").exists():
+        request = window_request(
+            features_root=args.features_root, transactions_root=args.transactions_root,
+            labels_root=args.labels_root, dataset_version=args.dataset_version,
+            label_as_of=args.label_as_of, maturity_days=args.maturity_days,
+            sample_modulus=args.sample_modulus, validation_start=args.validation_start,
+            test_start=args.test_start, window_start=args.window_start,
+            window_end=args.window_end, purpose=args.purpose,
+        )
+        check_reusable(args.output, request)
+        print(json.dumps({"reused": str(args.output)}))
+        return 0
+    target = args.output.with_name(args.output.name + ".partial") if args.reuse_if_identical else args.output
+    if target != args.output and target.exists():
+        shutil.rmtree(target)  # leftover of an interrupted build of this command
     manifest = build_training_set(
         features_root=args.features_root,
         transactions_root=args.transactions_root,
         labels_root=args.labels_root,
-        output=args.output,
+        output=target,
         dataset_version=args.dataset_version,
         label_as_of=args.label_as_of,
         maturity_days=args.maturity_days,
@@ -347,7 +439,10 @@ def main(argv: list[str] | None = None) -> int:
         window_start=args.window_start,
         window_end=args.window_end,
         duckdb_memory_limit=args.duckdb_memory_limit,
+        purpose=args.purpose,
     )
+    if target != args.output:
+        target.rename(args.output)
     summary = {key: manifest[key] for key in (
         "dataset_version", "rows", "split_summary", "feature_table_versions",
         "source_versions", "runtime_seconds",

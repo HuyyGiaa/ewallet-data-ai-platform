@@ -24,6 +24,9 @@ BINS = 10
 SMOOTHING = 1e-4
 WARNING_PSI = 0.1  # initial demonstration thresholds, not tuned for production
 BREACH_PSI = 0.2
+# Reported but never decisive: device age grows with calendar time, so every
+# later window drifts on it without any change in behaviour (ML-R1 run 045748).
+DECISION_EXCLUDED_INPUTS = ("device_behavior__device_age_seconds",)
 
 
 def quantile_cut_points(values: np.ndarray, bins: int = BINS) -> tuple[float, ...]:
@@ -69,7 +72,11 @@ def build_baseline(frame: pd.DataFrame, scores: np.ndarray) -> dict[str, object]
 
 
 def evaluate_drift(baseline: dict, frame: pd.DataFrame, scores: np.ndarray) -> dict[str, object]:
-    """PSI per monitored input and score; BREACH if any PSI >= 0.2, WARNING if >= 0.1."""
+    """PSI per monitored input and score; BREACH if any decisive PSI >= 0.2, WARNING if >= 0.1.
+
+    ``DECISION_EXCLUDED_INPUTS`` keep their PSI in the report but cannot set the
+    status; ``excluded_breach`` names those that crossed the breach threshold.
+    """
     values = _columns(frame, scores)
     result = {}
     for name, reference in baseline["features"].items():
@@ -78,7 +85,13 @@ def evaluate_drift(baseline: dict, frame: pd.DataFrame, scores: np.ndarray) -> d
             continue
         result[name] = psi(tuple(reference["reference_proportions"]),
                            proportions(current, tuple(reference["cut_points"])), baseline["smoothing"])
-    worst = max(result, key=result.get)
-    status = "BREACH" if result[worst] >= BREACH_PSI else "WARNING" if result[worst] >= WARNING_PSI else "OK"
-    return {"status": status, "max_psi": result[worst], "max_psi_feature": worst,
-            "score_psi": result.get(SCORE), "psi": result}
+    decisive = {name: value for name, value in result.items() if name not in DECISION_EXCLUDED_INPUTS}
+    if not decisive:
+        raise ValueError("no decisive input could be compared with the baseline")
+    worst = max(decisive, key=decisive.get)
+    status = "BREACH" if decisive[worst] >= BREACH_PSI else "WARNING" if decisive[worst] >= WARNING_PSI else "OK"
+    return {"status": status, "max_psi": decisive[worst], "max_psi_feature": worst,
+            "score_psi": result.get(SCORE), "psi": result,
+            "decision_excluded_inputs": list(DECISION_EXCLUDED_INPUTS),
+            "excluded_breach": sorted(name for name in DECISION_EXCLUDED_INPUTS
+                                      if result.get(name, 0.0) >= BREACH_PSI)}

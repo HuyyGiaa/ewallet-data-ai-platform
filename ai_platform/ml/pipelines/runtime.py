@@ -17,7 +17,7 @@ import mlflow
 import pandas as pd
 
 from ai_platform.ml.modeling.data import load_dataset, prepare_modeling_splits
-from ai_platform.ml.modeling.evaluation import challenger_gate, gate_metrics
+from ai_platform.ml.modeling.evaluation import challenger_gate, evaluate_scores, gate_metrics
 from ai_platform.ml.modeling.experiment import (
     CandidateResult,
     ExperimentResult,
@@ -31,6 +31,7 @@ from ai_platform.ml.tracking.mlflow_tracker import (
     CHALLENGER_ALIAS,
     PRODUCTION_ALIAS,
     MlflowTracker,
+    log_fraud_model,
 )
 from ai_platform.ml.training.contract import MODEL_FEATURE_COLUMNS
 from ai_platform.ml.training.temporal import assign_temporal_split
@@ -42,6 +43,10 @@ CANDIDATE_NAMES = (
     "random_forest",
     "hist_gradient_boosting",
 )
+# ML A/B pair (P4): Random Forest is the control, HGB the candidate. Both come
+# from the same F9 run, so they share data, inputs, preprocessing, split and labels.
+AB_PAIR = (("control", "random_forest"), ("candidate", "hist_gradient_boosting"))
+LEGACY_DATASET_VERSION = "canonical-100gb-v1"
 # Lineage recorded as MLflow params and as tags on the registered version.
 VERSION_TAGS = (
     "dataset_version",
@@ -279,6 +284,94 @@ def publish_to_mlflow(args: argparse.Namespace) -> None:
     )
 
 
+def publish_ab_pair(args: argparse.Namespace) -> None:
+    """Opt-in P4 path: register RF (control) and HGB (candidate) as two versions.
+
+    Both are scored on the same held-out test split with the threshold chosen
+    on validation; their hyperparameters are the fixed F9 configuration, so the
+    test split selects nothing. Each version is logged in its own run with its
+    own monitoring baseline and the training-set manifest. No alias is set and
+    no model is promoted; which version serves is an owner decision.
+    """
+    root = Path(args.training_set)
+    manifest = _manifest(root)
+    if manifest["dataset_version"] == LEGACY_DATASET_VERSION:
+        raise ValueError(f"{LEGACY_DATASET_VERSION} is legacy; the P4 pair trains on the 5 GB canonical data")
+    results = {role: joblib.load(getattr(args, name)) for role, name in AB_PAIR}
+    for (role, name), result in zip(AB_PAIR, results.values()):
+        if result.name != name or result.tested:
+            raise ValueError(f"{role} artifact must be an untested {name} candidate, got {result.name}")
+    config = _config(args)
+    dataset = load_dataset(root)
+    splits = prepare_modeling_splits(dataset)
+    test_y = splits["test"].y.to_numpy()
+    mlflow.set_tracking_uri(args.mlflow_tracking_uri)
+    mlflow.set_experiment(args.experiment_name)
+    provenance = canonical_provenance(args, manifest, config.seed)
+    split_sizes = {name: {"rows": int(len(splits[name].y)), "fraud": int(splits[name].y.sum())}
+                   for name in ("train", "validation", "test")}
+    client = mlflow.MlflowClient()
+    arms = {}
+    with mlflow.start_run(run_name="fraud-ab-pair") as parent:
+        mlflow.set_tags({"workflow": "f9-ab-pair", "control": AB_PAIR[0][1], "candidate": AB_PAIR[1][1]})
+        mlflow.log_params({key: str(value) for key, value in provenance.items()})
+        mlflow.log_dict(manifest, "reports/training_set_manifest.json")
+        for role, name in AB_PAIR:
+            result = results[role]
+            scores = result.pipeline.predict_proba(splits["test"].X)[:, 1]
+            test = {**gate_metrics(test_y, scores),
+                    **evaluate_scores(test_y, scores, result.threshold).as_dict(),
+                    "threshold": result.threshold, "rows": int(len(test_y))}
+            with mlflow.start_run(run_name=f"ab-{role}-{name}", nested=True) as child:
+                mlflow.set_tags({"ab_role": role, "candidate": name, "ab_pair_run_id": parent.info.run_id})
+                mlflow.log_params({**{key: str(value) for key, value in provenance.items()},
+                                   **{f"model.{k}": v for k, v in result.validation_report["parameters"].items()}})
+                mlflow.log_metrics({
+                    "validation_pr_auc": float(result.validation_report["metrics"]["pr_auc"]),
+                    "test_pr_auc": test["pr_auc"],
+                    "test_recall_at_fpr_1pct": test["recall_at_fpr_1pct"],
+                })
+                mlflow.log_dict(manifest, "reports/training_set_manifest.json")
+                mlflow.log_dict(result.validation_report, "reports/validation.json")
+                mlflow.log_dict(test, "reports/test_evaluation.json")
+                train_scores = result.pipeline.predict_proba(splits["train"].X)[:, 1]
+                mlflow.log_dict(build_baseline(splits["train"].X, train_scores), "monitoring/baseline.json")
+                info = log_fraud_model(result.pipeline, result.threshold, splits["validation"].X.iloc[:5],
+                                       name=f"{role}_model", metadata={"ab_role": role, "candidate": name})
+                version = str(mlflow.register_model(info.model_uri, args.registered_model_name).version)
+                for key in VERSION_TAGS:
+                    client.set_model_version_tag(args.registered_model_name, version, key, str(provenance[key]))
+                for key, value in (("ab_role", role), ("model_family", name),
+                                   ("ab_pair_run_id", parent.info.run_id)):
+                    client.set_model_version_tag(args.registered_model_name, version, key, value)
+                arms[role] = {"model_family": name, "registered_model_version": version,
+                              "run_id": child.info.run_id, "model_uri": info.model_uri,
+                              "hyperparameters": result.validation_report["parameters"],
+                              "validation_metrics": result.validation_report["metrics"],
+                              "test_metrics": test}
+    _write_json(
+        Path(args.output),
+        {
+            "status": "PASS",
+            "registered_model_name": args.registered_model_name,
+            "pair_run_id": parent.info.run_id,
+            "arms": arms,
+            "same_training_set": True,
+            "selection_on_test": False,
+            "split_sizes": split_sizes,
+            "split_boundaries_utc": manifest["split_boundaries_utc"],
+            "dataset_version": manifest["dataset_version"],
+            "training_set_files_sha256": manifest["files_sha256"],
+            "feature_table_versions": manifest["feature_table_versions"],
+            "source_versions": manifest["source_versions"],
+            "labels": manifest["labels"],
+            "aliases_set": [],
+            "production_promotion": "NOT_PERFORMED",
+            "git_commit_sha": args.git_commit_sha,
+        },
+    )
+
+
 def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--training-set", required=True)
     parser.add_argument("--runtime-image", required=True)
@@ -321,6 +414,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     publish.add_argument("--git-commit-sha", required=True)
     publish.add_argument("--experiment-result", required=True)
     publish.add_argument("--output", required=True)
+    pair = subparsers.add_parser("publish-ab-pair")
+    _add_common(pair)
+    pair.add_argument("--random-forest", dest="random_forest", required=True)
+    pair.add_argument("--hist-gradient-boosting", dest="hist_gradient_boosting", required=True)
+    pair.add_argument("--feast-image", required=True)
+    pair.add_argument("--mlflow-tracking-uri", required=True)
+    pair.add_argument("--experiment-name", required=True)
+    pair.add_argument("--registered-model-name", required=True)
+    pair.add_argument("--git-commit-sha", required=True)
+    pair.add_argument("--output", required=True)
     return parser.parse_args(argv)
 
 
@@ -332,6 +435,7 @@ def main(argv: list[str] | None = None) -> int:
         "select-winner": select_winner,
         "evaluate-winner": evaluate_winner,
         "publish-mlflow": publish_to_mlflow,
+        "publish-ab-pair": publish_ab_pair,
     }
     try:
         if hasattr(args, "compiled_runtime_image") and (

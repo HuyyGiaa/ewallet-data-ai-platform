@@ -18,7 +18,11 @@ def validate_training_frame(
     source: pd.DataFrame,
     validation_start: object = None,
     test_start: object = None,
+    *,
+    allow_unlabeled: bool = False,
 ) -> dict[str, object]:
+    """``allow_unlabeled`` is for drift monitoring windows only: rows may carry
+    a null label, every present label must still be 0 or 1."""
     checks: dict[str, bool] = {}
     checks["row_count_parity"] = len(frame) == len(source)
     checks["transaction_id_unique"] = not bool(
@@ -27,8 +31,9 @@ def validate_training_frame(
     checks["transaction_ids_preserved"] = set(frame["transaction_id"]) == set(
         source["transaction_id"]
     )
-    checks["labels_complete"] = not bool(frame["label"].isna().any())
-    checks["label_domain"] = bool(frame["label"].isin([0, 1]).all())
+    labels = frame["label"].dropna() if allow_unlabeled else frame["label"]
+    checks["labels_complete"] = allow_unlabeled or not bool(frame["label"].isna().any())
+    checks["label_domain"] = bool(labels.isin([0, 1]).all())
     checks["required_columns_exact"] = tuple(frame.columns) == OUTPUT_COLUMNS
     checks["forbidden_model_columns_absent"] = not bool(
         FORBIDDEN_MODEL_COLUMNS.intersection(MODEL_FEATURE_COLUMNS)

@@ -77,6 +77,31 @@ def python_package_snapshot(target: Path, package: Path = Path("ai_platform")) -
     return destination
 
 
+def log_fraud_model(pipeline, threshold: float, input_example: pd.DataFrame, *, name: str,
+                    metadata: Mapping[str, object]):
+    """Log one fitted pipeline as the serving pyfunc into the active run."""
+    output_example = FraudPyFuncModel(pipeline, threshold).predict(None, input_example)
+    code_root = Path(tempfile.mkdtemp(prefix="f9-code-"))
+    try:
+        return mlflow.pyfunc.log_model(
+            name=name,
+            python_model=FraudPyFuncModel(pipeline, threshold),
+            input_example=input_example,
+            signature=infer_signature(input_example, output_example),
+            code_paths=[str(python_package_snapshot(code_root))],
+            pip_requirements=[
+                "mlflow==3.17.1",
+                "numpy==2.2.6",
+                "pandas==2.3.3",
+                "scikit-learn==1.7.2",
+                "cloudpickle==3.1.2",
+            ],
+            metadata={"threshold": threshold, **metadata},
+        )
+    finally:
+        shutil.rmtree(code_root, ignore_errors=True)
+
+
 class MlflowTracker:
     """Own MLflow persistence without participating in model selection."""
 
@@ -210,34 +235,10 @@ class MlflowTracker:
                             result.test_report, "reports/winner_test.json"
                         )
 
-            output_example = FraudPyFuncModel(
-                result.winner.pipeline, result.winner.threshold
-            ).predict(None, input_example)
-            signature = infer_signature(input_example, output_example)
-            code_root = Path(tempfile.mkdtemp(prefix="f9-code-"))
-            try:
-                model_info = mlflow.pyfunc.log_model(
-                    name="winner_model",
-                    python_model=FraudPyFuncModel(
-                        result.winner.pipeline, result.winner.threshold
-                    ),
-                    input_example=input_example,
-                    signature=signature,
-                    code_paths=[str(python_package_snapshot(code_root))],
-                    pip_requirements=[
-                        "mlflow==3.17.1",
-                        "numpy==2.2.6",
-                        "pandas==2.3.3",
-                        "scikit-learn==1.7.2",
-                        "cloudpickle==3.1.2",
-                    ],
-                    metadata={
-                        "threshold": result.winner.threshold,
-                        "winner": result.winner.name,
-                    },
-                )
-            finally:
-                shutil.rmtree(code_root, ignore_errors=True)
+            model_info = log_fraud_model(
+                result.winner.pipeline, result.winner.threshold, input_example,
+                name="winner_model", metadata={"winner": result.winner.name},
+            )
             version: str | None = None
             if self.registry_mode == "winner_only":
                 registered = mlflow.register_model(

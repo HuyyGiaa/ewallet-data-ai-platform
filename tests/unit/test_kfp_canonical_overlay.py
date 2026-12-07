@@ -14,10 +14,11 @@ OVERLAY = REPO_ROOT / "infra/kubernetes/kfp"
 UPSTREAM_DEV = (
     "github.com/kubeflow/pipelines/manifests/kustomize/env/dev?ref=2.17.3"
 )
-F9_IMAGE = (
-    "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/"
-    "ewallet-platform/f9-kfp-runtime@sha256:"
-    "34812d9dc7709be4feaa4791e3032a194ebcd895ae9c474fa0d245f0bd5c07fb"
+# The pinned runtime image (versions.env); the deploy script requires exactly it.
+F9_IMAGE = next(
+    line.split("=", 1)[1]
+    for line in (OVERLAY / "versions.env").read_text().splitlines()
+    if line.startswith("F9_RUNTIME_IMAGE=")
 )
 MLFLOW_IMAGE = (
     "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/"

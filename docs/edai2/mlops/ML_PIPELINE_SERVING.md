@@ -86,6 +86,10 @@ The pipeline is defined in [`ai_platform/ml/pipelines/pipeline.py`](../../../ai_
 4. **Select** the winner by validation PR-AUC, then F1. The test set is not used.
 5. **Evaluate** only the winner on the held-out test set.
 6. **Publish** the winner, its metrics, its lineage and the evaluation gate to MLflow.
+   With `ab_pair=true` (P4) this step is replaced: the random forest (control) and
+   the histogram gradient boosting (candidate) from step 3 are evaluated on the
+   same validation and test rows and registered as two versions, each with its own
+   monitoring baseline and lineage. No alias is set; promotion stays an owner step.
 
 | Choice | Value | Why |
 |---|---|---|
@@ -281,15 +285,23 @@ The Airflow DAG [`model_monitoring`](../../../data_platform/orchestration/airflo
    baseline (WARNING ≥ 0.1, BREACH ≥ 0.2), plus PR-AUC and recall at 1 % FPR
    when the window has both classes; the result is an MLflow run in
    `fraud-monitoring`;
-3. **trigger_retraining** submits the same KFP pipeline only on BREACH. The
-   run name is derived from the window, so repeating the trigger follows the
-   existing run instead of creating a second one. Without a breach the task
-   is skipped.
+3. **trigger_retraining** submits the same KFP pipeline only when the decision
+   recommends it: a decisive BREACH (`device_age_seconds` is reported but never
+   decisive), enough matured labels, real data and split boundaries before the
+   maturity cut-off. The window's dataset version, `label_as_of`, maturity and
+   sampling are passed to the pipeline; the run name carries a hash of every
+   parameter, so a repeat follows the identical run and any other input gets a
+   new one.
 
-This is batch monitoring of canonical data, not of live prediction traffic.
-`synthetic_amount_factor` scales `amount` inside the evaluation only, to
-demonstrate a breach. Retraining registers a new version and never moves
-`production`.
+The monitored model is an exact `model_version`, checked against the deployed
+`model_identity.json`; its own `monitoring/baseline.json` and training manifest
+must match the window. Unlabeled live transactions stay in drift windows with a
+null label; supervised metrics use matured labels only.
+
+This is batch re-scoring of canonical data, not of live prediction traffic.
+`synthetic_amount_factor` scales `amount` inside the evaluation only; a
+synthetic breach never recommends retraining. Retraining registers a new
+version and never moves `production`.
 
 ## 8. Limitations
 
