@@ -1,0 +1,12 @@
+2026-12-07T03:25:28Z
+782a13822892d74dea199c4dbcf25cf0 ewallet-cdc-landing RUNNING
+ca2d82a9177b8ce0477e4291e8d447d6 ewallet-feature-state RUNNING
+ca2d82a9 {'restored': 1, 'total': 9, 'in_progress': 0, 'completed': 8, 'failed': 1} restored gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/streaming-state/flink/savepoints/features/savepoint-6186f6-9ed6f8d603c2 latest 1710
+ca2d82a9 exceptions 0 []
+782a1382 {'restored': 1, 'total': 18, 'in_progress': 0, 'completed': 17, 'failed': 1} restored gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/streaming-state/flink/savepoints/cdc-landing/savepoint-3f494c-20d8eb035b00 latest 4121
+782a1382 exceptions 0 []
+ewallet-block-a-flink-v1 STATE=Empty MEMBERS=0 TOTAL-LAG=0 p0=5634709 p2=1 p4=2 p5=1 p7=1 p8=3 p11=2 
+ewallet-cdc-landing-v1 STATE=Empty MEMBERS=0 TOTAL-LAG=0 p0=5634709 p2=1 p4=2 p5=1 p7=1 p8=3 p11=2 
+ewallet-feature-writer-v1 STATE=Stable MEMBERS=1 TOTAL-LAG=0 p0=6 p7=12 p9=6 
+landing 00000000000000000011
+redis DBSIZE 182071

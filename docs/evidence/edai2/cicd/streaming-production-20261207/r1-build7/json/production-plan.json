@@ -1,0 +1,49 @@
+{
+  "approval_mode": "SINGLE_OWNER",
+  "approved_by": "admin",
+  "environment": "gke-cpu",
+  "evidence_dir": "evidence/ci/jenkins-edai2-cd-streaming-7/production",
+  "executor": "jenkins",
+  "git_sha": "b78ff5a89fe7586de2a4d5974e4bd12aa6f1bf18",
+  "image_manifest_path": "evidence/ci/jenkins-edai2-cd-streaming-7/image-manifest.json",
+  "image_manifest_sha256": "a7421acab8e7973027d59a6a85a343bf7e36c0a3675bb5d95f78c51271a87c0d",
+  "intent": "NORMAL_FORWARD_RELEASE",
+  "kube_context": "ewallet-cicd-streaming-release",
+  "policy_status": "PASS",
+  "production_identity": "system:serviceaccount:ewallet-ci:ewallet-cicd-streaming-release",
+  "release_branch": "release/streaming",
+  "schema_version": 2,
+  "stage": "production",
+  "triggered_by": "admin",
+  "units": [
+    {
+      "components": [
+        "streaming"
+      ],
+      "contract": "jenkins/cd/streaming-production.contract.json",
+      "depends_on": [],
+      "helm": null,
+      "images": {
+        "flink-block-a": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:c1f94ce066a9837c114dbcc0bfd06017d912eeb6b8f8806286a7e87902a7ed44",
+        "streaming-sinks": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:725beaf24e86071ccb16c33d748033de7ebaaaf53882189e10e20d3898ab1102"
+      },
+      "kind": "streaming-stateful",
+      "lock": "streaming-production",
+      "name": "streaming-production",
+      "prerequisites": [
+        "flink-jobs-running",
+        "writer-single-replica"
+      ],
+      "stage": "production",
+      "target_namespace": "ml-platform",
+      "verify": [
+        "flink-jobs-restored",
+        "checkpoint-after-restore",
+        "source-offsets-continuous",
+        "jobmanager-digest",
+        "writer-single-member",
+        "writer-backlog-drained"
+      ]
+    }
+  ]
+}

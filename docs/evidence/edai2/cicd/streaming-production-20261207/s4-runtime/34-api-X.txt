@@ -1,0 +1,6 @@
+api lookup at 2026-12-06T19:34:30.637570+00:00: oldest_feature_timestamp 2026-12-06T19:34:00Z
+api user_behavior: 9/9 features equal
+api account_behavior: 10/10 features equal
+api device_behavior: 5/5 features equal
+api merchant_behavior: 7/7 features equal
+VERIFY_PASS

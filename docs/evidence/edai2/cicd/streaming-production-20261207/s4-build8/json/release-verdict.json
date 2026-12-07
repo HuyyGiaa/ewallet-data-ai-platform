@@ -1,0 +1,159 @@
+{
+  "candidate_cleanup_incomplete": [],
+  "candidate_objects_created": false,
+  "execution_id": "20261207t031706-e5b6f1",
+  "expected_runtime": {
+    "git_sha": "b42bc50b3de3f41b462ba5358b2a3d12c5617271",
+    "helm_revisions": {},
+    "images": {
+      "ml-platform/Deployment/feature-writer": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:bead0cfb143df6aa5d9581707462a54fd733869887c05a95d08e5525b03dd08e",
+      "ml-platform/Deployment/streaming-flink-taskmanager": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:b48237a4e5eb21b80424c392aed6862678a38159e7840477b43e77d0d5649d1a",
+      "ml-platform/StatefulSet/streaming-flink-jobmanager": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:b48237a4e5eb21b80424c392aed6862678a38159e7840477b43e77d0d5649d1a"
+    },
+    "patched": [],
+    "upgraded": []
+  },
+  "failed_unit": null,
+  "failure": null,
+  "git_sha": "b42bc50b3de3f41b462ba5358b2a3d12c5617271",
+  "lock_lost": false,
+  "lock_state": null,
+  "production_changed": true,
+  "recovery": {
+    "actions": [],
+    "git_sha": "b42bc50b3de3f41b462ba5358b2a3d12c5617271",
+    "recovery_required": false,
+    "state": "RELEASE_COMPLETE"
+  },
+  "registry": {
+    "status": "NOT_APPLICABLE"
+  },
+  "rollback_errors": [],
+  "stage": "production",
+  "state_unknown": [],
+  "units": {
+    "candidates": [],
+    "fleet": [],
+    "helm": [],
+    "streaming": [
+      {
+        "changed": true,
+        "code": null,
+        "failure": null,
+        "jobs": {
+          "cdc-landing": "782a13822892d74dea199c4dbcf25cf0",
+          "features": "ca2d82a9177b8ce0477e4291e8d447d6"
+        },
+        "previous_images": {
+          "flink": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:c1f94ce066a9837c114dbcc0bfd06017d912eeb6b8f8806286a7e87902a7ed44",
+          "writer": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:725beaf24e86071ccb16c33d748033de7ebaaaf53882189e10e20d3898ab1102"
+        },
+        "recovery": [],
+        "released": [
+          "writer",
+          "flink"
+        ],
+        "rollback_errors": [],
+        "savepoints": {
+          "cdc-landing": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/streaming-state/flink/savepoints/cdc-landing/savepoint-3f494c-20d8eb035b00",
+          "features": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/streaming-state/flink/savepoints/features/savepoint-6186f6-9ed6f8d603c2"
+        },
+        "side_effects": null,
+        "status": "RELEASED",
+        "target_images": {
+          "flink": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:b48237a4e5eb21b80424c392aed6862678a38159e7840477b43e77d0d5649d1a",
+          "writer": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:bead0cfb143df6aa5d9581707462a54fd733869887c05a95d08e5525b03dd08e"
+        },
+        "verification": {
+          "flink": {
+            "image": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:b48237a4e5eb21b80424c392aed6862678a38159e7840477b43e77d0d5649d1a",
+            "jobs": {
+              "cdc-landing": "782a13822892d74dea199c4dbcf25cf0",
+              "features": "ca2d82a9177b8ce0477e4291e8d447d6"
+            },
+            "names": {
+              "cdc-landing": "ewallet-cdc-landing",
+              "features": "ewallet-feature-state"
+            },
+            "new_input_records": 0,
+            "offsets": "continuous (committed >= pre-release on every source partition)",
+            "online_output_advanced": false,
+            "restored": {
+              "cdc-landing": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/streaming-state/flink/savepoints/cdc-landing/savepoint-3f494c-20d8eb035b00",
+              "features": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/streaming-state/flink/savepoints/features/savepoint-6186f6-9ed6f8d603c2"
+            }
+          },
+          "receipt": {
+            "images": {
+              "flink": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:b48237a4e5eb21b80424c392aed6862678a38159e7840477b43e77d0d5649d1a",
+              "writer": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:bead0cfb143df6aa5d9581707462a54fd733869887c05a95d08e5525b03dd08e"
+            },
+            "previous": {
+              "flink": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:c1f94ce066a9837c114dbcc0bfd06017d912eeb6b8f8806286a7e87902a7ed44",
+              "writer": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:725beaf24e86071ccb16c33d748033de7ebaaaf53882189e10e20d3898ab1102"
+            },
+            "previous_baseline": null,
+            "release_sha": "b42bc50b3de3f41b462ba5358b2a3d12c5617271"
+          },
+          "writer": {
+            "committed_from": {
+              "ewallet.features.online.v1:0": 6,
+              "ewallet.features.online.v1:7": 12,
+              "ewallet.features.online.v1:9": 6
+            },
+            "image": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:bead0cfb143df6aa5d9581707462a54fd733869887c05a95d08e5525b03dd08e",
+            "members": 1
+          }
+        }
+      }
+    ]
+  },
+  "verdict": "RELEASE_COMPLETE",
+  "verification": {
+    "source": "streaming_release readback",
+    "status": "PASS",
+    "streaming": [
+      {
+        "flink": {
+          "image": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:b48237a4e5eb21b80424c392aed6862678a38159e7840477b43e77d0d5649d1a",
+          "jobs": {
+            "cdc-landing": "782a13822892d74dea199c4dbcf25cf0",
+            "features": "ca2d82a9177b8ce0477e4291e8d447d6"
+          },
+          "names": {
+            "cdc-landing": "ewallet-cdc-landing",
+            "features": "ewallet-feature-state"
+          },
+          "new_input_records": 0,
+          "offsets": "continuous (committed >= pre-release on every source partition)",
+          "online_output_advanced": false,
+          "restored": {
+            "cdc-landing": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/streaming-state/flink/savepoints/cdc-landing/savepoint-3f494c-20d8eb035b00",
+            "features": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/streaming-state/flink/savepoints/features/savepoint-6186f6-9ed6f8d603c2"
+          }
+        },
+        "receipt": {
+          "images": {
+            "flink": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:b48237a4e5eb21b80424c392aed6862678a38159e7840477b43e77d0d5649d1a",
+            "writer": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:bead0cfb143df6aa5d9581707462a54fd733869887c05a95d08e5525b03dd08e"
+          },
+          "previous": {
+            "flink": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:c1f94ce066a9837c114dbcc0bfd06017d912eeb6b8f8806286a7e87902a7ed44",
+            "writer": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:725beaf24e86071ccb16c33d748033de7ebaaaf53882189e10e20d3898ab1102"
+          },
+          "previous_baseline": null,
+          "release_sha": "b42bc50b3de3f41b462ba5358b2a3d12c5617271"
+        },
+        "writer": {
+          "committed_from": {
+            "ewallet.features.online.v1:0": 6,
+            "ewallet.features.online.v1:7": 12,
+            "ewallet.features.online.v1:9": 6
+          },
+          "image": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:bead0cfb143df6aa5d9581707462a54fd733869887c05a95d08e5525b03dd08e",
+          "members": 1
+        }
+      }
+    ]
+  }
+}

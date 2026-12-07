@@ -1,0 +1,12 @@
+== log files
+00000000000000000010.checkpoint.parquet
+00000000000000000020.checkpoint.parquet
+_last_checkpoint
+{"version":20,"size":23}
+
+savepoint=file:/flink-data/savepoints/after-v21/savepoint-ccdbb8-ad79468c6fcc
+restored job=0b41b4c607a416aaf7e38ea2c5dbe074
+state=RUNNING completed 2 failed 0 restored file:/flink-data/savepoints/after-v21/savepoint-ccdbb8-ad79468c6fcc
+[19:57:51] produced batch r1 (1 events, lsn from 30001000)
+exceptions: 0 
+{"commits": 23, "last_version": 22, "files": 22, "rows": 22, "distinct_tx": 22, "txn_tail": [["094804f2-37b", 20], ["094804f2-37b", 21], ["094804f2-37b", 22]], "operations": ["CREATE TABLE", "STREAMING UPDATE"]}

@@ -1,0 +1,17 @@
+source_sha=b42bc50b3de3f41b462ba5358b2a3d12c5617271
+base_sha=65948d8223bddd1b2699bf708d6ffb9de77fa596
+release_groups=release/agent-fleet,release/agent-staging,release/coordinator,release/mcp-agents,release/prompt-management,release/rag-pipeline,release/streaming
+ref:refs/heads/base=65948d8223bddd1b2699bf708d6ffb9de77fa596
+ref:refs/heads/proof/agent=b42bc50b3de3f41b462ba5358b2a3d12c5617271
+ref:refs/heads/proof/docs=b42bc50b3de3f41b462ba5358b2a3d12c5617271
+ref:refs/heads/proof/ml=b42bc50b3de3f41b462ba5358b2a3d12c5617271
+ref:refs/heads/provenance/observability-source-validation=a39d924e437bca59ac234451ea7bc092b7263a8f
+ref:refs/heads/release/agent-fleet=b42bc50b3de3f41b462ba5358b2a3d12c5617271
+ref:refs/heads/release/agent-staging=b42bc50b3de3f41b462ba5358b2a3d12c5617271
+ref:refs/heads/release/coordinator=b42bc50b3de3f41b462ba5358b2a3d12c5617271
+ref:refs/heads/release/mcp-agents=b42bc50b3de3f41b462ba5358b2a3d12c5617271
+ref:refs/heads/release/prompt-management=b42bc50b3de3f41b462ba5358b2a3d12c5617271
+ref:refs/heads/release/rag-pipeline=b42bc50b3de3f41b462ba5358b2a3d12c5617271
+ref:refs/heads/release/streaming=b42bc50b3de3f41b462ba5358b2a3d12c5617271
+git_version=git version 2.51.0
+bundle_sha256=35fe00ff209d276adc0a69def58e7c9b2c5ca5c2fcb31b41c77996d904eaccbd

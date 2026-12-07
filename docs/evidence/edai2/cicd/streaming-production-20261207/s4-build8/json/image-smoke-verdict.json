@@ -1,0 +1,21 @@
+{
+  "component": "streaming",
+  "environment": "rehearsal",
+  "failures": [],
+  "image": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:b48237a4e5eb21b80424c392aed6862678a38159e7840477b43e77d0d5649d1a",
+  "namespace": "ewallet-cicd",
+  "previous_images": {},
+  "production_changed": false,
+  "prompt_registry_verified": null,
+  "release_sha": "b42bc50b3de3f41b462ba5358b2a3d12c5617271",
+  "smoke": {
+    "duplicates_removed": 1,
+    "event_time_after_source": true,
+    "history_written": 1,
+    "job_plan_operators": 7,
+    "mode": "streaming",
+    "online_updates_positive": true,
+    "release_sha": "b42bc50b3de3f41b462ba5358b2a3d12c5617271"
+  },
+  "verdict": "PASS"
+}

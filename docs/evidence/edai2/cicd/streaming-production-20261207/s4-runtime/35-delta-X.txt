@@ -1,0 +1,9 @@
+delta user_behavior: 1 row(s) at (8aa635c5, 2026-12-06T19:34:00.637570+00:00), table version 00000000000000000008
+delta user_behavior: 9/9 features equal
+delta account_behavior: 1 row(s) at (0a9396ae, 2026-12-06T19:34:00.637570+00:00), table version 00000000000000000008
+delta account_behavior: 10/10 features equal
+delta device_behavior: 1 row(s) at (d85209ae, 2026-12-06T19:34:00.637570+00:00), table version 00000000000000000008
+delta device_behavior: 5/5 features equal
+delta merchant_behavior: 1 row(s) at (e9da3135, 2026-12-06T19:34:00.637570+00:00), table version 00000000000000000008
+delta merchant_behavior: 7/7 features equal
+VERIFY_PASS

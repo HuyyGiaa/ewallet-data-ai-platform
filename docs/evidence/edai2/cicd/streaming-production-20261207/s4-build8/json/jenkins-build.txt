@@ -1,0 +1,6 @@
+job_name=edai2-cd-streaming
+build_number=8
+build_url=http://jenkins.ewallet-ci.svc.cluster.local:8080/job/edai2-cd-streaming/8/
+build_tag=jenkins-edai2-cd-streaming-8
+git_sha=b42bc50b3de3f41b462ba5358b2a3d12c5617271
+triggered_by=admin

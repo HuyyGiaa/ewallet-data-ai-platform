@@ -1,0 +1,16 @@
+[19:42:10] cluster up on p2c-remediation/flink-block-a:unshaded (free slots 4, flink 1.19.1)
+[19:42:12] topics ready
+job=c6e51b7175139bb0767ba59c08ca90fc
+commit 1 -> latest version 1 | exceptions: 0  | checkpoint files: 0
+commit 2 -> latest version 2 | exceptions: 0  | checkpoint files: 0
+commit 3 -> latest version 3 | exceptions: 0  | checkpoint files: 0
+commit 4 -> latest version 4 | exceptions: 0  | checkpoint files: 0
+commit 5 -> latest version 5 | exceptions: 0  | checkpoint files: 0
+commit 6 -> latest version 6 | exceptions: 0  | checkpoint files: 0
+commit 7 -> latest version 7 | exceptions: 0  | checkpoint files: 0
+commit 8 -> latest version 8 | exceptions: 0  | checkpoint files: 0
+commit 9 -> latest version 9 | exceptions: 0  | checkpoint files: 0
+commit 10 -> latest version 10 | exceptions: 1 java.lang.NoClassDefFoundError Caused by: java.lang.ClassNotFoundException: scala.jdk.CollectionConverters$ | checkpoint files: 0
+commit 11 -> latest version 11 | exceptions: 1 java.lang.NoClassDefFoundError Caused by: java.lang.ClassNotFoundException: scala.jdk.CollectionConverters$ | checkpoint files: 0
+commit 12 -> latest version 12 | exceptions: 1 java.lang.NoClassDefFoundError Caused by: java.lang.ClassNotFoundException: scala.jdk.CollectionConverters$ | checkpoint files: 0
+{"commits": 13, "last_version": 12, "files": 12, "rows": 12, "distinct_tx": 12, "txn_tail": [["53180668-089", 10], ["53180668-089", 11], ["53180668-089", 12]], "operations": ["CREATE TABLE", "STREAMING UPDATE"]}
