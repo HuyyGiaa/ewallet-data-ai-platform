@@ -15,7 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 F9_IMAGE = (
     "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/"
     "ewallet-platform/f9-kfp-runtime@sha256:"
-    "2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9"
+    "45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc"
 )
 MLFLOW_IMAGE = (
     "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/"
