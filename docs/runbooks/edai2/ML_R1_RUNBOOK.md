@@ -690,6 +690,49 @@ Final state: router `fraud-production` HGB 100 / RF 0, Fraud API rev 16. Limitat
 predictor (`EWALLET_MODEL_VERSION=1`); it is used only if the router ConfigMap is removed or the rollout is undone past rev 8 —
 use `rollback`, never `ml_ab.sh remove`, to leave production.
 
+### 6.14 Isolated RF/HGB A/B beside production, metric reconciliation, metrics replay
+
+Production (`fraud-api`, ConfigMap `fraud-api-ab`, experiment `fraud-production`, HGB 100 / RF 0) is never written. The
+experiment runs `fraud-api-exp` in `ml-platform` (same digest-pinned image as production, own router ConfigMap, own
+experiment ID and salt, pods not selected by the production Service or KEDA); every object carries
+`ewallet.io/temporary=ml-ab-isolated`. Prometheus scrapes it as `fraud-api-exp-pods` when the `llm-agent` values enable
+`observabilityStack.mlPlatform.experimentApi` (and `kserveArms` for the RF/HGB predictors); the A/B dashboard is then shipped.
+
+```bash
+C=gke_ewallet-data-ai-platform-hg26_asia-southeast1-b_ewallet-dev; X="EXP_APPROVED=yes KUBE_CONTEXT=$C"
+P=ai_platform/inference/.venv/bin/python
+# render the stage configs with a NEW experiment ID and salt (never fraud-production / p5-production-1)
+$P -m ops.experiments.ml_ab_stage render --stage CANARY --pair $A/ab_pair.json --experiment-id <id> --salt <salt> \
+  --control-url http://fraud-detector-rf-predictor.fraud-serving.svc.cluster.local \
+  --candidate-url http://fraud-detector-hgb-predictor.fraud-serving.svc.cluster.local --output $A/experiment-CANARY.json
+eval $X scripts/experiments/ml_ab_incluster.sh up
+eval $X scripts/experiments/ml_ab_isolated.sh up $A/experiment-CANARY.json $A/canary   # check → apply; exit 3 if not isolated
+# warm-up (separate directory, outside the window), wait 35 s for a scrape, then the stage window
+eval $X FRAUD_URL=http://fraud-api-exp.ml-platform.svc.cluster.local/v1/fraud/predict TRAFFIC_REPEAT=6 \
+  scripts/experiments/ml_ab_incluster.sh traffic <entities.jsonl> $A/experiment-CANARY.json $A/canary
+KUBE_CONTEXT=$C $P -m ops.experiments.metrics_reconcile --requests $A/canary/experiment-CANARY/requests.jsonl \
+  --experiment <id> --job fraud-api-exp-pods --start <window start> --end <window end> --out $A/canary/reconcile.json
+# observe/decide as in 6.8; AB: ml_ab_isolated.sh stage $A/experiment-AB.json $A/ab50 (fresh pod: counters start at 0)
+eval $X scripts/experiments/ml_ab_isolated.sh down $A/ab50 && eval $X scripts/experiments/ml_ab_incluster.sh down
+```
+
+`ml_ab_isolated.sh` fails when the production `fraud-api` generation changes during `up`/`stage`/`down`. `metrics_reconcile`
+requires exact equality of the counter increase per (assigned arm, served arm, version, fallback, outcome) with the raw log, no
+counter reset in the window, and server-side p95 not above the bucket holding the client p95. Requests are repeated per user
+(6 per user on 1,852 users): counts are repetitions, not independent samples; no quality metric comes from this traffic.
+
+Metrics after sleep: Prometheus keeps its TSDB in an emptyDir, so export it before `plan-sleep` and replay it locally:
+
+```bash
+KUBE_CONTEXT=$C scripts/observability/metrics_evidence.sh export $E/08-metrics-export   # cluster awake
+scripts/observability/metrics_evidence.sh replay $E/08-metrics-export   # Grafana http://127.0.0.1:13000 (anonymous Viewer)
+scripts/observability/metrics_evidence.sh stop
+```
+
+The replay serves the recorded samples only (no scrape job); set the Grafana time range to the recorded UTC windows. The
+"in range" panels take the counter at the range end minus its value at the range start: start the range after the warm-up's
+last scrape and end it about one minute after the last request (the last scrape lags up to 15 s).
+
 ## 7. Official documents that are out of date (owner review; not edited)
 
 `docs/edai1/` and `docs/edai2/` are owner-verified documents and were not changed. After the Final Evidence Campaign the owner
