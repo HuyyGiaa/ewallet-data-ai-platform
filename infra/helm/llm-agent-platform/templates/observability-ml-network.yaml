@@ -1,11 +1,21 @@
 {{- if and .Values.observabilityStack.enabled .Values.observabilityStack.mlPlatform.enabled }}
 {{- $namespace := .Values.namespace.name }}
-{{- range $flow := list
+{{- $flows := list
       (dict "name" "prometheus-to-fraud-api" "local" "observability-prometheus" "peerNamespace" "ml-platform" "peerLabels" (dict "app.kubernetes.io/name" "fraud-api") "port" 8080)
       (dict "name" "prometheus-to-kserve" "local" "observability-prometheus" "peerNamespace" "fraud-serving" "peerLabels" (dict "serving.kserve.io/inferenceservice" "fraud-detector") "port" 8080)
       (dict "name" "otel-to-mlflow" "local" "otel-collector" "peerNamespace" "ml-platform" "peerLabels" (dict "app.kubernetes.io/name" "mlflow") "port" 5000)
       (dict "name" "otel-to-kfp" "local" "otel-collector" "peerNamespace" "kubeflow" "peerLabels" (dict "app" "ml-pipeline") "port" 8888)
 }}
+{{- /* Opt-in scrape paths of observability-stack.yaml: per-arm predictors and the isolated experiment API. */}}
+{{- range $isvc, $target := (dig "kserveArms" dict .Values.observabilityStack.mlPlatform) }}
+{{- $flows = append $flows (dict "name" (printf "prometheus-to-%s" $isvc) "local" "observability-prometheus" "peerNamespace" "fraud-serving" "peerLabels" (dict "serving.kserve.io/inferenceservice" $isvc) "port" 8080) }}
+{{- end }}
+{{- with (dig "experimentApi" dict .Values.observabilityStack.mlPlatform) }}
+{{- if .enabled }}
+{{- $flows = append $flows (dict "name" "prometheus-to-fraud-api-exp" "local" "observability-prometheus" "peerNamespace" "ml-platform" "peerLabels" .podLabels "port" 8080) }}
+{{- end }}
+{{- end }}
+{{- range $flow := $flows }}
 {{- $local := index $.Values.networkFlows.workloads $flow.local }}
 ---
 apiVersion: networking.k8s.io/v1

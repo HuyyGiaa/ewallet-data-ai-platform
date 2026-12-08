@@ -22,7 +22,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (outcome) (rate(fraud_inference_requests_total{job=\"fraud-api\"}[1m]))",
+          "expr": "sum by (outcome) (rate(fraud_inference_requests_total{job=\"fraud-api-pods\"}[1m]))",
           "legendFormat": "{{outcome}}"
         }
       ],
@@ -42,7 +42,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(fraud_inference_requests_total{job=\"fraud-api\"}[$__range]))"
+          "expr": "sum(increase(fraud_inference_requests_total{job=\"fraud-api-pods\"}[$__range]))"
         }
       ]
     },
@@ -55,7 +55,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(fraud_inference_requests_total{job=\"fraud-api\",outcome=\"error\"}[$__range]))"
+          "expr": "sum(increase(fraud_inference_requests_total{job=\"fraud-api-pods\",outcome=\"error\"}[$__range]))"
         }
       ]
     },
@@ -67,7 +67,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (outcome) (rate(fraud_inference_requests_total[5m]))"
+          "expr": "sum by (outcome) (rate(fraud_inference_requests_total{job=\"fraud-api-pods\"}[5m]))"
         }
       ]
     },
@@ -79,7 +79,13 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, backend, operation) (rate(ewallet_backend_client_latency_seconds_bucket[5m])))"
+          "expr": "histogram_quantile(0.95, sum by (le, job, backend, operation) (rate(backend_client_latency_seconds_bucket{job=~\"fraud-api-pods|feature-api-pods\"}[5m])))",
+          "legendFormat": "{{job}} {{backend}} {{operation}}"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, backend, operation) (rate(ewallet_backend_client_latency_seconds_bucket[5m])))",
+          "legendFormat": "agent tools {{backend}} {{operation}}"
         }
       ]
     },
@@ -91,7 +97,13 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (backend, operation) (rate(ewallet_backend_client_requests_total{outcome=\"error\"}[5m]))"
+          "expr": "sum by (job, backend, operation) (rate(backend_client_requests_total{job=~\"fraud-api-pods|feature-api-pods\",outcome=\"error\"}[5m]))",
+          "legendFormat": "{{job}} {{backend}} {{operation}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (backend, operation) (rate(ewallet_backend_client_requests_total{outcome=\"error\"}[5m]))",
+          "legendFormat": "agent tools {{backend}} {{operation}}"
         }
       ]
     },
@@ -103,7 +115,13 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(ewallet_feast_feature_freshness_seconds_bucket[5m])))"
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(feast_feature_freshness_seconds_bucket{job=\"fraud-api-pods\"}[5m])))",
+          "legendFormat": "fraud-api"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(ewallet_feast_feature_freshness_seconds_bucket[5m])))",
+          "legendFormat": "agent tools"
         }
       ]
     },

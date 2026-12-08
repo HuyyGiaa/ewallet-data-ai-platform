@@ -109,6 +109,23 @@ data:
       - job_name: kserve-fraud-detector
         metrics_path: /metrics
         static_configs: [{targets: [{{ $s.mlPlatform.kserveMetricsTarget | quote }}]}]
+      {{- /* Opt-in, read with defaults so existing renders are unchanged. One job per
+      model-version predictor (the legacy job above scrapes only v1); `isvc` names the
+      InferenceService, so its request_predict_seconds can be told apart. */}}
+      {{- range $isvc, $target := (dig "kserveArms" dict $s.mlPlatform) }}
+      - job_name: kserve-{{ $isvc }}
+        metrics_path: /metrics
+        static_configs: [{targets: [{{ $target | quote }}], labels: {isvc: {{ $isvc | quote }}}}]
+      {{- end }}
+      {{- with (dig "experimentApi" dict $s.mlPlatform) }}
+      {{- if .enabled }}
+      # Isolated experiment Fraud API, one target per pod; no target while it is not deployed.
+      - job_name: {{ .job }}
+        scrape_interval: 15s
+        metrics_path: /metrics
+        dns_sd_configs: [{names: [{{ .host | quote }}], type: A, port: 8080, refresh_interval: 15s}]
+      {{- end }}
+      {{- end }}
       {{- end }}
       {{- if and .Values.llmd.enabled (eq .Values.llmd.mode "standalone") }}
       - job_name: llmd-epp

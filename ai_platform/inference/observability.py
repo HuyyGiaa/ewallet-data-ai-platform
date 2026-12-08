@@ -9,6 +9,19 @@ import logging
 import time
 from typing import Iterator, Mapping, Protocol
 
+# Histogram boundaries in seconds. Without them OpenTelemetry uses 0, 5, 10, 25 ... 10000,
+# which assume milliseconds: every request under 5 s then falls into one bucket and
+# histogram_quantile(0.95, ...) reads about 4.75 s whatever the real latency.
+LATENCY_BUCKETS_SECONDS = (
+    0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0, 30.0,
+)
+# Feature age ranges from seconds (streaming) to days (batch windows).
+FRESHNESS_BUCKETS_SECONDS = (
+    1.0, 10.0, 60.0, 300.0, 900.0, 1800.0, 3600.0, 7200.0, 21600.0, 43200.0,
+    86400.0, 172800.0, 604800.0, 2592000.0,
+)
+
+
 class TelemetryHooks(Protocol):
     def request(self, *, correlation_id: str): ...
 
@@ -76,10 +89,14 @@ class OpenTelemetryBackendTelemetry:
         meter = metrics.get_meter("ewallet.ml_backends")
         self._requests = meter.create_counter("backend_client_requests_total")
         self._latency = meter.create_histogram(
-            "backend_client_latency_seconds", unit="s"
+            "backend_client_latency_seconds",
+            unit="s",
+            explicit_bucket_boundaries_advisory=LATENCY_BUCKETS_SECONDS,
         )
         self._freshness = meter.create_histogram(
-            "feast_feature_freshness_seconds", unit="s"
+            "feast_feature_freshness_seconds",
+            unit="s",
+            explicit_bucket_boundaries_advisory=FRESHNESS_BUCKETS_SECONDS,
         )
 
     @contextmanager
@@ -138,7 +155,9 @@ class OpenTelemetryHooks:
             "fraud_inference_active_requests"
         )
         self._latency = meter.create_histogram(
-            "fraud_inference_stage_latency_seconds", unit="s"
+            "fraud_inference_stage_latency_seconds",
+            unit="s",
+            explicit_bucket_boundaries_advisory=LATENCY_BUCKETS_SECONDS,
         )
 
     @contextmanager
