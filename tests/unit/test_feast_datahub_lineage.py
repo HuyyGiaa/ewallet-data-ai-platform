@@ -135,3 +135,83 @@ class FeastLineageTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+CANONICAL_ROOT = "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse-v2/features"
+VERSIONS = {view: 8 for view in FEATURE_SPECS}
+
+
+def canonical_provenance() -> dict[str, object]:
+    """FS-01 provenance: the canonical Delta tables read in place."""
+
+    value = copy.deepcopy(provenance())
+    value.update(source_kind="canonical", attested_delta_versions=dict(VERSIONS))
+    value["request"].update(
+        source_kind="canonical",
+        feature_run_id="canonical-delta",
+        feast_snapshot_id="canonical-delta",
+        snapshot_root=CANONICAL_ROOT,
+        registry_uri="redis-state://rehearsal-online/online-r1",
+    )
+    return value
+
+
+def gcs(uri: str) -> str:
+    return f"urn:li:dataset:(urn:li:dataPlatform:gcs,{uri},PROD)"
+
+
+class CanonicalFeastLineageTest(unittest.TestCase):
+    def test_inputs_are_the_four_canonical_delta_tables(self) -> None:
+        plan = build_plan(canonical_provenance())
+        tables = {view: gcs(f"{CANONICAL_ROOT}/{spec['table']}") for view, spec in FEATURE_SPECS.items()}
+        self.assertEqual(sorted(tables.values()), plan["jobs"][0]["inputs"])
+        self.assertNotIn("offline/snapshots", repr(plan))
+        self.assertEqual(4, len(plan["dataset_lineage"]))
+        for edge in plan["dataset_lineage"]:
+            view = edge["downstream"].split("/")[-1].split(",")[0]
+            self.assertEqual([tables[view]], edge["upstreams"])
+            self.assertIn(f"feast://rehearsal-online/rehearsal-5gb-v1/online-r1/{view}", edge["downstream"])
+
+    def test_job_metadata_carries_the_dagrun_and_attested_versions(self) -> None:
+        records = aspect_records(build_plan(canonical_provenance()))
+        job = next(payload for _, aspect, payload in records if aspect == "dataJobInfo")["customProperties"]
+        self.assertEqual("manual__2026-11-11T00:00:00+00:00", job["dag_run_id"])
+        self.assertEqual("canonical", job["source_kind"])
+        self.assertEqual(CANONICAL_ROOT, job["source_root"])
+        self.assertEqual(
+            "account_behavior=8,device_behavior=8,merchant_behavior=8,user_behavior=8",
+            job["attested_delta_versions"],
+        )
+
+    def test_canonical_publish_requires_equal_readback(self) -> None:
+        plan = build_plan(canonical_provenance())
+        result = publish_with_readback(plan, MemoryAdapter())
+        self.assertEqual(len(aspect_records(plan)), result["published"])
+        with self.assertRaisesRegex(RuntimeError, "readback mismatch"):
+            publish_with_readback(plan, MemoryAdapter(corrupt=True))
+
+    def test_dry_run_renders_before_versions_are_attested(self) -> None:
+        value = canonical_provenance()
+        value.update(outcome="DRY_RUN", window_decision=None, attested_delta_versions=None)
+        job = build_plan(value)["jobs"][0]["job_custom_properties"]
+        self.assertEqual("", job["attested_delta_versions"])
+
+    def test_missing_or_malformed_canonical_identity_fails_closed(self) -> None:
+        for mutate in (
+            lambda value: value.pop("attested_delta_versions"),
+            lambda value: value["attested_delta_versions"].pop("user_behavior"),
+            lambda value: value["attested_delta_versions"].update(user_behavior="8"),
+            lambda value: value["attested_delta_versions"].update(user_behavior=True),
+            lambda value: value["request"].update(snapshot_root=provenance()["request"]["snapshot_root"]),
+            lambda value: value.pop("source_kind"),
+            lambda value: value["request"].update(source_kind="snapshot"),
+        ):
+            value = canonical_provenance()
+            mutate(value)
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                build_plan(value)
+
+    def test_snapshot_plans_are_unchanged(self) -> None:
+        job = build_plan(provenance())["jobs"][0]["job_custom_properties"]
+        self.assertFalse({"source_kind", "source_root", "attested_delta_versions"} & set(job))
+        self.assertIn("/features/offline/snapshots/", repr(build_plan(provenance())["jobs"][0]["inputs"]))

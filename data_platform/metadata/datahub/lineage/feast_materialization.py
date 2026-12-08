@@ -33,7 +33,12 @@ def _job_urn(dag_id: str) -> str:
 
 
 def build_plan(provenance: dict[str, Any]) -> dict[str, Any]:
-    """Build four exact Offline-to-Online edges from ``07-provenance.json``."""
+    """Build four exact Offline-to-Online edges from ``07-provenance.json``.
+
+    The offline inputs are the Parquet snapshot tables, or for a canonical run
+    (``source_kind=canonical``) the canonical Delta tables under
+    ``lakehouse-v2/features``.
+    """
 
     if provenance.get("schema_version") != "feast-incremental-provenance-v1":
         raise ValueError("unknown Feast provenance schema")
@@ -62,12 +67,28 @@ def build_plan(provenance: dict[str, Any]) -> dict[str, Any]:
     if not airflow.get("dag_id") or not airflow.get("run_id"):
         raise ValueError("Airflow DagRun identity is incomplete")
     storage = resolve_storage_context(str(request["dataset_version"]), str(request["bucket"]))
-    expected_root = (
-        f"gs://{storage.data_bucket}/features/offline/snapshots/"
-        f"{request['dataset_version']}/{request['feature_run_id']}/{request['feast_snapshot_id']}"
-    )
+    # FS-01: a canonical run reads the DP3 Delta tables in place, so its offline
+    # inputs are those tables (the same gs:// URNs as the batch lineage), and the
+    # Delta versions the run attested are part of the job metadata.
+    canonical = provenance.get("source_kind") == "canonical"
+    if canonical != (request.get("source_kind") == "canonical"):
+        raise ValueError("provenance and request disagree on the source kind")
+    if canonical:
+        expected_root = f"gs://{storage.data_bucket}/lakehouse-v2/features"
+    else:
+        expected_root = (
+            f"gs://{storage.data_bucket}/features/offline/snapshots/"
+            f"{request['dataset_version']}/{request['feature_run_id']}/{request['feast_snapshot_id']}"
+        )
     if request["snapshot_root"] != expected_root:
         raise ValueError("snapshot root does not match the current dataset identity")
+    versions = provenance.get("attested_delta_versions")
+    if canonical and outcome != "DRY_RUN" and (
+        not isinstance(versions, dict)
+        or sorted(versions) != sorted(FEATURE_SPECS)
+        or any(isinstance(item, bool) or not isinstance(item, int) or item < 0 for item in versions.values())
+    ):
+        raise ValueError("canonical provenance needs one attested Delta version per FeatureView")
     window_id = str(provenance.get("window_id", ""))
     if len(window_id) != 12:
         raise ValueError("provenance window_id is invalid")
@@ -127,6 +148,14 @@ def build_plan(provenance: dict[str, Any]) -> dict[str, Any]:
             "materialized_views": ",".join(sorted(affected_views)),
         },
     }
+    if canonical:
+        job["job_custom_properties"].update(
+            source_kind="canonical",
+            source_root=expected_root,
+            attested_delta_versions=",".join(
+                f"{view}={versions[view]}" for view in sorted(versions)
+            ) if isinstance(versions, dict) else "",
+        )
     return {
         "platform": "airflow",
         "environment": ENVIRONMENT,

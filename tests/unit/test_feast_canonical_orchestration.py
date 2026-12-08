@@ -34,6 +34,12 @@ from ops.mlops.feast_incremental import (
     context_from_environment,
     run_stage,
 )
+from data_platform.metadata.datahub.lineage.feast_materialization import (
+    build_plan,
+    publish_with_readback,
+    result_document,
+)
+from tests.unit.test_feast_datahub_lineage import MemoryAdapter
 from tests.unit.test_feast_incremental_plan import parity
 
 UTC = timezone.utc
@@ -228,10 +234,29 @@ class CanonicalCluster:
         return f"kind: Job\nname: {name}\nargs: {arguments}\n"
 
 
+class InMemoryLineagePublisher:
+    """The real lineage plan and semantic readback, against an in-memory DataHub."""
+
+    def __init__(self):
+        self.adapter, self.plans = MemoryAdapter(), []
+
+    def publish(self, context, provenance):
+        plan = build_plan(json.loads(json.dumps(provenance)))
+        self.plans.append(plan)
+        published = publish_with_readback(plan, self.adapter) if context.execute else None
+        return result_document(plan, published)
+
+
 class CanonicalWorkflowTest(unittest.TestCase):
     def setUp(self):
+        from unittest import mock
+
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
+        # Airflow sets the DAG id for every task (feast_task_environment); provenance needs it.
+        environment = mock.patch.dict("os.environ", {"C1_AIRFLOW_DAG_ID": "feast_incremental_materialization"})
+        environment.start()
+        self.addCleanup(environment.stop)
 
     def context(self, execute=True, **overrides):
         values = {**ENVIRONMENT, "C1_EVIDENCE_ROOT": self.temporary.name, **overrides}
@@ -240,19 +265,24 @@ class CanonicalWorkflowTest(unittest.TestCase):
             values.update(C1_MODE="execute", C1_APPROVAL=base.expected_approval)
         return context_from_environment(values)
 
-    def run_all(self, context, cluster, stages=STAGES):
-        return [run_stage(stage, context, cluster, None) for stage in stages]
+    def run_all(self, context, cluster, stages=STAGES, publisher=None):
+        self.publisher = publisher or InMemoryLineagePublisher()
+        return [run_stage(stage, context, cluster, None, self.publisher) for stage in stages]
 
     def test_execute_runs_the_eight_stages_against_canonical_delta(self):
         context = self.context()
         cluster = CanonicalCluster(context)
         results = self.run_all(context, cluster)
-        self.assertEqual(["PASS"] * 7 + ["SKIPPED"], [r["status"] for r in results])
+        self.assertEqual(["PASS"] * 8, [r["status"] for r in results])
         self.assertEqual(["inspect", "state", "materialize", "state", "parity"], cluster.calls)
         provenance = results[-2]
         self.assertEqual(("canonical", VERSIONS), (provenance["source_kind"], provenance["attested_delta_versions"]))
         self.assertEqual("NEW_WINDOW", provenance["outcome"])
-        self.assertIn("FS-06", results[-1]["reason"])
+        lineage, plan = results[-1], self.publisher.plans[-1]
+        self.assertEqual(("PASS", 0), (lineage["verification_status"], lineage["semantic_readback"]["mismatches"]))
+        self.assertEqual(4, len(plan["dataset_lineage"]))
+        self.assertTrue(all("/lakehouse-v2/features/feat_" in urn for urn in plan["jobs"][0]["inputs"]))
+        self.assertEqual(context.run_id, plan["jobs"][0]["job_custom_properties"]["dag_run_id"])
 
     def test_jobs_receive_the_request_and_the_attested_versions(self):
         context = self.context()
@@ -296,6 +326,25 @@ class CanonicalWorkflowTest(unittest.TestCase):
         self.assertEqual("COMPLETED", results[2]["decision"]["state"])
         self.assertEqual("SKIPPED", results[3]["status"])
         self.assertNotIn("materialize", cluster.calls)
+        self.assertEqual("SKIPPED", results[-1]["verification_status"])
+        self.assertIn("no new materialization lineage", results[-1]["reason"])
+        self.assertEqual([], self.publisher.plans)
+
+    def test_datahub_without_gms_reports_disabled_not_pass(self):
+        from unittest import mock
+
+        from ops.mlops.feast_incremental import UvDataHubPublisher
+
+        context = self.context()
+        with mock.patch.dict("os.environ", {"DATAHUB_GMS_URL": ""}):
+            results = self.run_all(context, CanonicalCluster(context), publisher=UvDataHubPublisher())
+        self.assertEqual(("DISABLED", "DISABLED"), (results[-1]["status"], results[-1]["verification_status"]))
+
+    def test_dry_run_renders_the_canonical_lineage_plan(self):
+        context = self.context(execute=False)
+        results = self.run_all(context, CanonicalCluster(context))
+        self.assertEqual("DRY_RUN", results[-1]["verification_status"])
+        self.assertTrue(all("/lakehouse-v2/features/feat_" in urn for urn in self.publisher.plans[-1]["jobs"][0]["inputs"]))
 
     def test_a_second_dag_run_reads_live_state_not_the_first_runs_jobs(self):
         # GKE FS-01 finding: read-only Job names were window-scoped, so a replay of the

@@ -18,8 +18,8 @@ matching approval token renders the Job manifests and changes nothing.
 canonical Delta tables in place through ``ops.mlops.canonical_materialization``:
 ``source`` attests one Delta version per table with a read-only ``inspect`` Job,
 progress is the state record of the claimed verification database, the first
-load is the explicit ``C1_INITIAL_START`` window, and DataHub publication is
-skipped (no canonical-path lineage, FS-06).
+load is the explicit ``C1_INITIAL_START`` window, and DataHub lineage names the
+canonical Delta tables as the offline inputs.
 """
 
 from __future__ import annotations
@@ -704,20 +704,6 @@ def stage_datahub(
     """Publish the genuine materialization lineage and verify every aspect."""
 
     provenance = _load(context, "provenance")
-    if context.request.canonical:
-        return _write(
-            context,
-            "datahub",
-            {
-                "status": SKIPPED,
-                "verification_status": SKIPPED,
-                "reason": "canonical-source DataHub lineage is not implemented (FS-06); "
-                          "the provenance record is the lineage evidence",
-                "dag_run_id": provenance["airflow"]["run_id"],
-                "published_urns": [],
-                "aspect_results": [],
-            },
-        )
     if context.execute and provenance.get("outcome") in {
         WindowState.COMPLETED.value,
         WindowState.NO_NEW_DATA.value,

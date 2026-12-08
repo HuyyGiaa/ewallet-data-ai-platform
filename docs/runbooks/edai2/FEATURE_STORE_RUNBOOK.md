@@ -375,7 +375,11 @@ What the stages do in this mode:
   - since the recorded progress, a commit removed rows or added rows at or before
     `materialized_end` (`HISTORICAL_CORRECTIONS_PENDING`). A DP3 correction reaches
     Redis only through OnlineCorrections, or through a fresh verification database.
-- `datahub` is `SKIPPED`, because there is no canonical-path lineage (FS-06).
+- `datahub` publishes four edges, from each canonical Delta table
+  (`gs://<bucket>/lakehouse-v2/features/feat_*`) through `materialize_window` to its
+  Feast Online FeatureView. The job metadata carries the attested Delta versions, and
+  every aspect is read back. As in snapshot mode, a `COMPLETED` or `NO_NEW_DATA` run is
+  `SKIPPED`, and without `DATAHUB_GMS_URL` the stage reports `DISABLED`.
 
 The streaming cutover is the P1 feature-state `T0`. Feature Writer rows lie at or
 after it and are never loaded by this DAG.
