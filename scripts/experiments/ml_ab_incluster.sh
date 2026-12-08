@@ -10,7 +10,7 @@
 #   ml_ab_incluster.sh oracle-collect <entities.jsonl> <limit> <out.jsonl>    # serving_oracle collect
 #   ml_ab_incluster.sh down
 #
-# Env: KUBE_CONTEXT (required), EXP_APPROVED=yes, TRAFFIC_REPEAT (default 2),
+# Env: KUBE_CONTEXT (required), EXP_APPROVED=yes, FRAUD_URL (default: production fraud-api), TRAFFIC_REPEAT (default 2),
 #      TRAFFIC_WORKERS (default 1), REFIT_WORKERS (default 8).
 # The run is detached inside the pod and polled with short execs, so a dropped exec
 # stream does not lose the run. Output: <evidence-dir>/<config name>/{requests.jsonl,summary.json}.
@@ -26,7 +26,8 @@ retry() {  # retry <command...>: the laptop link to the API server can reset; sh
   for attempt in 1 2 3 4 5 6; do "$@" && return 0; sleep $((attempt * 5)); done
   return 1
 }
-fraud_url=http://fraud-api.ml-platform.svc.cluster.local/v1/fraud/predict
+# FRAUD_URL selects another router, e.g. the isolated experiment (ml_ab_isolated.sh).
+fraud_url=${FRAUD_URL:-http://fraud-api.ml-platform.svc.cluster.local/v1/fraud/predict}
 feature_url=http://feature-api.ml-platform.svc.cluster.local
 
 push() {  # push <local file> <pod path>, verified by sha256

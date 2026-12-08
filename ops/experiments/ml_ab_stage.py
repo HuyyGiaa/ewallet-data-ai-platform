@@ -159,6 +159,8 @@ def main(argv: list[str] | None = None) -> int:
     render_parser.add_argument("--control-url", required=True)
     render_parser.add_argument("--candidate-url", required=True)
     render_parser.add_argument("--output", type=Path, required=True)
+    render_parser.add_argument("--experiment-id", default="ml-ab-rf-hgb", help="a new ID gives an independent split")
+    render_parser.add_argument("--salt", default="p4-rf-hgb-1")
     observe_parser = commands.add_parser("observe")
     observe_parser.add_argument("--pair", type=Path, required=True)
     observe_parser.add_argument("--config", type=Path, required=True, help="rendered experiment.json of the stage")
@@ -171,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "render":
         config = render(args.stage, json.loads(args.pair.read_text()), control_url=args.control_url,
-                        candidate_url=args.candidate_url)
+                        candidate_url=args.candidate_url, experiment_id=args.experiment_id, salt=args.salt)
         args.output.write_text(json.dumps(config, indent=2) + "\n")
         print(json.dumps({"stage": args.stage, "weights": STAGE_WEIGHTS[args.stage]}))
         return 0
