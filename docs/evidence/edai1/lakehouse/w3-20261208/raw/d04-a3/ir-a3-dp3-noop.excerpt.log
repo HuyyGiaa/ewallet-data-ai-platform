@@ -1,0 +1,5 @@
+# SANITIZED EXCERPT of ir-a3-dp3-noop.log (original sha256 1e264c65d6bfe911…, kept in the operator's evidence archive).
+# Only gate results, stage results, dry-run/submission status and errors are kept; local paths are replaced by <repo>, <home>, <staging>.
+2026-12-04 11:34:54,262 | INFO     | stage dp3 incremental complete: {'reason': 'no transaction or device changes'}
+{"details": {"reason": "no transaction or device changes"}, "mode": "incremental", "output_versions": {"features.feat_account_behavior": 2, "features.feat_device_behavior": 2, "features.feat_merchant_behavior": 1, "features.feat_user_behavior": 2}, "skipped": true, "source_versions": {"silver.devices": 0, "silver.transactions": 1}, "stage": "dp3"}
+Dataproc batch ir-a3-dp3-noop SUCCEEDED

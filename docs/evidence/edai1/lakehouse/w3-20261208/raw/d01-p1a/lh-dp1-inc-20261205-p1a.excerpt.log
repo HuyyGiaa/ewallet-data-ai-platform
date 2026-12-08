@@ -1,0 +1,5 @@
+# SANITIZED EXCERPT of 02-dp1.log (original sha256 1e47a9692e1e314c…, kept in the operator's evidence archive).
+# Only gate results, stage results, dry-run/submission status and errors are kept; local paths are replaced by <repo>, <home>, <staging>.
+2026-12-05 14:23:38,381 | INFO     | stage dp1 incremental complete: {'bronze.transactions.cdc_duplicates_skipped': 0, 'bronze.transactions.appended_rows': 2}
+{"details": {"bronze.transactions.appended_rows": 2, "bronze.transactions.cdc_duplicates_skipped": 0}, "mode": "incremental", "output_versions": {"bronze.transactions": 1}, "skipped": false, "source_versions": {"bronze.accounts_cdc": null, "bronze.balance_snapshots_cdc": null, "bronze.devices_cdc": null, "bronze.fraud_labels_cdc": null, "bronze.login_events_cdc": null, "bronze.merchant_history_cdc": null, "bronze.merchants_cdc": null, "bronze.transactions_cdc": 1, "bronze.users_cdc": null}, "stage": "dp1"}
+Dataproc batch lh-dp1-inc-20261205-p1a SUCCEEDED

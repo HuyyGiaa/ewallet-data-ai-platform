@@ -1,0 +1,5 @@
+# SANITIZED EXCERPT of ir-a3-dp1-inc.log (original sha256 0988955f7a75d38d…, kept in the operator's evidence archive).
+# Only gate results, stage results, dry-run/submission status and errors are kept; local paths are replaced by <repo>, <home>, <staging>.
+2026-12-04 10:36:51,524 | INFO     | stage dp1 incremental complete: {'bronze.transactions.appended_rows': 210, 'bronze.fraud_labels.appended_rows': 203}
+{"details": {"bronze.fraud_labels.appended_rows": 203, "bronze.transactions.appended_rows": 210}, "mode": "incremental", "output_versions": {"bronze.fraud_labels": 1, "bronze.transactions": 1}, "skipped": false, "source_versions": {"bronze.accounts_cdc": null, "bronze.balance_snapshots_cdc": null, "bronze.devices_cdc": null, "bronze.fraud_labels_cdc": 0, "bronze.login_events_cdc": null, "bronze.merchant_history_cdc": null, "bronze.merchants_cdc": null, "bronze.transactions_cdc": 0, "bronze.users_cdc": null}, "stage": "dp1"}
+Dataproc batch ir-a3-dp1-inc SUCCEEDED

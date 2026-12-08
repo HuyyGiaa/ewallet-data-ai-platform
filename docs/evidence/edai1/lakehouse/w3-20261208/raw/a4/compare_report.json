@@ -1,0 +1,422 @@
+{
+ "decimals": 6,
+ "left_root": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse-v2-a3-acceptance-ir20261204",
+ "only_in_left": [],
+ "only_in_right": [],
+ "pass": false,
+ "pit": {
+  "left": {
+   "pass": true,
+   "tables": {
+    "feat_account_behavior": {
+     "feature": "account_tx_count_1h",
+     "mismatches": 0,
+     "sampled": 18505
+    },
+    "feat_device_behavior": {
+     "feature": "device_tx_count_1h",
+     "mismatches": 0,
+     "sampled": 18569
+    },
+    "feat_merchant_behavior": {
+     "feature": "merchant_tx_count_1h",
+     "mismatches": 0,
+     "sampled": 7525
+    },
+    "feat_user_behavior": {
+     "feature": "user_tx_count_1h",
+     "mismatches": 0,
+     "sampled": 18580
+    }
+   }
+  },
+  "right": {
+   "pass": true,
+   "tables": {
+    "feat_account_behavior": {
+     "feature": "account_tx_count_1h",
+     "mismatches": 0,
+     "sampled": 18505
+    },
+    "feat_device_behavior": {
+     "feature": "device_tx_count_1h",
+     "mismatches": 0,
+     "sampled": 18569
+    },
+    "feat_merchant_behavior": {
+     "feature": "merchant_tx_count_1h",
+     "mismatches": 0,
+     "sampled": 7525
+    },
+    "feat_user_behavior": {
+     "feature": "user_tx_count_1h",
+     "mismatches": 0,
+     "sampled": 18580
+    }
+   }
+  }
+ },
+ "right_root": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse-v2-a4-reference-acceptance-ir20261204",
+ "scd2": {
+  "left": {
+   "pass": true,
+   "violations": {
+    "contiguous_intervals": 0,
+    "current_iff_open_end": 0,
+    "one_current_per_merchant": 0,
+    "positive_intervals": 0
+   }
+  },
+  "right": {
+   "pass": true,
+   "violations": {
+    "contiguous_intervals": 0,
+    "current_iff_open_end": 0,
+    "one_current_per_merchant": 0,
+    "positive_intervals": 0
+   }
+  }
+ },
+ "tables": {
+  "features.feat_account_behavior": {
+   "key": [
+    "account_id",
+    "event_timestamp"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 18599908,
+   "left_version": 4,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 18599908,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "features.feat_device_behavior": {
+   "key": [
+    "device_id",
+    "event_timestamp"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 18599915,
+   "left_version": 4,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 18599915,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "features.feat_merchant_behavior": {
+   "key": [
+    "merchant_id",
+    "event_timestamp"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 7439642,
+   "left_version": 2,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 7439642,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "features.feat_user_behavior": {
+   "key": [
+    "user_id",
+    "event_timestamp"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 18599908,
+   "left_version": 4,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 18599908,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "gold.dim_account": {
+   "key": [
+    "account_id"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 3137729,
+   "left_version": 0,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 3137729,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "gold.dim_date": {
+   "left_only": 0,
+   "left_rows": 152,
+   "left_version": 2,
+   "pass": true,
+   "right_only": 0,
+   "right_rows": 152,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "gold.dim_device": {
+   "key": [
+    "device_id"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 2662450,
+   "left_version": 0,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 2662450,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "gold.dim_merchant": {
+   "key": [
+    "merchant_id"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 55800,
+   "left_version": 0,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 55800,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "gold.dim_merchant_scd2": {
+   "key": [
+    "merchant_id",
+    "valid_from_ts"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 78294,
+   "left_version": 0,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 78294,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "gold.dim_user": {
+   "key": [
+    "user_id"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 2325000,
+   "left_version": 0,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 2325000,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "gold.fact_balance_snapshot": {
+   "left_only": 0,
+   "left_rows": 18106858,
+   "left_version": 0,
+   "pass": true,
+   "right_only": 0,
+   "right_rows": 18106858,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "gold.fact_login_events": {
+   "left_only": 0,
+   "left_rows": 18586786,
+   "left_version": 0,
+   "pass": true,
+   "right_only": 0,
+   "right_rows": 18586786,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "gold.fact_transactions": {
+   "key": [
+    "transaction_id"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 18600355,
+   "left_version": 2,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 18600355,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "gold.feat_user_90d": {
+   "left_only": 0,
+   "left_rows": 2325000,
+   "left_version": 2,
+   "pass": true,
+   "right_only": 0,
+   "right_rows": 2325000,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "gold.obt_transaction_enriched": {
+   "key": [
+    "transaction_id"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 18600355,
+   "left_version": 2,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 18600355,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "gold.opt_merchant_performance": {
+   "left_only": 1009,
+   "left_rows": 55800,
+   "left_version": 2,
+   "pass": false,
+   "right_only": 1009,
+   "right_rows": 55800,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "silver.accounts": {
+   "key": [
+    "account_id"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 3137729,
+   "left_version": 0,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 3137729,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "silver.balance_snapshots": {
+   "left_only": 0,
+   "left_rows": 18106858,
+   "left_version": 0,
+   "pass": true,
+   "right_only": 0,
+   "right_rows": 18106858,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "silver.devices": {
+   "key": [
+    "device_id"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 2662450,
+   "left_version": 0,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 2662450,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "silver.fraud_labels": {
+   "key": [
+    "transaction_id"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 18600355,
+   "left_version": 2,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 18600355,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "silver.login_events": {
+   "left_only": 0,
+   "left_rows": 18586786,
+   "left_version": 0,
+   "pass": true,
+   "right_only": 0,
+   "right_rows": 18586786,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "silver.merchant_history": {
+   "left_only": 0,
+   "left_rows": 334800,
+   "left_version": 0,
+   "pass": true,
+   "right_only": 0,
+   "right_rows": 334800,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "silver.merchants": {
+   "key": [
+    "merchant_id"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 55800,
+   "left_version": 0,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 55800,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "silver.transactions": {
+   "key": [
+    "transaction_id"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 18600355,
+   "left_version": 2,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 18600355,
+   "right_version": 0,
+   "schema_equal": true
+  },
+  "silver.users": {
+   "key": [
+    "user_id"
+   ],
+   "left_duplicate_keys": 0,
+   "left_only": 0,
+   "left_rows": 2325000,
+   "left_version": 0,
+   "pass": true,
+   "right_duplicate_keys": 0,
+   "right_only": 0,
+   "right_rows": 2325000,
+   "right_version": 0,
+   "schema_equal": true
+  }
+ }
+}

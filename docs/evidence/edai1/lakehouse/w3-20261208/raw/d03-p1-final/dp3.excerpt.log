@@ -1,0 +1,37 @@
+# SANITIZED EXCERPT of dp3.log (original sha256 ded65f52c2d1a2f1…, kept in the operator's evidence archive).
+# Only gate results, stage results, dry-run/submission status and errors are kept; local paths are replaced by <repo>, <home>, <staging>.
+2026-12-05 19:50:25,053 | INFO     | [gate dp3-incremental] PASS feat_user_behavior.timestamp_columns_typed actual=event_timestamp:timestamp,created:timestamp expected=event_timestamp timestamp, created timestamp
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_user_behavior.timestamp_columns_not_null actual=0 expected=0 null event_timestamp or created
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_user_behavior.created_not_after_run actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_user_behavior.reconciled_keys_unique actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_user_behavior.reconciled_keys_present actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_user_behavior.reconciled_values_match actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_user_behavior.vanished_keys_removed actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_account_behavior.timestamp_columns_typed actual=event_timestamp:timestamp,created:timestamp expected=event_timestamp timestamp, created timestamp
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_account_behavior.timestamp_columns_not_null actual=0 expected=0 null event_timestamp or created
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_account_behavior.created_not_after_run actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_account_behavior.reconciled_keys_unique actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_account_behavior.reconciled_keys_present actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_account_behavior.reconciled_values_match actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_account_behavior.vanished_keys_removed actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_device_behavior.timestamp_columns_typed actual=event_timestamp:timestamp,created:timestamp expected=event_timestamp timestamp, created timestamp
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_device_behavior.timestamp_columns_not_null actual=0 expected=0 null event_timestamp or created
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_device_behavior.created_not_after_run actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_device_behavior.reconciled_keys_unique actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_device_behavior.reconciled_keys_present actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_device_behavior.reconciled_values_match actual=0 expected=0
+2026-12-05 19:50:25,054 | INFO     | [gate dp3-incremental] PASS feat_device_behavior.vanished_keys_removed actual=0 expected=0
+2026-12-05 19:50:25,055 | INFO     | [gate dp3-incremental] PASS feat_merchant_behavior.timestamp_columns_typed actual=event_timestamp:timestamp,created:timestamp expected=event_timestamp timestamp, created timestamp
+2026-12-05 19:50:25,055 | INFO     | [gate dp3-incremental] PASS feat_merchant_behavior.timestamp_columns_not_null actual=0 expected=0 null event_timestamp or created
+2026-12-05 19:50:25,055 | INFO     | [gate dp3-incremental] PASS feat_merchant_behavior.created_not_after_run actual=0 expected=0
+2026-12-05 19:50:25,055 | INFO     | [gate dp3-incremental] PASS feat_merchant_behavior.reconciled_keys_unique actual=0 expected=0
+2026-12-05 19:50:25,055 | INFO     | [gate dp3-incremental] PASS feat_merchant_behavior.reconciled_keys_present actual=0 expected=0
+2026-12-05 19:50:25,055 | INFO     | [gate dp3-incremental] PASS feat_merchant_behavior.reconciled_values_match actual=0 expected=0
+2026-12-05 19:50:25,055 | INFO     | [gate dp3-incremental] PASS feat_merchant_behavior.vanished_keys_removed actual=0 expected=0
+2026-12-05 19:50:25,055 | INFO     | [gate dp3-incremental] PASS feat_user_behavior.pit_user_tx_count_1h_matches_recomputation actual=mismatches=0,sampled_rows=18217 expected=recomputed [T-3600s, T) count equals the persisted value on a 1/1000 entity sample
+2026-12-05 19:50:25,055 | INFO     | [gate dp3-incremental] PASS feat_account_behavior.pit_account_tx_count_1h_matches_recomputation actual=mismatches=0,sampled_rows=18873 expected=recomputed [T-3600s, T) count equals the persisted value on a 1/1000 entity sample
+2026-12-05 19:50:25,055 | INFO     | [gate dp3-incremental] PASS feat_device_behavior.pit_device_tx_count_1h_matches_recomputation actual=mismatches=0,sampled_rows=18048 expected=recomputed [T-3600s, T) count equals the persisted value on a 1/1000 entity sample
+2026-12-05 19:50:25,055 | INFO     | [gate dp3-incremental] PASS feat_merchant_behavior.pit_merchant_tx_count_1h_matches_recomputation actual=mismatches=0,sampled_rows=10376 expected=recomputed [T-3600s, T) count equals the persisted value on a 1/1000 entity sample
+2026-12-05 19:50:32,601 | INFO     | stage dp3 incremental complete: {'tail_start': datetime.datetime(2026, 12, 5, 14, 3, 51, 200264, tzinfo=datetime.timezone.utc), 'device_table_rebuilt': False}
+{"details": {"device_table_rebuilt": false, "tail_start": "2026-12-05 14:03:51.200264+00:00"}, "mode": "incremental", "output_versions": {"features.feat_account_behavior": 2, "features.feat_device_behavior": 2, "features.feat_merchant_behavior": 2, "features.feat_user_behavior": 2}, "skipped": false, "source_versions": {"silver.devices": 0, "silver.transactions": 2}, "stage": "dp3"}
+Dataproc batch lh-dp3-inc-20261206-f0 SUCCEEDED

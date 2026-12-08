@@ -67,7 +67,8 @@ def stage_environment(stage: str) -> dict[str, str]:
         "LH_ROOT": "{{ params.lakehouse_root }}",
         "LH_DATASET": "{{ params.dataset_version }}",
         "LH_GIT_SHA": "{{ params.git_sha }}",
-        "LH_RUN_ID": f"lh-{stage}-" + "{{ ts_nodash | lower }}",
+        # run_after is set for every DagRun; ts_nodash is undefined for a manual run without a logical date.
+        "LH_RUN_ID": f"lh-{stage}-" + "{{ dag_run.run_after.strftime('%Y%m%dT%H%M%S') | lower }}",
         "LH_AIRFLOW_RUN": "{{ run_id }}",
         "LH_MAX_LATENESS": "{{ params.max_lateness_days }}",
         "LH_MANIFEST": "{{ '--source-manifest-uri=' ~ params.source_manifest_uri if params.source_manifest_uri else '' }}",
