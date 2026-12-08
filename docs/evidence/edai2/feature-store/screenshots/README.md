@@ -4,6 +4,20 @@ The owner captured all of these screenshots by hand from the running systems. Th
 were copied unchanged; `SHA256SUMS` lists the digest of each file. They are
 explained in [FEATURE_STORE.md](../../../../edai2/mlops/FEATURE_STORE.md).
 
+## FS-01: canonical Delta materialization (2026-12-08)
+
+The two owner-approved captures of the FS-01 acceptance. They keep their original
+file names. The machine-readable evidence (DagRun artifacts, DataHub publication and
+graph-query results) is in the campaign folder `~/ewallet-evidence/fs01/datahub-20261208T165755Z/`
+on the operator workstation; it is not copied into the repository.
+
+| File | Shows | Run |
+|---|---|---|
+| `FS01-UI-02-Airflow-Incremental-Materialization-Success.png` | Airflow 3 graph and task list of `feast_incremental_materialization`: all eight tasks `success`, including `publish_datahub_lineage`; duration 00:04:38 (times shown in UTC+7) | DagRun `manual__fs01-dh-incr-20261208T170927Z` |
+| `FS01-UI-03-DataHub-Canonical-Delta-to-Feast-Lineage.png` | DataHub Lineage Explorer of DataJob `materialize_window`: the four canonical GCS Delta tables `lakehouse-v2/features/feat_*` (13, 8, 10 and 12 contract columns) → `materialize_window` → the four Feast Online datasets `feast://rehearsal-online/rehearsal-5gb-v1/fs01-dh-202612081658/*` | same DagRun; Scope A publication of 2026-12-08T17:48:33Z |
+
+## Historical Feature Store campaigns (2026-11)
+
 | File | Shows | Run | Supporting raw evidence |
 |---|---|---|---|
 | `batch-01_feast_offline_snapshot_gcs.png` | The snapshot folder in GCS: `_control/` and the four `feat_*` tables | snapshot `feast-r5gb-20261111-214544` | [`export_manifest.json`](../fs-20261112/phase-a-export/export_manifest.json) |

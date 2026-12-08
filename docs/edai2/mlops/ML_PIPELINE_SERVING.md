@@ -51,8 +51,7 @@ flowchart LR
     DP3["(1) canonical Delta lakehouse<br/>4 feat_ tables + Silver transactions + labels"] -->|"(2) Feast definitions"| OFFLINE["Feast Offline Store (DuckDB over Delta)"]
     DP3 -->|"(3a) online_parity bootstrap<br/>(one-off, 2026-12-05, 8,689 keys)"| REDIS["Feast Online Store<br/>Redis DB 0"]
     FW["Feature Writer<br/>(streaming)"] -->|"(3b) Feast push:<br/>in-place entity updates"| REDIS
-    SNAP["Parquet snapshot export"] -->|"(3c) Airflow DAG<br/>feast_incremental_materialization"| RDB2["Redis rehearsal DB 2"]
-    DP3 -.->|"FS-01: Airflow materialization<br/>from canonical Delta (not implemented)"| RDB2
+    DP3 -->|"(3c) Airflow DAG<br/>feast_incremental_materialization"| RVER["Redis verification DBs 2–7"]
     OFFLINE -->|"(4) point-in-time training set (KFP artifact)"| KFP["Kubeflow Pipelines"]
     KFP -->|"(5) runs, metrics, model, lineage"| MLFLOW["MLflow tracking + registry"]
     MLFLOW -->|"(6) registered version"| BAKE["Serving image bake"]
@@ -71,10 +70,11 @@ Notes:*
   canonical bootstrap, which added 8,689 keys to 173,382 pre-existing keys
   (182,071). Edge (3b) is the Feature Writer's in-place updates of existing
   entity hashes; the count stayed at 182,071.*
-- *Edge (3c): the Airflow DAG `feast_incremental_materialization` exists but
-  reads the historical Parquet snapshot and last wrote rehearsal DB 2.*
-- *The dotted edge is FS-01, canonical Delta-backed Airflow materialization. It
-  is not implemented.*
+- *Edge (3c): the Airflow DAG `feast_incremental_materialization` materializes
+  the canonical Delta tables in bounded windows into isolated verification
+  databases, with DataHub lineage (FS-01, accepted 2026-12-08). It refuses
+  production DB 0. See
+  [FEATURE_STORE.md §3.1](FEATURE_STORE.md#31-batch-materialization-dag-canonical-delta-fs-01).*
 
 *The same paths, with the Writer's Delta write and the correction path, are
 drawn in
@@ -673,7 +673,7 @@ The Type column says whether closing an item needs new code or deployment
 | ML-L9 | **Retrain branch not exercised under the current policy.** It ran on GKE only under the older ML-R1 policy (§3.5) | Evidence |
 | ML-L10 | **Airflow `model_monitoring` grid screenshot PENDING**; the evidence is the MLflow run and the decision file | Evidence |
 | ML-L11 | **Prometheus retention is 24 h** in pod-local storage; historical series are not kept. No A/B dashboard exists (OD-5) | Implementation |
-| ML-L12 | **Feature freshness depends on a partially accepted streaming lifecycle.** The P1 bootstrap watermark fix has not run on GKE, Feature Writer failure and recovery are proven locally only, and the materialization DAG does not read canonical Delta (FS-01). See [FEATURE_STORE.md §8](FEATURE_STORE.md#8-known-limitations) | Implementation and evidence |
+| ML-L12 | **Feature freshness depends on a partially accepted streaming lifecycle.** The P1 bootstrap watermark fix has not run on GKE, and Feature Writer failure and recovery are proven locally only. The canonical materialization DAG (FS-01) loads verification databases only; production DB 0 is still loaded by the one-off bootstrap and the Feature Writer. See [FEATURE_STORE.md §8](FEATURE_STORE.md#8-known-limitations) | Implementation and evidence |
 
 ## 9. Evidence index and references
 

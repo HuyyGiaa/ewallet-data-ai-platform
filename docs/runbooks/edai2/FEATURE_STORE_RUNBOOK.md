@@ -226,7 +226,12 @@ uncertain, use a dedicated Redis instance.
 
 ## 3. Batch incremental materialization
 
-### 3.1 Bootstrap a new registry
+The current path is the canonical Delta source in 3.5. Sections 3.1 and 3.3–3.4
+were written for the historical Parquet-snapshot mode (FS-11); 3.5 reuses 3.2,
+the dry-run/execute pattern of 3.3 and the checks of 3.4, with the differences it
+states. Section 3.1 applies to snapshot mode only.
+
+### 3.1 Bootstrap a new registry (snapshot mode)
 
 The DAG refuses a FeatureView that has never been materialized. A new registry
 therefore needs one explicit base load. The base load is setup, not
@@ -375,11 +380,14 @@ What the stages do in this mode:
   - since the recorded progress, a commit removed rows or added rows at or before
     `materialized_end` (`HISTORICAL_CORRECTIONS_PENDING`). A DP3 correction reaches
     Redis only through OnlineCorrections, or through a fresh verification database.
-- `datahub` publishes four edges, from each canonical Delta table
-  (`gs://<bucket>/lakehouse-v2/features/feat_*`) through `materialize_window` to its
-  Feast Online FeatureView. The job metadata carries the attested Delta versions, and
-  every aspect is read back. As in snapshot mode, a `COMPLETED` or `NO_NEW_DATA` run is
-  `SKIPPED`, and without `DATAHUB_GMS_URL` the stage reports `DISABLED`.
+- `datahub` registers each canonical Delta table
+  (`gs://<bucket>/lakehouse-v2/features/feat_*`) as a DataHub dataset
+  (`datasetProperties` and the contract `schemaMetadata`, with its attested Delta
+  version), and publishes four edges from each table through `materialize_window` to
+  its Feast Online FeatureView. The job metadata carries the attested Delta versions.
+  A `NEW_WINDOW` run writes 15 aspects and reads every one back. As in snapshot mode,
+  a `COMPLETED` or `NO_NEW_DATA` run is `SKIPPED`, and without `DATAHUB_GMS_URL` the
+  stage reports `DISABLED`.
 
 The streaming cutover is the P1 feature-state `T0`. Feature Writer rows lie at or
 after it and are never loaded by this DAG.
@@ -431,6 +439,17 @@ scripts/mlops/feast_online_job.sh "fs01-claim-$(date -u +%H%M%S)" --execute -- c
 Execute the initial request with the dry run's approval token (3.3), then check it (3.4).
 For the next window, write a new request with `initial_start: ""` and a later `target_end`
 (at most `max_window_hours` after the recorded end), then dry-run it and execute it.
+
+In this mode the registry generation in `04-materialize.json` stays `null`: progress
+is the state record in the claimed database, and 3.4's generation check does not
+apply. Accept a run when the DagRun is `success`, the decision is `NEW_WINDOW` (or a
+`PARTIAL` that loads only the views that need it), readback is `PASS` with 155
+comparisons and 0 mismatches, and `08-datahub-lineage.json` reports `PASS` with 15
+aspects verified when DataHub is configured.
+
+To check DataHub beyond the readback, query the graph: the four canonical URNs must
+exist, and `searchAcrossLineage` from `materialize_window` must return four upstream
+tables. In the UI, open `materialize_window`, then Lineage, then Explorer.
 
 Expected results:
 
