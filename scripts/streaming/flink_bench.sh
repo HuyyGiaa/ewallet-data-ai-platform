@@ -7,7 +7,7 @@
 #   scripts/streaming/flink_bench.sh functional baseline|optimized
 #   scripts/streaming/flink_bench.sh perf baseline|optimized <100|500|1000|2000> [duration_s]
 #   scripts/streaming/flink_bench.sh tsprobe        # gate R2_KAFKA_TIMESTAMP_CONTRACT (broker)
-#   scripts/streaming/flink_bench.sh canonical baseline|optimized correctness|p1|p2
+#   scripts/streaming/flink_bench.sh canonical baseline|optimized correctness-small|p1|p2   (p2: owner approval)
 #   scripts/streaming/flink_bench.sh gate-p1b <P1-B run dir>   # re-evaluate the pre-drain gate
 #   scripts/streaming/flink_bench.sh compare [--report-parity-mismatch] <baseline_run_dir> <optimized_run_dir>
 #   scripts/streaming/flink_bench.sh down
@@ -165,7 +165,39 @@ hold_for_capture() {
     "$job_id" "$FLINK_URL" "$job_id" "$run" "$(date -u +%FT%TZ)" >"$run/HOLD.txt"
   echo "== HOLD: job $job_id kept RUNNING for capture; release with: touch $run/RELEASE (max ${max}s) =="
   until [[ -e "$run/RELEASE" || "$waited" -ge "$max" ]]; do sleep 5; waited=$((waited + 5)); done
-  echo "released_at=$(date -u +%FT%TZ) waited_s=$waited" >>"$run/HOLD.txt"
+  local by=OWNER
+  [[ -e "$run/RELEASE" ]] || by=TIMEOUT
+  echo "released_at=$(date -u +%FT%TZ) waited_s=$waited released_by=$by" >>"$run/HOLD.txt"
+  set_run_field "$run" hold_released_by "$by"
+  # A timed-out hold never counts as completed screenshot capture.
+  [[ "$by" == OWNER ]] || echo "== HOLD EXPIRED after ${max}s: screenshot capture NOT confirmed by the owner =="
+}
+
+# Owner-managed screenshots: with FLINK_BENCH_OWNER_START=1 the job is RUNNING but nothing is
+# published until the owner has opened the UI and runs: touch "$run/START" (bounded).
+wait_for_owner_start() {
+  local run="$1" job_id="$2"
+  [[ "${FLINK_BENCH_OWNER_START:-0}" == 1 ]] || return 0
+  local max="${FLINK_BENCH_START_MAX_S:-1800}" waited=0
+  printf 'job_id=%s\nui=%s/#/job/running/%s/overview\nstart=touch %s/START\nready_at=%s\n' \
+    "$job_id" "$FLINK_URL" "$job_id" "$run" "$(date -u +%FT%TZ)" >"$run/READY.txt"
+  echo "== READY_FOR_OWNER_UI: job $job_id RUNNING, nothing published; start with: touch $run/START (max ${max}s) =="
+  until [[ -e "$run/START" || "$waited" -ge "$max" ]]; do sleep 2; waited=$((waited + 2)); done
+  if [[ -e "$run/START" ]]; then
+    echo "started_at=$(date -u +%FT%TZ) waited_s=$waited" >>"$run/READY.txt"
+    return 0
+  fi
+  echo "start_timeout_at=$(date -u +%FT%TZ) waited_s=$waited" >>"$run/READY.txt"
+  curl -fsS -X PATCH "$FLINK_URL/jobs/$job_id?mode=cancel" >/dev/null || true
+  finalize_run "$run" "owner_start_timeout"
+}
+
+set_run_field() {
+  python3 - "$1/run.json" "$2" "$3" <<'PYEOF'
+import json, sys
+path, key, value = sys.argv[1:4]
+data = json.load(open(path)); data[key] = value; json.dump(data, open(path, "w"), indent=2)
+PYEOF
 }
 
 run_benchmark() {
@@ -245,6 +277,8 @@ EOF
     sleep 2
   done
 
+  wait_for_owner_start "$run" "$job_id"
+
   echo "== sample container CPU/RAM on host =="
   ( while :; do docker stats --no-stream --format '{{json .}}' | sed "s/^/{\"ts\":\"$(date -u +%FT%TZ)\",\"stat\":/; s/\$/}/"; sleep 5; done ) \
     >"$run/docker_stats.jsonl" 2>/dev/null &
@@ -271,9 +305,20 @@ EOF
     telemetry_pid=""
   fi
 
-  echo "== wait for output quiescence =="
-  "${COMPOSE[@]}" run --rm -T sink-reader data_platform.streaming.benchmark.outputs \
-    --namespace "$ns" --run-dir "/evidence/$ns" --wait-only || failures+=("outputs_not_quiesced")
+  echo "== wait for run completion (source drained, feature timers fired, outputs stable) =="
+  # quiescence.json: COMPLETE | STALLED | ACTIVE_BUT_INCOMPLETE; quiescence_trace.jsonl: every poll.
+  if ! "${COMPOSE[@]}" run --rm -T sink-reader data_platform.streaming.benchmark.outputs \
+      --namespace "$ns" --run-dir "/evidence/$ns" --wait-only --job-id "$job_id" \
+      --flink-url http://jobmanager:8081; then
+    # Not complete: keep diagnostics only. No formal output read, oracle, hold or next run.
+    echo "== run NOT COMPLETE: collect diagnostics, cancel, stop =="
+    "${COMPOSE[@]}" run --rm -T sink-reader data_platform.streaming.benchmark.metrics \
+      --flink-url http://jobmanager:8081 --namespace "$ns" --job-id "$job_id" --run-dir "/evidence/$ns" || true
+    flink_get "/jobs/$job_id/exceptions" >"$run/flink_exceptions.json" || true
+    curl -fsS -X PATCH "$FLINK_URL/jobs/$job_id?mode=cancel" >/dev/null || true
+    "${COMPOSE[@]}" logs --no-color jobmanager taskmanager >"$run/flink_logs.txt" 2>&1 || true
+    finalize_run "$run" "${failures[@]}" "run_not_complete:$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("state","UNKNOWN"))' "$run/quiescence.json" 2>/dev/null || echo UNKNOWN)"
+  fi
 
   echo "== wait for >=1 completed checkpoint (max 300 s) =="
   local done_cp=0
@@ -295,8 +340,17 @@ EOF
   # Correctness: O1-O3 gate the run. Performance: reported only (after the measured interval).
   [[ "$mode" == canonical-* ]] && oracle=(--canonical-oracle "/evidence/inputs/$R2_SLICE/$workload"
                                           --dp3 "/evidence/inputs/$R2_SLICE/dp3_expected.jsonl.gz")
+  local outputs_rc=0
   "${COMPOSE[@]}" run --rm -T sink-reader data_platform.streaming.benchmark.outputs \
-    --namespace "$ns" --run-dir "/evidence/$ns" "${oracle[@]}" || failures+=("functional_checks_failed")
+    --namespace "$ns" --run-dir "/evidence/$ns" "${oracle[@]}" || outputs_rc=$?
+  if [[ "$outputs_rc" -eq 6 ]]; then
+    # Output grew after the frozen boundary: no summary or oracle was written (see
+    # collection_invalid.json). INVALID now: no hold, no verdict.
+    curl -fsS -X PATCH "$FLINK_URL/jobs/$job_id?mode=cancel" >/dev/null || true
+    "${COMPOSE[@]}" logs --no-color jobmanager taskmanager >"$run/flink_logs.txt" 2>&1 || true
+    finalize_run "$run" "${failures[@]}" "collection_invalid:post_boundary_growth"
+  fi
+  [[ "$outputs_rc" -eq 0 ]] || failures+=("functional_checks_failed")
 
   hold_for_capture "$run" "$job_id"
 
@@ -395,10 +449,11 @@ case "${1:-}" in
     slice_dir="$EVIDENCE/inputs/$R2_SLICE"
     [[ -f "$slice_dir/SLICE_MANIFEST.json" ]] || die "no prepared slice at $slice_dir (canonical.py prepare)"
     case "${3:-}" in
-      correctness) workload=correctness; mode=canonical-correctness ;;
+      correctness-small) workload=correctness-small; mode=canonical-correctness ;;
+      correctness) die "the 125,681-record C1 is retired (R2 simplification); use correctness-small" ;;
       p1) workload=performance-p1; mode=canonical-performance ;;
       p2) workload=performance-p2; mode=canonical-performance ;;
-      *) die "workload must be correctness|p1|p2" ;;
+      *) die "workload must be correctness-small|p1|p2" ;;
     esac
     read -r rate duration < <(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); r=m["default_rate_eps"]; print(r, int(m["emitted_records"]/r)+30)' "$slice_dir/$workload/manifest.json")
     (( duration <= 3600 )) || die "planned replay longer than one hour"

@@ -373,6 +373,64 @@ class OracleComparisonTest(unittest.TestCase):
         self.assertTrue(oracle.o4_diff(left, left)["identical"])
 
 
+class CompareRecordLevelParityTest(unittest.TestCase):
+    """O4: equal lossy summary fields must not hide a normalized record-level difference."""
+
+    def _run(self, root: Path, name: str, accepted: list[dict]) -> Path:
+        run = root / name
+        (run / "input").mkdir(parents=True)
+        (run / "outputs").mkdir()
+        (run / "run.json").write_text(json.dumps({
+            "mode": "canonical-correctness", "git_sha": "a" * 40, "job_id": name,
+            "images": {"flink_bench": "sha256:img"}, "compose_sha256": "c", "uv_lock_sha256": "u",
+            "status": "complete"}))
+        (run / "input" / "input_manifest.json").write_text(json.dumps({"payload_sha256": "p" * 64}))
+        parity = {"accepted_sha256": "same", "online_sha256": "same", "late_sha256": "same", "dlq_count": 0}
+        (run / "outputs_summary.json").write_text(json.dumps({"parity": parity}))
+        for topic, values in (("accepted", accepted), ("late", []), ("dlq", []), ("online", [])):
+            with gzip.open(run / "outputs" / f"{topic}.jsonl.gz", "wt") as handle:
+                for value in values:
+                    handle.write(json.dumps({"key": value.get("transaction_id"), "value": json.dumps(value)}) + "\n")
+        return run
+
+    def _compare(self, baseline: Path, optimized: Path, *extra: str) -> int:
+        from unittest import mock
+
+        from data_platform.streaming.benchmark import compare
+        with mock.patch.object(compare, "validate_run", return_value=None):
+            return compare.main(["--baseline", str(baseline), "--optimized", str(optimized),
+                                 "--out", str(baseline.parent / "compare.md"), *extra])
+
+    def test_record_level_mismatch_fails_even_when_summary_parity_matches(self) -> None:
+        row = {"transaction_id": "t1", "event_id": "e1", "disposition": "ON_TIME"}
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = self._run(Path(tmp), "b", [row])
+            optimized = self._run(Path(tmp), "o", [{**row, "event_id": "e1-other"}])
+            with self.assertRaisesRegex(ValueError, "record_level"):
+                self._compare(baseline, optimized)
+            self.assertEqual(3, self._compare(baseline, optimized, "--report-parity-mismatch"))
+            text = (Path(tmp) / "compare.md").read_text()
+            self.assertIn("O4 PARITY MISMATCH", text)
+            self.assertIn("e1-other", text)  # record-level diagnostics kept
+
+    def test_matching_normalized_records_pass(self) -> None:
+        row = {"transaction_id": "t1", "event_id": "e1", "disposition": "ON_TIME"}
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = self._run(Path(tmp), "b", [row])
+            optimized = self._run(Path(tmp), "o", [row])
+            self.assertEqual(0, self._compare(baseline, optimized))
+            self.assertIn("record_level=True", (Path(tmp) / "compare.md").read_text())
+
+    def test_missing_record_dump_does_not_pass(self) -> None:
+        row = {"transaction_id": "t1", "event_id": "e1", "disposition": "ON_TIME"}
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = self._run(Path(tmp), "b", [row])
+            optimized = self._run(Path(tmp), "o", [row])
+            (optimized / "outputs" / "online.jsonl.gz").unlink()
+            with self.assertRaisesRegex(ValueError, "record_level_dumps_present"):
+                self._compare(baseline, optimized)
+
+
 class WorkloadFileTest(unittest.TestCase):
     def test_load_refuses_a_modified_file_and_matches_replay_watermarks(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -896,6 +954,333 @@ class IntegrityGuardTest(unittest.TestCase):
         self.assertIn("P1-B run is from stack session", script)  # gate-p1b refuses an old-session run
         compare = (ROOT / "data_platform/streaming/benchmark/compare.py").read_text()
         self.assertIn('"stack_session": meta.get("stack_session")', compare)
+
+
+# --- R2 simplification: C1-Small, completion predicate, frozen boundary, owner gates -------
+
+from data_platform.streaming.benchmark import outputs as bench_outputs  # noqa: E402
+
+DRAIN_WM = 1_780_130_264_766
+
+
+def observation(*, pending=0, out_wm=DRAIN_WM, in_wm=DRAIN_WM, records_out=100, state="RUNNING") -> dict:
+    return {"job_state": state, "source_pending_records": pending, "source_records_out": records_out,
+            "state_input_watermark": in_wm, "state_output_watermark": out_wm}
+
+
+class QuiescencePredicateTest(unittest.TestCase):
+    LIMITS = {"drain_watermark": DRAIN_WM, "stable_seconds": 30, "stall_seconds": 300, "max_seconds": 3600}
+
+    def run_polls(self, polls):
+        tracker, states = {}, []
+        for now, obs, offsets in polls:
+            states.append(bench_outputs.quiescence_step(tracker, obs, offsets, now, **self.LIMITS))
+        return states
+
+    def test_backlog_with_paused_outputs_is_not_complete(self) -> None:
+        # A checkpoint pause: outputs unchanged for 120 s while the source still has a backlog.
+        polls = [(t, observation(pending=500, out_wm=DRAIN_WM - 10_000, records_out=100 + t), 1000)
+                 for t in range(0, 125, 5)]
+        self.assertNotIn("COMPLETE", self.run_polls(polls))
+        self.assertEqual("ACTIVE", self.run_polls(polls)[-1])
+
+    def test_drained_timers_fired_and_stable_outputs_complete(self) -> None:
+        polls = [(0, observation(pending=0, out_wm=DRAIN_WM - 1), 900),
+                 (5, observation(pending=0), 950),      # drain reached, outputs still arriving
+                 (10, observation(pending=0), 1000)]
+        polls += [(t, observation(pending=0), 1000) for t in range(15, 45, 5)]
+        states = self.run_polls(polls)
+        self.assertEqual("COMPLETE", states[-1])
+        self.assertEqual(40, polls[states.index("COMPLETE")][0])  # 30 s after the last output change
+        # Output stability alone never completes: watermark short of the drain.
+        short = [(t, observation(pending=0, out_wm=DRAIN_WM - 1), 1000) for t in range(0, 200, 5)]
+        self.assertNotIn("COMPLETE", self.run_polls(short))
+        # Nor does an unreadable output offset.
+        unknown = [(t, observation(pending=0), None) for t in range(0, 100, 5)]
+        self.assertNotIn("COMPLETE", self.run_polls(unknown))
+
+    def test_slow_progress_stays_active(self) -> None:
+        polls = [(t, observation(pending=10_000 - t, out_wm=DRAIN_WM - 100_000, records_out=t // 240), 7)
+                 for t in range(0, 3000, 60)]  # one source record every 4 minutes
+        self.assertEqual({"ACTIVE"}, set(self.run_polls(polls)))
+
+    def test_no_progress_with_backlog_is_stalled(self) -> None:
+        polls = [(t, observation(pending=500, out_wm=DRAIN_WM - 10_000), 1000) for t in range(0, 305, 5)]
+        states = self.run_polls(polls)
+        self.assertEqual("STALLED", states[-1])
+        self.assertEqual("ACTIVE", states[-2])
+        failed = [(0, observation(), 10), (5, observation(state="FAILED"), 10)]
+        self.assertEqual("STALLED", self.run_polls(failed)[-1])
+
+    def test_safety_cap_while_progressing_is_active_but_incomplete(self) -> None:
+        polls = [(t, observation(pending=50_000 - t, out_wm=DRAIN_WM - 10**6, records_out=t), t)
+                 for t in range(0, 3605, 5)]
+        self.assertEqual("ACTIVE_BUT_INCOMPLETE", self.run_polls(polls)[-1])
+
+    def test_observation_uses_feature_state_output_watermark_and_source_backlog(self) -> None:
+        wm = lambda v: {"min": float(v), "max": float(v), "sum": float(v)}  # noqa: E731
+        vertices = [
+            {"name": "Source: redpanda-raw-and-retry -> canonical-parse-and-validate",
+             "metrics": {"numRecordsOut": {"sum": 30012.0}},
+             "operator_metrics": {"Source__redpanda-raw-and-retry.pendingRecords": wm(0)}},
+            # Stale in completed runs (P1-B): must not block completion.
+            {"name": "transaction-dedup, Filter", "metrics": {},
+             "operator_metrics": {"transaction-dedup__Filter.currentOutputWatermark": wm(DRAIN_WM - 10**6)}},
+            {"name": "managed-31-feature-state -> (Filter, Map)", "metrics": {},
+             "operator_metrics": {"managed-31-feature-state.currentInputWatermark": wm(DRAIN_WM),
+                                  "managed-31-feature-state.currentOutputWatermark": wm(DRAIN_WM)}}]
+        obs = bench_outputs.completion_observation("RUNNING", vertices)
+        self.assertEqual((0, 30012, DRAIN_WM, DRAIN_WM), (obs["source_pending_records"], obs["source_records_out"],
+                                                          obs["state_input_watermark"], obs["state_output_watermark"]))
+        self.assertIsNone(bench_outputs.completion_observation(None, None)["state_output_watermark"])
+        self.assertEqual(DRAIN_WM, bench_outputs.drain_watermark_ms(
+            {"drain": {"marker_event_time_ms": DRAIN_WM + 120_001}}))
+
+
+class FrozenCollectionTest(unittest.TestCase):
+    """An incomplete run gets no formal oracle; a complete one is read exactly up to its boundary."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.run = Path(self.tmp.name)
+        (self.run / "input").mkdir()
+        (self.run / "input" / "input_manifest.json").write_text(json.dumps(
+            {"kind": "correctness", "emitted_records": 1, "unique_transactions": 1, "invalid_records": 0,
+             "late_arrival_transactions": 0, "drain": {"marker_event_time_ms": DRAIN_WM + 120_001}}))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_incomplete_run_skips_formal_collection(self) -> None:
+        from unittest import mock
+        for state in ("STALLED", "ACTIVE_BUT_INCOMPLETE", None):
+            (self.run / "quiescence.json").write_text(json.dumps({"state": state} if state else {}))
+            with mock.patch.object(bench_outputs, "read_topic", side_effect=AssertionError("read")):
+                code = bench_outputs.main(["--namespace", "n", "--run-dir", str(self.run),
+                                           "--canonical-oracle", str(self.run), "--dp3", str(self.run)])
+            self.assertEqual(5, code)
+            self.assertFalse((self.run / "outputs_summary.json").exists())
+            self.assertFalse((self.run / "oracle_report.json").exists())
+
+    BOUNDARY = {name: {"0": 3} for name in ("raw", "retry", "dlq", "late", "accepted", "online")}
+
+    def _complete(self) -> None:
+        (self.run / "quiescence.json").write_text(json.dumps(
+            {"state": "COMPLETE", "collection_boundary": self.BOUNDARY, "quiesced_at": "2026-12-09T00:00:00+00:00"}))
+
+    def test_complete_run_reads_the_frozen_boundary_and_detects_growth(self) -> None:
+        from unittest import mock
+        self._complete()
+        seen = {}
+
+        def fake_read(_bootstrap, topic, record_times=None, targets=None, **_kw):
+            seen[topic.split(".")[2] if "." in topic else topic] = targets
+            return []
+
+        grown = {**self.BOUNDARY, "online": {"0": 4}}
+        with mock.patch.object(bench_outputs, "read_topic", side_effect=fake_read), \
+             mock.patch.object(bench_outputs, "topic_end_offsets", return_value=grown):
+            code = bench_outputs.main(["--namespace", "n", "--run-dir", str(self.run)])
+        self.assertEqual(6, code)
+        self.assertTrue(all(target == {"0": 3} for target in seen.values()))
+        self.assertEqual(6, len(seen))
+        self.assertFalse((self.run / "outputs_summary.json").exists())
+        diagnostic = json.loads((self.run / "collection_invalid.json").read_text())
+        self.assertEqual("INVALID_COLLECTION", diagnostic["verdict"])
+        self.assertEqual({"online/0": {"boundary": 3, "now": 4}}, diagnostic["post_boundary_growth"])
+
+    def test_canonical_oracle_never_runs_after_post_boundary_growth(self) -> None:
+        from unittest import mock
+        self._complete()
+        grown = {**self.BOUNDARY, "accepted": {"0": 5}}
+        with mock.patch.object(bench_outputs, "read_topic", return_value=[]), \
+             mock.patch.object(bench_outputs, "topic_end_offsets", return_value=grown), \
+             mock.patch.object(bench_outputs, "canonical_oracle", side_effect=AssertionError("oracle ran")) as oracle_call, \
+             mock.patch.object(bench_outputs, "dump_topics", side_effect=AssertionError("dumped")) as dump_call:
+            code = bench_outputs.main(["--namespace", "n", "--run-dir", str(self.run),
+                                       "--canonical-oracle", str(self.run), "--dp3", str(self.run / "dp3.gz")])
+        self.assertEqual(6, code)
+        oracle_call.assert_not_called()
+        dump_call.assert_not_called()
+        for name in ("oracle_report.json", "fault_receipts.json", "window_demonstrations.json",
+                     "outputs_summary.json", "outputs"):
+            self.assertFalse((self.run / name).exists(), name)
+        diagnostic = json.loads((self.run / "collection_invalid.json").read_text())
+        self.assertEqual("post_boundary_growth", diagnostic["reason"])
+        self.assertEqual(self.BOUNDARY, diagnostic["boundary"])
+        # The driver turns exit 6 into an INVALID run before any hold.
+        script = (ROOT / "scripts/streaming/flink_bench.sh").read_text()
+        body = script[script.index("run_benchmark() {"):script.index("finalize_run() {")]
+        branch = body[body.index('if [[ "$outputs_rc" -eq 6 ]]'):]
+        self.assertLess(branch.index('"collection_invalid:post_boundary_growth"'), branch.index("hold_for_capture"))
+
+    def test_driver_stops_an_incomplete_run_before_collection(self) -> None:
+        script = (ROOT / "scripts/streaming/flink_bench.sh").read_text()
+        body = script[script.index("run_benchmark() {"):script.index("finalize_run() {")]
+        branch = body[body.index("--wait-only"):body.index("== wait for >=1 completed checkpoint")]
+        self.assertIn('--job-id "$job_id"', branch)
+        self.assertIn('finalize_run "$run"', branch)
+        self.assertNotIn("--canonical-oracle", branch)
+        self.assertNotIn("hold_for_capture", branch)
+        self.assertNotIn("outputs_not_quiesced", script)
+
+
+def small_slice(count: int = 3600) -> list[TransactionEvent]:
+    """One payment per second for an hour over 50 merchants: every merchant recurs every 50 s."""
+    return [event(f"s{i:05d}", START + timedelta(hours=11, seconds=i), merchant=f"m-{i % 50}", user=f"u-{i}")
+            for i in range(count)]
+
+
+class CorrectnessSmallTest(unittest.TestCase):
+    def build(self):
+        events = small_slice()
+        records, injections, selection, window = canonical.build_correctness_small(events)
+        expected, injections = canonical.annotate(records, injections)
+        return events, records, injections, selection, window, expected
+
+    def test_selection_is_deterministic_and_respects_span_and_peers(self) -> None:
+        events = small_slice()
+        self.assertEqual(canonical.select_small_window(events), canonical.select_small_window(events))
+        # A denser block with more peers but a span under 45 min is never chosen.
+        dense = [event(f"d{i:05d}", START + timedelta(hours=3, milliseconds=200 * i), merchant=f"m-{i % 5}",
+                       user=f"v-{i}") for i in range(3000)]
+        sparse = [event(f"p{i:05d}", START + timedelta(hours=5, seconds=2 * i), merchant=f"q-{i}", user=f"w-{i}")
+                  for i in range(3000)]
+        begin, info = canonical.select_small_window(dense + sparse)
+        self.assertGreaterEqual(info["event_time_span_s"], canonical.SMALL_MIN_SPAN.total_seconds())
+        self.assertEqual(0, begin % canonical.SMALL_SCAN_STEP)
+        self.assertGreater(begin, 0)  # the pure dense block (begin 0) spans 10 min only
+
+    def test_counts_dispositions_and_window_impact(self) -> None:
+        _events, records, injections, selection, window, expected = self.build()
+        from collections import Counter
+        self.assertEqual(canonical.SMALL_INJECTION_COUNTS, dict(Counter(row["type"] for row in injections)))
+        self.assertEqual(3000 + 20 + 3, len(records))  # moved late events keep their count
+        self.assertEqual({"ON_TIME": 2985, "DUPLICATE": 20, "LATE_ACCEPTED": 10, "TOO_LATE": 5, "DLQ": 3},
+                         dict(Counter(item["expected"] for item in expected)))
+        self.assertTrue(all(count > 0 for count in selection["window_impacting"].values()))
+        self.assertEqual(selection["event_time_start"], window["start"])
+
+    def test_duplicates_late_too_late_and_malformed(self) -> None:
+        _events, records, injections, _s, _w, expected = self.build()
+        plan = partition_plan(records, 12)
+        for row in injections:
+            item = expected[row["publish_index"]]
+            if row["type"] == "DUPLICATE":
+                original, duplicate = (json.loads(records[i][1]) for i in (row["original_publish_index"],
+                                                                           row["publish_index"]))
+                self.assertEqual(original["event_id"], duplicate["event_id"])
+                self.assertEqual(original["transaction_id"], duplicate["transaction_id"])
+                self.assertEqual(plan[row["original_publish_index"]], plan[row["publish_index"]])
+                self.assertLess(row["original_publish_index"], row["publish_index"])
+            elif row["type"] in ("LATE_ACCEPTED", "TOO_LATE"):
+                behind = item["reference_watermark_ms"] - item["event_time_us"] // 1000
+                self.assertGreater(behind, 0)
+                if row["type"] == "LATE_ACCEPTED":
+                    self.assertLessEqual(behind, oracle.ALLOWED_LATENESS_MS)
+                else:
+                    self.assertGreater(behind, oracle.ALLOWED_LATENESS_MS)
+            else:
+                self.assertEqual("DLQ", item["expected"])
+                self.assertTrue(row["marker"].startswith("r2-malformed-"))
+
+    def test_payload_digest_is_stable(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            first = canonical.write_workload(Path(tmp) / "a", "correctness-small", self.build()[1],
+                                             kind="correctness", partitioning="keyed", extra={})
+            second = canonical.write_workload(Path(tmp) / "b", "correctness-small", self.build()[1],
+                                              kind="correctness", partitioning="keyed", extra={})
+        self.assertEqual(first["payload_sha256"], second["payload_sha256"])
+        self.assertEqual(first["records_file_sha256"], second["records_file_sha256"])
+        self.assertTrue(first["keyed_source_watermark_model"]["passed"])
+        self.assertEqual(30.0, first["default_rate_eps"])
+
+    def test_oracle_on_perfect_outputs_shows_every_fault_and_no_false_o1(self) -> None:
+        _events, records, injections, selection, window, expected = self.build()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            canonical.write_workload(root / "w", "correctness-small", records, kind="correctness",
+                                     partitioning="keyed",
+                                     extra={"slice": {"start": START.isoformat(), "events": 125_378},
+                                            "replay_window": window, "selection": selection})
+            (root / "w" / "injections.json").write_text(json.dumps(injections))
+            with gzip.open(root / "dp3.jsonl.gz", "wt") as handle:
+                handle.write("")
+            eligible = oracle.eligible_events(records, expected)
+            o2 = oracle.o2_expected(eligible)
+            accepted, late, dlq = [], [], []
+            for item in expected:
+                if item["expected"] in ("ON_TIME", "LATE_ACCEPTED", "TOO_LATE"):
+                    row = {"transaction_id": item["transaction_id"], "event_id": item["event_id"],
+                           "disposition": item["expected"]}
+                    accepted.append((item["transaction_id"], json.dumps(row), 0))
+                    if item["expected"] == "TOO_LATE":
+                        late.append((item["transaction_id"], json.dumps(row), 0))
+                elif item["expected"] == "DLQ":
+                    dlq.append(("k", json.dumps({"original_event": {"raw_payload": records[item["index"]][1]}}), 0))
+            online = [(e, json.dumps(online_row(v, e, s, oracle.EPOCH + timedelta(microseconds=at), vals)), 0)
+                      for (v, e, s), (at, vals) in o2.items()]
+            report = bench_outputs.canonical_oracle({"accepted": accepted, "late": late, "dlq": dlq,
+                                                     "online": online}, root / "w", root / "dp3.jsonl.gz")
+        self.assertEqual({"O1": oracle.NOT_APPLICABLE_PARTIAL_REPLAY, "O2": "PASS", "O3": "PASS"},
+                         report["verdicts"])
+        self.assertTrue(report["passed"])
+        demos = {demo["fault"]: demo for demo in report["demonstrations"]}
+        self.assertEqual({"LATE_ACCEPTED", "TOO_LATE", "DUPLICATE"}, set(demos))
+        for demo in demos.values():
+            self.assertEqual("merchant_behavior", demo["view"])
+            self.assertTrue(demo["features"]["merchant_tx_count_10m"]["flink_equals_o2"])
+        # The late event is inside its peer's 10 min window; the too-late one is excluded by contract.
+        roles = [e["role"] for e in demos["TOO_LATE"]["window_24h_events"]]
+        self.assertTrue(any(r.startswith("TOO_LATE") for r in roles))
+
+
+class OwnerScreenshotGateTest(unittest.TestCase):
+    """Owner-managed capture: publishing waits for START; the hold records who released it."""
+
+    def bash(self, run: Path, commands: str, **env):
+        import os
+        import subprocess
+        prelude = ('FLINK_URL=http://localhost:18081\ncurl() { :; }\n'
+                   'finalize_run() { echo "FINALIZED $*"; exit 1; }\n')
+        return subprocess.run(["bash", "-c", prelude + _driver_functions(
+            "die", "set_run_field", "hold_for_capture", "wait_for_owner_start") + "\n" + commands],
+            capture_output=True, text=True, env={**os.environ, **env})
+
+    def test_owner_start_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            (run / "START").touch()
+            ok = self.bash(run, f'wait_for_owner_start "{run}" j1', FLINK_BENCH_OWNER_START="1")
+            self.assertEqual(0, ok.returncode, ok.stderr)
+            self.assertIn("READY_FOR_OWNER_UI", ok.stdout)
+            self.assertIn("started_at=", (run / "READY.txt").read_text())
+            (run / "START").unlink()
+            timeout = self.bash(run, f'wait_for_owner_start "{run}" j1', FLINK_BENCH_OWNER_START="1",
+                                FLINK_BENCH_START_MAX_S="0")
+            self.assertNotEqual(0, timeout.returncode)
+            self.assertIn("FINALIZED", timeout.stdout)
+            self.assertIn("owner_start_timeout", timeout.stdout)
+            off = self.bash(run, f'wait_for_owner_start "{run}" j1; echo PASSED_THROUGH')
+            self.assertIn("PASSED_THROUGH", off.stdout)
+
+    def test_hold_records_owner_release_or_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            (run / "run.json").write_text("{}")
+            (run / "RELEASE").touch()
+            self.bash(run, f'hold_for_capture "{run}" j1', FLINK_BENCH_HOLD="1")
+            self.assertEqual("OWNER", json.loads((run / "run.json").read_text())["hold_released_by"])
+            (run / "RELEASE").unlink()
+            expired = self.bash(run, f'hold_for_capture "{run}" j1', FLINK_BENCH_HOLD="1", FLINK_BENCH_HOLD_MAX_S="0")
+            self.assertIn("HOLD EXPIRED", expired.stdout)
+            self.assertEqual("TIMEOUT", json.loads((run / "run.json").read_text())["hold_released_by"])
+            self.assertIn("released_by=TIMEOUT", (run / "HOLD.txt").read_text())
+
+    def test_retired_c1_and_small_workload_in_driver(self) -> None:
+        script = (ROOT / "scripts/streaming/flink_bench.sh").read_text()
+        self.assertIn("correctness-small) workload=correctness-small; mode=canonical-correctness", script)
+        self.assertIn('correctness) die "the 125,681-record C1 is retired', script)
 
 
 if __name__ == "__main__":

@@ -486,8 +486,10 @@ class RunValidityTest(unittest.TestCase):
         script = (ROOT / "scripts/streaming/flink_bench.sh").read_text()
         body = script[script.index("run_benchmark() {"):script.index("finalize_run() {")]
         self.assertNotIn('|| echo "WARN', body)
-        for reason in ("outputs_not_quiesced", "no_completed_checkpoint", "functional_checks_failed"):
+        for reason in ("no_completed_checkpoint", "functional_checks_failed"):
             self.assertIn(f'failures+=("{reason}")', script)
+        # A run that is not COMPLETE stops at once (R2 simplification), never continues to collection.
+        self.assertIn('"run_not_complete:', script)
         self.assertIn('finalize_run "$run"', script)
         self.assertIn('--samples "$telemetry_samples"', script)
         self.assertIn('failures+=("inflight_metrics_failed")', script)

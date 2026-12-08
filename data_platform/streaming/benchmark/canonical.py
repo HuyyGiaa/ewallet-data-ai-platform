@@ -5,10 +5,12 @@ population, no entity sampling) and the DP3 feature rows of the same keys, and w
 
 * ``performance-p1/`` and ``performance-p2/``: canonical events only (first 30,000 and all),
   published keyed over the 12 raw partitions;
-* ``correctness/``: the same canonical events plus deterministic injections (duplicate
-  re-deliveries, late-accepted and too-late arrivals, malformed records), in a fixed publish
-  order, keyed over the 12 raw partitions (owner decision D7) so the physical source
-  watermark advances during the run;
+* ``correctness-small/`` (C1-Small, the R2 correctness workload): one deterministic block of
+  3,000 consecutive canonical transactions (full population of that interval, so merchant
+  windows inside it are complete) plus 20 duplicate re-deliveries, 10 late-accepted, 5
+  too-late and 3 malformed records, keyed over the 12 raw partitions (D7);
+* ``correctness/``: the retired 125,681-record C1 (all events + injections); still prepared,
+  byte-identical, only so the failed 2026-12-07 C1-B run stays traceable to its input;
 * ``dp3_expected.jsonl.gz``: the O1 reference rows;
 * manifests with Delta versions, file-list, row, payload and file SHA-256.
 
@@ -47,8 +49,28 @@ TOO_LATE_DELAY = timedelta(seconds=1800)  # > 720 s -> TOO_LATE
 EDGE_GUARD = timedelta(hours=1)  # injected events stay away from both slice edges
 DUPLICATE_SPREAD = 50  # a duplicate re-arrives 1..50 records after its original
 P1_EVENTS = 30_000
+# C1-Small (R2 simplification). Users/accounts/devices almost never repeat in the slice, so the
+# windows that can show a fault are merchant windows; the block is the one with most merchant
+# 10-minute peers among blocks spanning >= 45 min of event time (a peak-hour block spans only
+# ~12 min, too short for a too-late arrival, which must trail the watermark by > 600 s).
+SMALL_EVENTS = 3_000
+SMALL_INJECTION_COUNTS = {"LATE_ACCEPTED": 10, "TOO_LATE": 5, "DUPLICATE": 20, "MALFORMED": 3}
+SMALL_MIN_SPAN = timedelta(minutes=45)
+SMALL_SCAN_STEP = 100
+SMALL_PEER_WINDOW = timedelta(minutes=10)  # merchant_tx_count_10m
+SMALL_TOO_LATE_DELAY = timedelta(seconds=900)  # watermark trails it by >= 780 s > 600 s lateness
+SMALL_GUARD_START = timedelta(minutes=5)  # the logical watermark exists before any injection
+SMALL_GUARD_END = {"LATE_ACCEPTED": timedelta(minutes=8), "TOO_LATE": timedelta(minutes=20),
+                   "DUPLICATE": timedelta(minutes=5)}  # each delay must still find later records
+# Prefer faults whose entity recurs within the feature window the demonstration shows
+# (merchant_tx_count_10m); LATE_ACCEPTED keeps 300 s so its peer is published before it.
+SMALL_IMPACT_FIELDS = ("merchant_id",)  # impact is judged on merchant windows (merchant_tx_count_10m)
+SMALL_IMPACT_HORIZONS = {"LATE_ACCEPTED": LATE_DELAY, "TOO_LATE": SMALL_PEER_WINDOW,
+                         "DUPLICATE": SMALL_PEER_WINDOW}
 CORRECTNESS_PARTITIONING = "keyed"  # D7 (owner-approved trial); "single" is the R2-0 fallback
-RATES = {"correctness": 200.0, "performance-p1": 100.0, "performance-p2": 500.0}
+RATES = {"correctness": 200.0, "correctness-small": 30.0, "performance-p1": 100.0, "performance-p2": 500.0}
+# correctness-small: 30 eps, about half the measured baseline completion capacity (~56 eps,
+# P1-B/C1-B 2026-12-07), so the run finishes instead of building a backlog (~100 s publish).
 SILVER_FIELDS = ("transaction_id", "account_id", "user_id", "device_id", "type", "amount", "currency", "status",
                  "old_balance", "new_balance", "merchant_id", "counterparty_account_id", "timestamp",
                  "ingested_at", "channel")
@@ -153,11 +175,14 @@ def read_dp3(root: str, version: int, start: datetime, end: datetime, out: Path)
 # --------------------------------------------------------------------------- injections
 
 
-def _next_gap_us(events: list[TransactionEvent]) -> dict[str, int]:
+ENTITY_FIELDS = ("user_id", "account_id", "device_id", "merchant_id")
+
+
+def _next_gap_us(events: list[TransactionEvent], fields: tuple = ENTITY_FIELDS) -> dict[str, int]:
     """Per transaction: gap to the next event of any of its entities (event-time order)."""
     by_entity = {}
     for event in events:
-        for field in ("user_id", "account_id", "device_id", "merchant_id"):
+        for field in fields:
             value = getattr(event, field)
             if value is not None and (field != "merchant_id" or event.transaction_type == "payment"):
                 by_entity.setdefault((field, value), []).append(event)
@@ -171,7 +196,10 @@ def _next_gap_us(events: list[TransactionEvent]) -> dict[str, int]:
     return gap
 
 
-def select_injections(events: list[TransactionEvent], start: datetime, end: datetime) -> dict[str, list]:
+def select_injections(events: list[TransactionEvent], start: datetime, end: datetime, *,
+                      counts: dict | None = None, guard_start: timedelta | None = None,
+                      guard_end: dict | None = None, horizons: dict | None = None,
+                      gap_fields: tuple = ENTITY_FIELDS) -> dict[str, list]:
     """Deterministic, disjoint choice of the transactions to re-deliver or delay.
 
     Preferred are transactions whose entities have a later event that the fault would
@@ -180,18 +208,21 @@ def select_injections(events: list[TransactionEvent], start: datetime, end: date
     too-late events. The rest is filled by rank; each choice records whether it is
     window-impacting.
     """
-    gap = _next_gap_us(events)
-    lo, hi = start + EDGE_GUARD, end - EDGE_GUARD
-    pool = [event for event in events if lo <= event.event_time < hi]
+    counts = INJECTION_COUNTS if counts is None else counts
+    lo = start + (EDGE_GUARD if guard_start is None else guard_start)
+    gap = _next_gap_us(events, gap_fields)
     chosen, used = {}, set()
-    for kind, horizon in (("LATE_ACCEPTED", LATE_DELAY), ("TOO_LATE", timedelta(hours=24)),
-                          ("DUPLICATE", timedelta(hours=24))):
+    horizons = horizons or {"LATE_ACCEPTED": LATE_DELAY, "TOO_LATE": timedelta(hours=24),
+                            "DUPLICATE": timedelta(hours=24)}
+    for kind, horizon in horizons.items():
+        hi = end - (EDGE_GUARD if guard_end is None else guard_end[kind])
+        pool = [event for event in events if lo <= event.event_time < hi]
         limit = horizon // timedelta(microseconds=1)
         candidates = sorted((event for event in pool if event.transaction_id not in used),
                             key=lambda event: (gap.get(event.transaction_id, 1 << 62) > limit,
                                                _rank(kind, event.transaction_id)))
-        picked = candidates[:INJECTION_COUNTS[kind]]
-        if len(picked) < INJECTION_COUNTS[kind]:
+        picked = candidates[:counts[kind]]
+        if len(picked) < counts[kind]:
             raise ValueError(f"not enough candidates for {kind}")
         chosen[kind] = [(event, gap.get(event.transaction_id, 1 << 62) <= limit) for event in picked]
         used.update(event.transaction_id for event in picked)
@@ -214,9 +245,16 @@ def malformed_payloads(reference: TransactionEvent) -> list[tuple[str, str, str]
     ]
 
 
-def build_correctness(events: list[TransactionEvent], start: datetime, end: datetime):
-    """Canonical events + injections -> (logical records in publish order, injection rows)."""
-    chosen = select_injections(events, start, end)
+def build_correctness(events: list[TransactionEvent], start: datetime, end: datetime, *,
+                      counts: dict | None = None, guard_start: timedelta | None = None,
+                      guard_end: dict | None = None, too_late_delay: timedelta | None = None,
+                      horizons: dict | None = None, gap_fields: tuple = ENTITY_FIELDS):
+    """Canonical events + injections -> (logical records in publish order, injection rows).
+
+    The keyword arguments are C1-Small's; their defaults reproduce the original C1 exactly."""
+    chosen = select_injections(events, start, end, counts=counts, guard_start=guard_start, guard_end=guard_end,
+                               horizons=horizons, gap_fields=gap_fields)
+    too_late_delay = TOO_LATE_DELAY if too_late_delay is None else too_late_delay
     moved = {event.transaction_id for kind in ("LATE_ACCEPTED", "TOO_LATE") for event, _ in chosen[kind]}
     base = [event for event in events if event.transaction_id not in moved]
     position = {event.transaction_id: index for index, event in enumerate(base)}
@@ -229,7 +267,7 @@ def build_correctness(events: list[TransactionEvent], start: datetime, end: date
     def put(after: int, order: tuple, key: str, payload: str, meta: dict) -> None:
         slots.setdefault(after, []).append((order, key, payload, meta))
 
-    for kind, delay in (("LATE_ACCEPTED", LATE_DELAY), ("TOO_LATE", TOO_LATE_DELAY)):
+    for kind, delay in (("LATE_ACCEPTED", LATE_DELAY), ("TOO_LATE", too_late_delay)):
         for event, impacting in chosen[kind]:
             after = bisect.bisect_left(prefix_max, event.event_time + delay)
             late = replace(event, arrival_time=base[after].arrival_time)
@@ -259,6 +297,58 @@ def build_correctness(events: list[TransactionEvent], start: datetime, end: date
             injections.append({**meta, **extra, "publish_index": len(records)})
             records.append((key, payload))
     return records, injections
+
+
+def select_small_window(events: list[TransactionEvent], size: int = SMALL_EVENTS) -> tuple[int, dict]:
+    """Deterministic C1-Small block: ``size`` consecutive events (publish order) starting at a
+    multiple of SMALL_SCAN_STEP, spanning >= SMALL_MIN_SPAN of event time, with the most
+    merchant payments whose previous payment at the same merchant is in the block and at
+    most 10 min earlier (merchant_tx_count_10m peers). Ties: the earliest block."""
+    peer_us = SMALL_PEER_WINDOW // timedelta(microseconds=1)
+    previous, last = [None] * len(events), {}
+    for index, event in enumerate(events):
+        if event.transaction_type == "payment" and event.merchant_id is not None:
+            before = last.get(event.merchant_id)
+            if before is not None and abs(event.event_time - events[before].event_time) // timedelta(microseconds=1) <= peer_us:
+                previous[index] = before
+            last[event.merchant_id] = index
+    best = None
+    for begin in range(0, len(events) - size + 1, SMALL_SCAN_STEP):
+        block = events[begin:begin + size]
+        times = [event.event_time for event in block]
+        span = max(times) - min(times)
+        if span < SMALL_MIN_SPAN:
+            continue
+        score = sum(1 for index in range(begin, begin + size) if previous[index] is not None and previous[index] >= begin)
+        if best is None or score > best[1]:
+            best = (begin, score, span, min(times), max(times))
+    if best is None:
+        raise ValueError(f"no block of {size} events spans {SMALL_MIN_SPAN}")
+    begin, score, span, first, last_time = best
+    return begin, {"method": "max merchant 10-min peers; >= 45 min event-time span; step 100; earliest on tie",
+                   "events": size, "publish_index_range": [begin, begin + size - 1],
+                   "first_transaction_id": events[begin].transaction_id,
+                   "last_transaction_id": events[begin + size - 1].transaction_id,
+                   "event_time_start": _iso(first), "event_time_end": _iso(last_time),
+                   "event_time_span_s": span.total_seconds(), "merchant_10m_peers": score}
+
+
+def build_correctness_small(events: list[TransactionEvent]):
+    """C1-Small: the selected block + its injections; refuses a block that cannot show every fault."""
+    begin, selection = select_small_window(events)
+    block = events[begin:begin + SMALL_EVENTS]
+    start, end = min(e.event_time for e in block), max(e.event_time for e in block)
+    records, injections = build_correctness(block, start, end, counts=SMALL_INJECTION_COUNTS,
+                                            guard_start=SMALL_GUARD_START, guard_end=SMALL_GUARD_END,
+                                            too_late_delay=SMALL_TOO_LATE_DELAY, horizons=SMALL_IMPACT_HORIZONS,
+                                            gap_fields=SMALL_IMPACT_FIELDS)
+    impacting = {kind: sum(1 for row in injections if row["type"] == kind and row.get("window_impacting"))
+                 for kind in ("LATE_ACCEPTED", "TOO_LATE", "DUPLICATE")}
+    missing = [kind for kind, count in impacting.items() if count == 0]
+    if missing:
+        raise ValueError(f"C1-Small block has no window-impacting {missing}; demonstrations impossible")
+    selection = {**selection, "window_impacting": impacting}
+    return records, injections, selection, {"start": _iso(start), "end": _iso(end)}
 
 
 def annotate(records, injections) -> tuple[list[dict], list[dict]]:
@@ -412,6 +502,8 @@ def prepare(args) -> dict:
     canonical = [(event.transaction_id, event.to_json()) for event in events]
     correctness, injections = build_correctness(events, start, end)
     _expected, injections = annotate(correctness, injections)
+    small, small_injections, selection, replay_window = build_correctness_small(events)
+    _expected, small_injections = annotate(small, small_injections)
     out.mkdir(parents=True)
     dp3 = read_dp3(args.features_root, args.feature_version, start, end, out / "dp3_expected.jsonl.gz")
     slice_info = {"start": _iso(start), "end": _iso(end), "events": len(events),
@@ -428,13 +520,23 @@ def prepare(args) -> dict:
                                       extra={**common, "injection_counts": INJECTION_COUNTS,
                                              "late_delay_s": LATE_DELAY.total_seconds(),
                                              "too_late_delay_s": TOO_LATE_DELAY.total_seconds()}),
+        "correctness-small": write_workload(
+            out / "correctness-small", "correctness-small", small, kind="correctness",
+            partitioning=CORRECTNESS_PARTITIONING,
+            extra={**common, "selection": selection, "replay_window": replay_window,
+                   "injection_counts": SMALL_INJECTION_COUNTS, "late_delay_s": LATE_DELAY.total_seconds(),
+                   "too_late_delay_s": SMALL_TOO_LATE_DELAY.total_seconds()}),
     }
     (out / "correctness" / "injections.json").write_text(json.dumps(injections, indent=2, sort_keys=True))
+    (out / "correctness-small" / "injections.json").write_text(
+        json.dumps(small_injections, indent=2, sort_keys=True))
     summary = {"environment": _environment(), **common,
                "workloads": {name: {k: m[k] for k in ("emitted_records", "expected_counts", "payload_sha256",
                                                       "transport_payload_sha256", "records_file_sha256")}
                              for name, m in workloads.items()},
                "injections_sha256": sha256_file(out / "correctness" / "injections.json"),
+               "correctness_small": {"selection": selection, "replay_window": replay_window,
+                                     "injections_sha256": sha256_file(out / "correctness-small" / "injections.json")},
                "window_impacting": {kind: sum(1 for row in injections if row["type"] == kind and row.get("window_impacting"))
                                     for kind in ("LATE_ACCEPTED", "TOO_LATE", "DUPLICATE")}}
     (out / "SLICE_MANIFEST.json").write_text(json.dumps(summary, indent=2, sort_keys=True))

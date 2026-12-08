@@ -28,8 +28,9 @@ CREATE_TIME = 1  # confluent_kafka.TIMESTAMP_CREATE_TIME
 
 
 def read_topic(bootstrap_servers: str, topic: str, timeout: float = 30.0,
-               record_times: list | None = None) -> list[tuple[str, str, int]]:
-    """Return (key, value, timestamp_ms) up to the high watermarks seen at call time.
+               record_times: list | None = None, targets: dict | None = None) -> list[tuple[str, str, int]]:
+    """Return (key, value, timestamp_ms) up to ``targets`` ({partition: end offset}), the
+    collection boundary frozen at quiescence, or else the high watermarks seen at call time.
 
     The timestamp is the producer send time when the record carries ``SENT_HEADER``
     (benchmark raw topic), else the broker timestamp. ``record_times`` collects
@@ -49,11 +50,13 @@ def read_topic(bootstrap_servers: str, topic: str, timeout: float = 30.0,
         metadata = consumer.list_topics(topic, timeout=10).topics[topic]
         if metadata.error is not None:
             raise RuntimeError(f"{topic}: {metadata.error}")
+        frozen = None if targets is None else {int(p): int(end) for p, end in targets.items()}
         targets = {}
         for partition in metadata.partitions:
             low, high = consumer.get_watermark_offsets(TopicPartition(topic, partition), timeout=10)
-            if high > low:
-                targets[partition] = high
+            end = high if frozen is None else frozen.get(partition, 0)
+            if end > low:
+                targets[partition] = end
         consumer.assign([TopicPartition(topic, p, 0) for p in targets])
         records: list[tuple[str, str, int]] = []
         done: set[int] = set()
@@ -81,40 +84,171 @@ def read_topic(bootstrap_servers: str, topic: str, timeout: float = 30.0,
         consumer.close()
 
 
-def high_watermarks(bootstrap_servers: str, topics: list[str]) -> int:
+OUTPUT_TOPICS = ("accepted", "late", "dlq", "online", "retry")
+STATE_OPERATOR = "managed-31-feature-state"  # last vertex: its timers emit the online snapshots
+COMPLETE, ACTIVE, ACTIVE_BUT_INCOMPLETE, STALLED = "COMPLETE", "ACTIVE", "ACTIVE_BUT_INCOMPLETE", "STALLED"
+COLLECTION_INVALID = "INVALID_COLLECTION"  # collection_invalid.json; exit code 6
+
+
+def topic_end_offsets(bootstrap_servers: str, topics: dict[str, str]) -> dict[str, dict[str, int]]:
+    """{key: {partition: high watermark}} of ``topics`` ({key: topic name}).
+
+    Read sequentially, topic by topic and partition by partition: not an atomic snapshot."""
     from confluent_kafka import Consumer, TopicPartition
 
     consumer = Consumer({"bootstrap.servers": bootstrap_servers, "group.id": "ewallet-bench-probe"})
     try:
-        total = 0
-        for topic in topics:
+        result = {}
+        for key, topic in topics.items():
             meta = consumer.list_topics(topic, timeout=10).topics[topic]
-            for partition in meta.partitions:
-                total += consumer.get_watermark_offsets(TopicPartition(topic, partition), timeout=10)[1]
-        return total
+            result[key] = {str(p): consumer.get_watermark_offsets(TopicPartition(topic, p), timeout=10)[1]
+                           for p in sorted(meta.partitions)}
+        return result
     finally:
         consumer.close()
 
 
-def wait_for_quiescence(bootstrap_servers: str, namespace: str, stable_seconds: int, timeout_seconds: int) -> dict:
-    """Wait until output topic offsets stop growing; report rather than guess on timeout."""
+def drain_watermark_ms(manifest: dict) -> int | None:
+    """Watermark the source emits once every partition's drain marker is read (marker - 120 s - 1 ms).
+
+    It exceeds every feature timer (event + 600 s + 1 ms), so an operator whose output
+    watermark reached it has fired all of the workload's timers."""
+    marker = (manifest.get("drain") or {}).get("marker_event_time_ms")
+    from data_platform.streaming.benchmark.replay import MAX_OUT_OF_ORDERNESS_MS
+    return None if marker is None else int(marker) - MAX_OUT_OF_ORDERNESS_MS - 1
+
+
+def _agg(metrics: dict, suffix: str, how: str):
+    values = [item.get(how) for key, item in metrics.items() if key.endswith(suffix) and isinstance(item, dict)]
+    values = [float(v) for v in values if isinstance(v, (int, float))]
+    if not values:
+        return None
+    return min(values) if how == "min" else max(values) if how == "max" else sum(values)
+
+
+def completion_observation(job_state: str | None, vertices: list[dict] | None) -> dict:
+    """Completion signals from one Flink REST read (metrics.vertex_metrics), no new metrics:
+
+    * ``source_pending_records``: KafkaSource pendingRecords (max over subtasks), unread records;
+    * ``source_records_out``: records the source vertex emitted (progress only);
+    * ``state_input_watermark`` / ``state_output_watermark``: min over subtasks of the
+      feature-state operator. The output watermark advances only after the operator processed
+      the watermark, i.e. fired its timers and handed their rows to the chained online sink.
+      Other vertices' watermarks are not used: the dedup vertex's REST value stays stale in
+      completed runs (P1-B 2026-12-07).
+    """
+    source, state = {}, {}
+    for vertex in vertices or []:
+        name = str(vertex.get("name", ""))
+        if name.startswith("Source:"):
+            source = vertex
+        elif STATE_OPERATOR in name:
+            state = vertex
+    source_ops, state_ops = source.get("operator_metrics") or {}, state.get("operator_metrics") or {}
+    records_out = ((source.get("metrics") or {}).get("numRecordsOut") or {}).get("sum")
+
+    def as_int(value):
+        return None if value is None else int(value)
+
+    return {"job_state": job_state,
+            "source_pending_records": as_int(_agg(source_ops, ".pendingRecords", "max")),
+            "source_records_out": as_int(records_out),
+            "state_input_watermark": as_int(_agg(state_ops, f"{STATE_OPERATOR}.currentInputWatermark", "min")),
+            "state_output_watermark": as_int(_agg(state_ops, f"{STATE_OPERATOR}.currentOutputWatermark", "min"))}
+
+
+def quiescence_step(tracker: dict, observation: dict, output_offsets: int | None, now: float, *,
+                    drain_watermark: int, stable_seconds: float, stall_seconds: float, max_seconds: float) -> str:
+    """One poll of the completion predicate; returns COMPLETE, ACTIVE, STALLED or ACTIVE_BUT_INCOMPLETE.
+
+    COMPLETE needs, in order: the source has no unread records, the feature-state output
+    watermark reached the drain watermark (all timers fired), and only then the output
+    topics unchanged for ``stable_seconds`` (sink delivery tail). Output stability alone,
+    e.g. a checkpoint pause with a backlog, never completes a run. Any progress signal
+    (outputs, watermarks, source output, backlog) resets the stall clock; STALLED is no
+    progress for ``stall_seconds``. ACTIVE_BUT_INCOMPLETE is the safety cap reached while
+    the job still progresses.
+    """
+    tracker.setdefault("started", now)
+    signature = (output_offsets, observation.get("source_records_out"), observation.get("source_pending_records"),
+                 observation.get("state_input_watermark"), observation.get("state_output_watermark"))
+    if signature != tracker.get("signature"):
+        tracker["signature"], tracker["last_progress"] = signature, now
+    if output_offsets != tracker.get("output_offsets"):
+        tracker["output_offsets"], tracker["outputs_changed"] = output_offsets, now
+    out_wm = observation.get("state_output_watermark")
+    drained = (observation.get("job_state") == "RUNNING" and observation.get("source_pending_records") == 0
+               and out_wm is not None and out_wm >= drain_watermark and output_offsets is not None)
+    if not drained:
+        tracker["drained_since"] = None
+    elif tracker.get("drained_since") is None:
+        tracker["drained_since"] = now
+    tracker["drained"] = drained
+    if drained and now - max(tracker["drained_since"], tracker["outputs_changed"]) >= stable_seconds:
+        return COMPLETE
+    if observation.get("job_state") not in (None, "RUNNING"):
+        return STALLED
+    if now - tracker["last_progress"] >= stall_seconds:
+        return STALLED
+    if now - tracker["started"] >= max_seconds:
+        return ACTIVE_BUT_INCOMPLETE
+    return ACTIVE
+
+
+def wait_for_quiescence(bootstrap_servers: str, namespace: str, *, flink_url: str, job_id: str,
+                        drain_watermark: int, stable_seconds: float = 30, stall_seconds: float = 300,
+                        max_seconds: float = 3600, poll_seconds: float = 5, trace: Path | None = None) -> dict:
+    """Poll Flink REST and output offsets until the run is COMPLETE, STALLED or past the cap.
+
+    On COMPLETE the collection boundary is recorded: a sequential per-partition high-watermark
+    cut of every benchmark topic, captured after completion and checked later for growth (it is
+    not an atomic cross-topic snapshot). Outputs are read exactly up to it. Every poll is appended to
+    ``trace`` (diagnostics for a failed run)."""
     import time
 
-    topics = [topic_name(name, namespace) for name in ("accepted", "late", "dlq", "online", "retry")]
-    started = time.monotonic()
-    last, last_change = -1, started
+    from data_platform.streaming.benchmark.metrics import _safe, get_json, vertex_metrics
+
+    outputs = {name: topic_name(name, namespace) for name in OUTPUT_TOPICS}
+    tracker: dict = {}
     while True:
-        current = high_watermarks(bootstrap_servers, topics)
+        job = _safe(get_json, flink_url, f"/jobs/{job_id}")
+        vertices = _safe(vertex_metrics, flink_url, job_id)
+        observation = completion_observation(job.get("state") if isinstance(job, dict) else None,
+                                             vertices if isinstance(vertices, list) else None)
+        try:
+            offsets = topic_end_offsets(bootstrap_servers, outputs)
+        except Exception as error:  # broker briefly unreachable: no observation, no progress
+            offsets, observation["offsets_error"] = None, f"{type(error).__name__}: {error}"
+        total = None if offsets is None else sum(sum(parts.values()) for parts in offsets.values())
         now = time.monotonic()
-        if current != last:
-            last, last_change = current, now
-        if now - last_change >= stable_seconds:
+        state = quiescence_step(tracker, observation, total, now, drain_watermark=drain_watermark,
+                                stable_seconds=stable_seconds, stall_seconds=stall_seconds, max_seconds=max_seconds)
+        row = {"at": datetime.now().astimezone().isoformat(), "state": state, **observation,
+               "output_offsets": total, "output_offsets_by_topic": offsets}
+        if trace is not None:
+            with open(trace, "a") as handle:
+                handle.write(json.dumps(row, sort_keys=True) + "\n")
+        if state == ACTIVE:
+            time.sleep(poll_seconds)
+            continue
+        result = {"state": state, "quiesced": state == COMPLETE, "drain_watermark_ms": drain_watermark,
+                  "waited_seconds": round(now - tracker["started"], 1),
+                  "seconds_since_progress": round(now - tracker["last_progress"], 1),
+                  "limits": {"stable_seconds": stable_seconds, "stall_seconds": stall_seconds,
+                             "max_seconds": max_seconds}, "last_observation": row}
+        if state == COMPLETE:
+            all_topics = {name: topic_name(name, namespace) for name in BENCH_TOPICS}
+            result["collection_boundary"] = topic_end_offsets(bootstrap_servers, all_topics)
             # Actual boundary for the phase classification (metrics.snapshot_phase).
-            return {"quiesced": True, "output_offsets": current, "waited_seconds": round(now - started, 1),
-                    "quiesced_at": datetime.now().astimezone().isoformat()}
-        if now - started >= timeout_seconds:
-            return {"quiesced": False, "output_offsets": current, "waited_seconds": round(now - started, 1)}
-        time.sleep(2)
+            result["quiesced_at"] = datetime.now().astimezone().isoformat()
+        return result
+
+
+def boundary_growth(boundary: dict, current: dict) -> dict:
+    """Partitions whose end offset moved after the collection boundary was frozen."""
+    return {f"{key}/{part}": {"boundary": end, "now": current.get(key, {}).get(part)}
+            for key, parts in boundary.items() for part, end in parts.items()
+            if current.get(key, {}).get(part) != end}
 
 
 def raw_timestamp_contract(raw: list[tuple[str, str, int]], record_times: list) -> dict:
@@ -410,7 +544,8 @@ def canonical_oracle(topics: dict[str, list[tuple[str, str, int]]], workload: Pa
     # Performance workloads have no injections; their O1-O3 are reported, not gated.
     path = workload / "injections.json"
     injections = json.loads(path.read_text()) if path.is_file() else []
-    start_us = oracle.iso_us(manifest["slice"]["start"])
+    # Coverage labels relative to what was replayed: C1-Small replays one contiguous block.
+    start_us = oracle.iso_us((manifest.get("replay_window") or manifest["slice"])["start"])
     expected = oracle.expected_dispositions(records)
     accepted, late, dlq, online = (_values(topics, name) for name in ("accepted", "late", "dlq", "online"))
     o3 = oracle.o3_dispositions(expected, injections, oracle.observed_routes(accepted, late, dlq, online))
@@ -465,7 +600,9 @@ def window_demonstrations(records, injections, eligible, online, dp3, o2_rows, s
             continue
         source = oracle._event_fields(records[row["publish_index"]][1])
         demo = None
-        for view, field in oracle.VIEW_ENTITY.items():
+        # Merchant first: merchants recur in the canonical data, users/accounts/devices rarely.
+        views = sorted(oracle.VIEW_ENTITY.items(), key=lambda item: item[0] != "merchant_behavior")
+        for view, field in views:
             history = index.get((view, source[field]), []) if source[field] is not None else []
             peers = [e for e in history if e["us"] > source["us"] and e["transaction_id"] != source["transaction_id"]]
             if not peers:
@@ -511,6 +648,13 @@ def _close(a, b) -> bool:
     return math.isclose(float(a), float(b), rel_tol=1e-9, abs_tol=1e-6)
 
 
+def _load_json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser()
     result.add_argument("--namespace", required=True)
@@ -520,23 +664,59 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--canonical-oracle", type=Path, help="R2: prepared workload directory "
                         "(gated for correctness workloads, reported for performance workloads)")
     result.add_argument("--dp3", type=Path, help="R2: dp3_expected.jsonl.gz of the slice")
-    result.add_argument("--wait-only", action="store_true", help="only wait for output quiescence")
-    result.add_argument("--wait-stable-seconds", type=int, default=30)
-    result.add_argument("--wait-timeout-seconds", type=int, default=900)
+    result.add_argument("--wait-only", action="store_true",
+                        help="only wait for run completion (quiescence_step) and freeze the collection boundary")
+    result.add_argument("--flink-url", default="http://jobmanager:8081")
+    result.add_argument("--job-id", help="required with --wait-only")
+    result.add_argument("--wait-stable-seconds", type=int, default=30, help="output stability after the drain")
+    result.add_argument("--wait-stall-seconds", type=int, default=300,
+                        help="no progress in any signal for this long: STALLED (> a baseline checkpoint)")
+    result.add_argument("--wait-max-seconds", type=int, default=3600,
+                        help="safety cap while still progressing: ACTIVE_BUT_INCOMPLETE")
     return result
 
 
 def main(argv=None) -> int:
     args = parser().parse_args(argv)
-    if args.wait_only:
-        state = wait_for_quiescence(args.bootstrap_servers, args.namespace, args.wait_stable_seconds, args.wait_timeout_seconds)
-        (args.run_dir / "quiescence.json").write_text(json.dumps(state, indent=2))
-        print(json.dumps(state))
-        return 0 if state["quiesced"] else 3
     manifest = json.loads((args.run_dir / "input" / "input_manifest.json").read_text())
+    if args.wait_only:
+        drain = drain_watermark_ms(manifest)
+        if args.job_id is None or drain is None:
+            raise SystemExit("--wait-only needs --job-id and a replay manifest with drain markers")
+        state = wait_for_quiescence(args.bootstrap_servers, args.namespace, flink_url=args.flink_url,
+                                    job_id=args.job_id, drain_watermark=drain,
+                                    stable_seconds=args.wait_stable_seconds, stall_seconds=args.wait_stall_seconds,
+                                    max_seconds=args.wait_max_seconds, trace=args.run_dir / "quiescence_trace.jsonl")
+        (args.run_dir / "quiescence.json").write_text(json.dumps(state, indent=2, sort_keys=True))
+        print(json.dumps({k: state.get(k) for k in ("state", "waited_seconds", "seconds_since_progress")}))
+        return 0 if state["quiesced"] else 3
+    quiescence = _load_json(args.run_dir / "quiescence.json")
+    boundary = quiescence.get("collection_boundary") if quiescence.get("state") == COMPLETE else None
+    if boundary is None:
+        # A run that did not complete gets no formal outputs, oracle or acceptance; its
+        # diagnostics are quiescence.json, quiescence_trace.jsonl and the REST snapshot.
+        print(json.dumps({"refused": "run not COMPLETE; formal output collection and oracles skipped",
+                          "quiescence_state": quiescence.get("state")}))
+        return 5
     raw_times: list = []
     topics = {name: read_topic(args.bootstrap_servers, topic_name(name, args.namespace),
-                               record_times=raw_times if name == "raw" else None) for name in BENCH_TOPICS}
+                               record_times=raw_times if name == "raw" else None,
+                               targets=boundary.get(name, {}))
+              for name in BENCH_TOPICS}
+    growth = boundary_growth(boundary, topic_end_offsets(
+        args.bootstrap_servers, {name: topic_name(name, args.namespace) for name in BENCH_TOPICS}))
+    if growth:
+        # Records arrived after the cut: the collection is not a complete cut of the run's
+        # output. Fail closed before any summary, dump or oracle; keep only diagnostics.
+        diagnostic = {"verdict": COLLECTION_INVALID, "reason": "post_boundary_growth",
+                      "boundary": boundary, "boundary_captured_at": quiescence.get("quiesced_at"),
+                      "post_boundary_growth": growth,
+                      "records_read_at_boundary": {name: len(rows) for name, rows in topics.items()},
+                      "checked_at": datetime.now().astimezone().isoformat()}
+        (args.run_dir / "collection_invalid.json").write_text(json.dumps(diagnostic, indent=2, sort_keys=True))
+        print(json.dumps({"refused": "output grew after the collection boundary; no summary or oracle",
+                          "post_boundary_growth": growth}))
+        return 6
     contract = raw_timestamp_contract(topics["raw"], raw_times)
     distribution = raw_partition_distribution(topics["raw"], raw_times)
     topics["raw"], control_records = normalize_benchmark_raw(topics["raw"])
@@ -569,6 +749,11 @@ def main(argv=None) -> int:
         summary["feature_oracle"] = {k: report[k] for k in (
             "compared", "mismatch_count", "mismatch_count_sampled", "mismatches", "passed", "verdicts")}
     summary["collected_at"] = datetime.now().astimezone().isoformat()
+    # Read exactly up to the high-watermark cut recorded at COMPLETE; growth after it was
+    # refused above (exit 6), so reaching here means no growth was observed.
+    summary["collection"] = {"mode": "FROZEN_BOUNDARY", "boundary": boundary,
+                             "boundary_captured_at": quiescence.get("quiesced_at"),
+                             "post_boundary_growth": growth, "consistent": True}
     (args.run_dir / "outputs_summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True))
     print(json.dumps({"record_counts": summary["record_counts"], "functional_checks": summary["functional_checks"]}))
     require = args.oracle or (bool(args.canonical_oracle) and manifest.get("kind") == "correctness")

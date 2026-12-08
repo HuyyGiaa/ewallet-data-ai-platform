@@ -311,6 +311,12 @@ def report(baseline: Path, optimized: Path, *, require_valid: bool = True,
         for key in ("accepted_sha256", "online_sha256", "late_sha256", "dlq_count")
     }
     detail = o4_detail(baseline, optimized)
+    # The summary fields above are lossy; O4 is decided by the normalized record-level diff.
+    # Canonical runs always dump their outputs, so a missing dump fails O4 rather than passing it.
+    if detail is not None:
+        parity["record_level"] = bool(detail["identical"])
+    elif str(rows["baseline"]["mode"]).startswith("canonical-") or str(rows["optimized"]["mode"]).startswith("canonical-"):
+        parity["record_level_dumps_present"] = False
     if require_valid and not all(parity.values()) and not allow_parity_mismatch:
         failed = ", ".join(key for key, passed in parity.items() if not passed)
         raise ValueError(f"semantic output parity mismatch: {failed}")
