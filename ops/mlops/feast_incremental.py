@@ -587,11 +587,36 @@ def stage_materialize(context: RunContext, cluster: FeastCluster, _reader: Snaps
         return _write(context, "materialize", {"status": SKIPPED, "reason": decision["reason"]})
     action, name = resolve_materialize_job(window_id, cluster.list_window_jobs(window_id))
     evidence = cluster.run_operator(name, window_id, arguments)
+    if context.request.canonical:
+        _require_attested_by_this_run(context, evidence, name)
     return _write(
         context,
         "materialize",
         {"status": PASS, "job_action": action.value, "job_name": name, "evidence": evidence},
     )
+
+
+def _require_attested_by_this_run(
+    context: RunContext, evidence: Mapping[str, object], name: str
+) -> None:
+    """Fail closed unless the Job loaded the Delta versions this DagRun attested.
+
+    An ATTACH or REUSE Job was started by an earlier DagRun, possibly with other
+    attested versions; this run's provenance must not claim versions it did not load.
+    """
+
+    expected = _load(context, "source").get("delta_versions")
+    found = evidence.get("attested_versions")
+    if not isinstance(expected, dict) or not isinstance(found, dict):
+        raise StageError(f"materialize Job {name}: attested Delta versions are missing or malformed")
+    if sorted(found) != sorted(expected) or any(
+        isinstance(found[view], bool) or not isinstance(found[view], int) or found[view] != expected[view]
+        for view in expected
+    ):
+        raise StageError(
+            f"materialize Job {name} loaded Delta versions {found}, not the versions "
+            f"this run attested {expected}"
+        )
 
 
 def stage_completion(context: RunContext, cluster: FeastCluster, _reader: SnapshotReader) -> dict[str, object]:

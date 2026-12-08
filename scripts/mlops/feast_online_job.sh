@@ -275,8 +275,10 @@ printf '%s\n' "${manifest}" | kubectl --context "${KUBE_CONTEXT}" apply -f - >&2
 # SuccessCriteriaMet and Complete, which breaks a jsonpath condition wait.
 deadline=$((SECONDS + 3700))
 while :; do
-  read -r succeeded failed < <(kubectl --context "${KUBE_CONTEXT}" -n ml-platform get "job/${RUN_ID}" \
-    -o jsonpath='{.status.succeeded} {.status.failed}{"\n"}')
+  # "/" keeps an empty succeeded count in its field; with a space separator,
+  # read would shift a failed count of 1 into "succeeded".
+  IFS=/ read -r succeeded failed < <(kubectl --context "${KUBE_CONTEXT}" -n ml-platform get "job/${RUN_ID}" \
+    -o jsonpath='{.status.succeeded}/{.status.failed}{"\n"}')
   [[ "${succeeded:-0}" -ge 1 ]] && break
   if [[ "${failed:-0}" -ge 1 || ${SECONDS} -ge ${deadline} ]]; then
     kubectl --context "${KUBE_CONTEXT}" -n ml-platform logs "job/${RUN_ID}" --tail=80 >&2 || true

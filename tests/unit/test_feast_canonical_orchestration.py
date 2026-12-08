@@ -14,6 +14,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from ai_platform.features.feast.materialization_plan import (
+    ExistingJob,
     MaterializationRequest,
     ViewState,
     WindowError,
@@ -179,6 +180,7 @@ class CanonicalCluster:
         self.context, self.end, self.calls, self.jobs = context, None, [], []
         self.corrections, self.schema_problems = list(corrections), list(schema_problems)
         self.finished = {}  # like Kubernetes: an existing Job name returns that Job's evidence
+        self.attested = dict(VERSIONS)  # what the materialize Job reports it loaded
 
     def _store(self):
         request = self.context.request
@@ -216,7 +218,10 @@ class CanonicalCluster:
                  "corrections_since_progress": self.corrections} for n, s in FEATURE_SPECS.items()]}
         if arguments[0] == "materialize":
             self.end = T20
-            return {"mode": "initial", "views": []}
+            evidence = {"mode": "initial", "views": []}
+            if self.attested is not None:
+                evidence["attested_versions"] = self.attested
+            return evidence
         return parity(T18, T20)
 
     def render_operator(self, name, window_id, arguments):
@@ -304,6 +309,55 @@ class CanonicalWorkflowTest(unittest.TestCase):
         self.assertEqual("COMPLETED", results[2]["decision"]["state"])
         self.assertEqual("SKIPPED", results[3]["status"])
         self.assertEqual(["inspect", "state", "state", "parity"], cluster.calls)
+
+
+class AttestedMaterializeJobTest(unittest.TestCase):
+    """An ATTACH/REUSE Job from an earlier DagRun must have loaded this run's versions."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        values = {**ENVIRONMENT, "C1_EVIDENCE_ROOT": self.temporary.name}
+        values.update(C1_MODE="execute", C1_APPROVAL=context_from_environment(values).expected_approval)
+        self.context = context_from_environment(values)
+
+    def materialize(self, action_job, attested):
+        cluster = CanonicalCluster(self.context)
+        cluster.jobs = [action_job]
+        cluster.attested = attested
+        for stage in ("config", "source", "window"):
+            run_stage(stage, self.context, cluster, None)
+        return run_stage("materialize", self.context, cluster, None)
+
+    def running(self):
+        return ExistingJob(name="feast-inc-earlier-run-a1", active=1, succeeded=0, failed=0)
+
+    def assert_refused(self, attested, message):
+        with self.assertRaisesRegex(StageError, message):
+            self.materialize(self.running(), attested)
+        self.assertFalse((self.context.run_dir / ARTIFACTS["materialize"]).exists())
+
+    def test_attach_with_this_runs_versions_passes(self):
+        result = self.materialize(self.running(), dict(VERSIONS))
+        self.assertEqual(("PASS", "ATTACH"), (result["status"], result["job_action"]))
+
+    def test_attach_with_other_versions_is_refused(self):
+        self.assert_refused({**VERSIONS, "user_behavior": 5}, "not the versions this run attested")
+
+    def test_attach_without_attested_versions_is_refused(self):
+        self.assert_refused(None, "missing or malformed")
+
+    def test_malformed_attested_versions_are_refused(self):
+        for attested in ([4, 4, 4, 4], {**VERSIONS, "user_behavior": "4"},
+                         {**VERSIONS, "user_behavior": True}, {"user_behavior": 4},
+                         {**VERSIONS, "extra_view": 4}):
+            with self.subTest(attested=attested):
+                self.assert_refused(attested, "malformed|not the versions")
+
+    def test_reuse_of_a_succeeded_job_is_checked_too(self):
+        done = ExistingJob(name="feast-inc-earlier-run-a1", active=0, succeeded=1, failed=0)
+        with self.assertRaisesRegex(StageError, "not the versions this run attested"):
+            self.materialize(done, {**VERSIONS, "merchant_behavior": 3})
 
 
 if __name__ == "__main__":
