@@ -178,6 +178,7 @@ class CanonicalCluster:
     def __init__(self, context, corrections=(), schema_problems=()):
         self.context, self.end, self.calls, self.jobs = context, None, [], []
         self.corrections, self.schema_problems = list(corrections), list(schema_problems)
+        self.finished = {}  # like Kubernetes: an existing Job name returns that Job's evidence
 
     def _store(self):
         request = self.context.request
@@ -196,6 +197,11 @@ class CanonicalCluster:
         return self.jobs
 
     def run_operator(self, name, window_id, arguments):
+        if name not in self.finished:
+            self.finished[name] = self._run(arguments)
+        return self.finished[name]
+
+    def _run(self, arguments):
         self.calls.append(arguments[0])
         root = self.context.request.snapshot_root
         if arguments[0] == "inspect":
@@ -285,6 +291,19 @@ class CanonicalWorkflowTest(unittest.TestCase):
         self.assertEqual("COMPLETED", results[2]["decision"]["state"])
         self.assertEqual("SKIPPED", results[3]["status"])
         self.assertNotIn("materialize", cluster.calls)
+
+    def test_a_second_dag_run_reads_live_state_not_the_first_runs_jobs(self):
+        # GKE FS-01 finding: read-only Job names were window-scoped, so a replay of the
+        # same request re-read the first run's pre-load state and decided NEW_WINDOW.
+        first = self.context()
+        cluster = CanonicalCluster(first)
+        self.run_all(first, cluster)
+        replay = self.context(C1_RUN_ID="manual__fs01-replay")
+        cluster.context, cluster.calls = replay, []
+        results = self.run_all(replay, cluster)
+        self.assertEqual("COMPLETED", results[2]["decision"]["state"])
+        self.assertEqual("SKIPPED", results[3]["status"])
+        self.assertEqual(["inspect", "state", "state", "parity"], cluster.calls)
 
 
 if __name__ == "__main__":

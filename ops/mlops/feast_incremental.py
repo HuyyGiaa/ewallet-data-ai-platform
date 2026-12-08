@@ -502,9 +502,9 @@ def stage_source(context: RunContext, cluster: FeastCluster, reader: SnapshotRea
 
     if context.request.canonical:
         window_id = context.request.window_id
-        name = job_name("src", window_id, context.attempt)
+        name = _read_job_name(context, "src")
         if not context.execute:
-            manifest = cluster.render_operator(job_name("src", window_id, 1), window_id, ["inspect"])
+            manifest = cluster.render_operator(_read_job_name(context, "src", 1), window_id, ["inspect"])
             return _write(context, "source", {"status": DRY_RUN, "inspect_job_manifest": manifest})
         _require_execution(context)
         evidence = cluster.run_operator(name, window_id, ["inspect"])
@@ -519,10 +519,22 @@ def stage_source(context: RunContext, cluster: FeastCluster, reader: SnapshotRea
     return _write(context, "source", {"status": PASS, "manifest_uri": uri, **summary})
 
 
+def _read_job_name(context: RunContext, kind: str, attempt: int | None = None) -> str:
+    """Name a read-only Job (source, state, parity) for this DagRun only.
+
+    Materialize Jobs stay window-scoped, so a retry attaches to or reuses the
+    window's Job. A read-only Job must report the state at this run: with a
+    window-scoped name, a replay of the same request would re-read an earlier
+    run's evidence (stale Delta versions and progress).
+    """
+
+    scope = hashlib.sha256(context.run_id.encode("utf-8")).hexdigest()[:6]
+    return job_name(f"{kind}-{scope}", context.request.window_id, attempt or context.attempt)
+
+
 def _state_job(context: RunContext, cluster: FeastCluster, phase: str) -> dict[str, object]:
-    window_id = context.request.window_id
     return cluster.run_operator(
-        job_name(f"state-{phase}", window_id, context.attempt), window_id, ["state"]
+        _read_job_name(context, f"state-{phase}"), context.request.window_id, ["state"]
     )
 
 
@@ -535,7 +547,7 @@ def stage_window(context: RunContext, cluster: FeastCluster, _reader: SnapshotRe
 
     if not context.execute:
         window_id = context.request.window_id
-        manifest = cluster.render_operator(job_name("state-pre", window_id, 1), window_id, ["state"])
+        manifest = cluster.render_operator(_read_job_name(context, "state-pre", 1), window_id, ["state"])
         return _write(context, "window", {"status": DRY_RUN, "state_job_manifest": manifest})
     _require_execution(context)
     evidence = _state_job(context, cluster, "pre")
@@ -613,7 +625,7 @@ def stage_readback(context: RunContext, cluster: FeastCluster, _reader: Snapshot
         start = end - context.request.max_window
     window_id = context.request.window_id
     evidence = cluster.run_operator(
-        job_name("parity", window_id, context.attempt),
+        _read_job_name(context, "parity"),
         window_id,
         ["parity", "--cutover", end.isoformat(), "--sample-window-start", start.isoformat(),
          "--sample-size", str(context.sample_size)],
