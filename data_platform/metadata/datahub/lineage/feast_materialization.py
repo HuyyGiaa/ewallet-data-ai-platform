@@ -11,8 +11,11 @@ from typing import Any
 from ai_platform.features.feast.schema import FEATURE_SPECS
 from data_platform.config.dataset_identity import resolve_storage_context
 from data_platform.metadata.datahub.lineage.cloud_publisher import (
-    DataHubSdkAdapter,
     aspect_records as generic_aspect_records,
+)
+from data_platform.metadata.datahub.lineage.verified_cloud_publisher import (
+    DataHubAdapter,
+    _dataset_records,
 )
 
 
@@ -30,6 +33,54 @@ def _flow_urn(dag_id: str) -> str:
 
 def _job_urn(dag_id: str) -> str:
     return f"urn:li:dataJob:({_flow_urn(dag_id)},materialize_window)"
+
+
+def _canonical_source_dataset(
+    view: str, urn: str, root: str, version: int, request: dict[str, Any], dag_run_id: str
+) -> dict[str, Any]:
+    """One canonical Delta input as a DataHub dataset (``datasetProperties`` + schema).
+
+    The schema is the column contract the source stage verified at ``version``
+    (``ops/mlops/canonical_materialization.check_schema``): the entity key is a
+    string, ``event_timestamp`` and ``created`` are UTC timestamps, and every feature
+    is an integer or a float. Physical widths, nullability and any column outside
+    the contract are not part of it, so they are not published.
+    """
+
+    spec = FEATURE_SPECS[view]
+    fields = [
+        {"name": spec["entity_key"], "type": "string", "nullable": True},
+        {"name": "event_timestamp", "type": "timestamp[UTC]", "nullable": True},
+        {"name": "created", "type": "timestamp[UTC]", "nullable": True},
+        *(
+            {"name": feature, "type": "integer" if feature in spec["integer_features"] else "float",
+             "nullable": True}
+            for feature in spec["features"]
+        ),
+    ]
+    location = f"{root}/{spec['table']}"
+    return {
+        "urn": urn,
+        "name": spec["table"],
+        "qualified_name": location,
+        "description": (
+            f"Canonical DP3 Delta feature table {spec['table']}, read in place by Feast "
+            f"materialization into the {view} FeatureView. The schema lists the columns "
+            "the source check verifies."
+        ),
+        "custom_properties": {
+            "source_kind": "canonical",
+            "format": "delta",
+            "gcs_uri": location,
+            "dataset_version": str(request["dataset_version"]),
+            "feast_view": view,
+            "entity_key": spec["entity_key"],
+            "attested_delta_version": str(version),
+            "attested_by_dag_run_id": dag_run_id,
+            "schema_contract": "ops/mlops/canonical_materialization.py:check_schema",
+        },
+        "schema": {"fields": fields, "version": version, "partition_columns": []},
+    }
 
 
 def build_plan(provenance: dict[str, Any]) -> dict[str, Any]:
@@ -156,6 +207,14 @@ def build_plan(provenance: dict[str, Any]) -> dict[str, Any]:
                 f"{view}={versions[view]}" for view in sorted(versions)
             ) if isinstance(versions, dict) else "",
         )
+    # FS-01 Scope A: the canonical inputs exist in DataHub only if something writes
+    # an aspect for them, so a run that attested their versions registers them.
+    source_datasets = [
+        _canonical_source_dataset(
+            view, offline[view], expected_root, versions[view], request, str(airflow["run_id"])
+        )
+        for view in sorted(affected_views)
+    ] if canonical and outcome != "DRY_RUN" else []
     return {
         "platform": "airflow",
         "environment": ENVIRONMENT,
@@ -167,6 +226,7 @@ def build_plan(provenance: dict[str, Any]) -> dict[str, Any]:
         "window_id": window_id,
         "provenance_digest": provenance.get("provenance_digest"),
         "datasets": sorted([*offline.values(), *online.values()]),
+        "source_datasets": source_datasets,
         "jobs": [job],
         "dataset_lineage": [
             {"downstream": online[view], "upstreams": [offline[view]]}
@@ -176,7 +236,10 @@ def build_plan(provenance: dict[str, Any]) -> dict[str, Any]:
 
 
 def _records(plan: dict[str, Any]) -> list[tuple[str, str, dict[str, object]]]:
-    """Translate the Feast plan while retaining current-run custom properties."""
+    """Translate the Feast plan while retaining current-run custom properties.
+
+    Canonical source datasets come first, so they exist before the job names them.
+    """
 
     records = generic_aspect_records(plan)
     job = plan["jobs"][0]
@@ -186,7 +249,8 @@ def _records(plan: dict[str, Any]) -> list[tuple[str, str, dict[str, object]]]:
         elif aspect == "dataJobInfo":
             payload["customProperties"] = dict(job["job_custom_properties"])
         records[index] = (urn, aspect, payload)
-    return records
+    sources = [record for item in plan.get("source_datasets", ()) for record in _dataset_records(item)]
+    return [*sources, *records]
 
 
 # Public alias kept explicit so tests and the orchestration contract share the
@@ -257,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--gms-url is required with --publish")
         if provenance.get("outcome") not in {"NEW_WINDOW", "PARTIAL"}:
             raise ValueError("live lineage publication requires a materialized window")
-        adapter = DataHubSdkAdapter(args.gms_url, os.getenv("DATAHUB_GMS_TOKEN"))
+        adapter = DataHubAdapter(args.gms_url, os.getenv("DATAHUB_GMS_TOKEN"))
         result = result_document(plan, publish_with_readback(plan, adapter))
     else:
         result = result_document(plan, None)

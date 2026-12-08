@@ -215,3 +215,127 @@ class CanonicalFeastLineageTest(unittest.TestCase):
         job = build_plan(provenance())["jobs"][0]["job_custom_properties"]
         self.assertFalse({"source_kind", "source_root", "attested_delta_versions"} & set(job))
         self.assertIn("/features/offline/snapshots/", repr(build_plan(provenance())["jobs"][0]["inputs"]))
+
+
+try:  # the DataHub SDK exists only in the publisher's uv project
+    import datahub  # noqa: F401
+
+    HAVE_DATAHUB_SDK = True
+except ImportError:
+    HAVE_DATAHUB_SDK = False
+
+LINEAGE_ASPECTS = {"dataFlowInfo", "dataJobInfo", "dataJobInputOutput", "upstreamLineage"}
+DATASET_ASPECTS = {"datasetProperties", "schemaMetadata"}
+
+
+def without_sources(plan: dict[str, object]) -> list[tuple[str, str, dict[str, object]]]:
+    return aspect_records({**plan, "source_datasets": []})
+
+
+class CanonicalSourceDatasetTest(unittest.TestCase):
+    """FS-01 Scope A: the four canonical Delta inputs are registered as datasets."""
+
+    def plan(self, **versions: int) -> dict[str, object]:
+        value = canonical_provenance()
+        value["attested_delta_versions"].update(versions)
+        return build_plan(value)
+
+    def test_exactly_the_four_job_inputs_are_registered_once(self) -> None:
+        plan = self.plan()
+        urns = [item["urn"] for item in plan["source_datasets"]]
+        self.assertEqual(plan["jobs"][0]["inputs"], sorted(urns))
+        self.assertEqual(4, len(set(urns)))
+        self.assertEqual({gcs(f"{CANONICAL_ROOT}/{spec['table']}") for spec in FEATURE_SPECS.values()}, set(urns))
+        records = [(urn, aspect) for urn, aspect, _ in aspect_records(plan) if aspect in DATASET_ASPECTS]
+        self.assertEqual(sorted((urn, aspect) for urn in urns for aspect in DATASET_ASPECTS), sorted(records))
+
+    def test_properties_carry_the_location_view_and_attested_version(self) -> None:
+        plan = self.plan(user_behavior=9)
+        props = {urn: payload for urn, aspect, payload in aspect_records(plan) if aspect == "datasetProperties"}
+        user = props[gcs(f"{CANONICAL_ROOT}/feat_user_behavior")]
+        self.assertEqual("feat_user_behavior", user["name"])
+        self.assertEqual(f"{CANONICAL_ROOT}/feat_user_behavior", user["qualifiedName"])
+        self.assertEqual({
+            "source_kind": "canonical", "format": "delta", "gcs_uri": f"{CANONICAL_ROOT}/feat_user_behavior",
+            "dataset_version": "rehearsal-5gb-v1", "feast_view": "user_behavior", "entity_key": "user_id",
+            "attested_delta_version": "9", "attested_by_dag_run_id": "manual__2026-11-11T00:00:00+00:00",
+            "schema_contract": "ops/mlops/canonical_materialization.py:check_schema",
+        }, user["customProperties"])
+        account = props[gcs(f"{CANONICAL_ROOT}/feat_account_behavior")]["customProperties"]
+        self.assertEqual(("account_behavior", "8"), (account["feast_view"], account["attested_delta_version"]))
+
+    def test_schema_is_the_verified_column_contract(self) -> None:
+        schemas = {urn: payload for urn, aspect, payload in aspect_records(self.plan(device_behavior=7))
+                   if aspect == "schemaMetadata"}
+        for view, spec in FEATURE_SPECS.items():
+            schema = schemas[gcs(f"{CANONICAL_ROOT}/{spec['table']}")]
+            types = {field["fieldPath"]: field["nativeDataType"] for field in schema["fields"]}
+            expected = {spec["entity_key"]: "string", "event_timestamp": "timestamp[UTC]",
+                        "created": "timestamp[UTC]"}
+            expected.update({feature: "integer" if feature in spec["integer_features"] else "float"
+                             for feature in spec["features"]})
+            with self.subTest(view=view):
+                self.assertEqual(expected, types)
+                self.assertEqual(len(expected), len(schema["fields"]))
+                self.assertEqual("urn:li:dataPlatform:gcs", schema["platform"])
+                self.assertEqual(7 if view == "device_behavior" else 8, schema["version"])
+                self.assertFalse(any(field["isPartitioningKey"] for field in schema["fields"]))
+
+    def test_lineage_aspects_are_unchanged(self) -> None:
+        plan = self.plan()
+        lineage = [record for record in aspect_records(plan) if record[1] in LINEAGE_ASPECTS]
+        self.assertEqual(without_sources(plan), lineage)
+        self.assertEqual(7, len(lineage))
+        self.assertEqual(DATASET_ASPECTS, {aspect for _, aspect, _ in aspect_records(plan)[:8]})
+
+    def test_publish_reads_back_every_aspect(self) -> None:
+        plan = self.plan()
+        adapter = MemoryAdapter()
+        result = publish_with_readback(plan, adapter)
+        self.assertEqual(15, result["published"])
+        self.assertEqual(15, len(adapter.values))
+
+    def test_only_materialized_runs_register_sources(self) -> None:
+        dry = canonical_provenance()
+        dry.update(outcome="DRY_RUN", window_decision=None, attested_delta_versions=None)
+        self.assertEqual([], build_plan(dry)["source_datasets"])
+        for state in ("COMPLETED", "NO_NEW_DATA"):
+            value = canonical_provenance()
+            value.update(outcome=state)
+            value["window_decision"].update(state=state, pending_views=[])
+            with self.subTest(state=state):
+                self.assertEqual([], build_plan(value)["source_datasets"])
+        partial = canonical_provenance()
+        partial.update(outcome="PARTIAL")
+        partial["window_decision"].update(state="PARTIAL", pending_views=["merchant_behavior"])
+        self.assertEqual([gcs(f"{CANONICAL_ROOT}/feat_merchant_behavior")],
+                         [item["urn"] for item in build_plan(partial)["source_datasets"]])
+
+    def test_snapshot_mode_registers_nothing(self) -> None:
+        plan = build_plan(provenance())
+        self.assertEqual([], plan["source_datasets"])
+        self.assertEqual(LINEAGE_ASPECTS, {aspect for _, aspect, _ in aspect_records(plan)})
+        self.assertEqual(7, len(aspect_records(plan)))
+
+    @unittest.skipUnless(HAVE_DATAHUB_SDK, "DataHub SDK not installed in this environment")
+    def test_sdk_adapter_round_trip_matches_every_payload(self) -> None:
+        """The live adapter's put/get, through the real SDK classes, returns each payload."""
+
+        from data_platform.metadata.datahub.lineage.verified_cloud_publisher import DataHubAdapter
+
+        stored: dict[tuple[str, type], object] = {}
+
+        class Emitter:
+            def emit_mcp(self, mcp) -> None:
+                value = mcp.aspect
+                stored[(mcp.entityUrn, type(value))] = type(value).from_obj(value.to_obj())
+
+        class Graph:
+            def get_aspect(self, entity_urn, aspect_type):
+                return stored.get((entity_urn, aspect_type))
+
+        adapter = DataHubAdapter.__new__(DataHubAdapter)
+        adapter.emitter, adapter.graph = Emitter(), Graph()
+        for plan in (self.plan(), build_plan(provenance())):
+            result = publish_with_readback(plan, adapter)
+            self.assertEqual(len(aspect_records(plan)), result["published"])

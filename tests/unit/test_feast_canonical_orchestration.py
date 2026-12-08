@@ -280,6 +280,9 @@ class CanonicalWorkflowTest(unittest.TestCase):
         self.assertEqual("NEW_WINDOW", provenance["outcome"])
         lineage, plan = results[-1], self.publisher.plans[-1]
         self.assertEqual(("PASS", 0), (lineage["verification_status"], lineage["semantic_readback"]["mismatches"]))
+        # 7 lineage aspects + datasetProperties and schemaMetadata for the 4 Delta inputs
+        self.assertEqual(15, lineage["semantic_readback"]["verified"])
+        self.assertEqual(plan["jobs"][0]["inputs"], sorted(item["urn"] for item in plan["source_datasets"]))
         self.assertEqual(4, len(plan["dataset_lineage"]))
         self.assertTrue(all("/lakehouse-v2/features/feat_" in urn for urn in plan["jobs"][0]["inputs"]))
         self.assertEqual(context.run_id, plan["jobs"][0]["job_custom_properties"]["dag_run_id"])
