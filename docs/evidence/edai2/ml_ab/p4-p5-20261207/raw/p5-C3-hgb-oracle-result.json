@@ -1,0 +1,10 @@
+{
+  "entities": 100,
+  "served_versions": [
+    "5"
+  ],
+  "online_vs_delta_value_mismatches": 0,
+  "mismatch_examples": [],
+  "oracle_vs_served_max_abs_prob_diff": 0.0,
+  "verdict": "PASS"
+}

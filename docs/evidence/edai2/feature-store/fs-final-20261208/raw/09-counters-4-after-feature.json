@@ -1,0 +1,5 @@
+{"label":"4-after-feature","utc":"2026-12-08T09:35:59Z",
+"fraud_ab_requests":[{"m":{"experiment":"fraud-production","fallback":"false","model_version":"5","outcome":"success","served_arm":"hgb-champion"},"v":"620"}],
+"fraud_ab_failures":[],
+"fraud_inference_requests":[{"m":{"outcome":"success"},"v":"620"}],
+"feature_api_requests":[]}

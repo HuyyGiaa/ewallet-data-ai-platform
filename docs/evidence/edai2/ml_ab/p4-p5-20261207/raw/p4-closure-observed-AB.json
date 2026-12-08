@@ -1,0 +1,26 @@
+{
+  "offline": {
+    "candidate": {
+      "pr_auc": 0.8197733952018612,
+      "recall_at_fpr_1pct": 0.8140703517587939
+    },
+    "control": {
+      "pr_auc": 0.8178711896190883,
+      "recall_at_fpr_1pct": 0.8065326633165829
+    }
+  },
+  "traffic": {
+    "candidate": {
+      "errors": 0,
+      "fallbacks": 0,
+      "p95_seconds": 0.171015,
+      "requests": 5544,
+      "version_mismatches": 0
+    },
+    "control": {
+      "errors": 0,
+      "p95_seconds": 0.191794,
+      "requests": 5568
+    }
+  }
+}

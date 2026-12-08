@@ -1,0 +1,21 @@
+{
+  "status": "APPROVED",
+  "approved_by": "repository owner, via the 'EDAI-2 \u2014 AUTONOMOUS P3/P4 INTEGRATED GKE CAMPAIGN' prompt of 2026-12-07 (campaign-scoped; numbers unchanged from configs/mlops/ml-ab-rf-hgb-stage-policy.json at 1fc3e6cf)",
+  "note": "Campaign copy. Only status/approved_by/note differ from the committed PROPOSED file.",
+  "offline_non_inferiority": {
+    "max_pr_auc_drop": 0.01,
+    "max_recall_at_fpr_1pct_drop": 0.02
+  },
+  "health": {
+    "max_version_mismatches": 0,
+    "max_candidate_failure_rate": 0.01,
+    "max_control_error_rate": 0.01,
+    "max_candidate_p95_over_control_seconds": 0.1
+  },
+  "sample_floors": {
+    "CANARY": 1000,
+    "AB": 5000,
+    "VERIFY100": 5000
+  },
+  "verify100_enabled": false
+}
