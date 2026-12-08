@@ -114,6 +114,12 @@ class DashboardQueryTests(unittest.TestCase):
                 self.assertIn('job=~"fraud-api-pods|fraud-api-exp-pods"', selector, title)
             self.assertNotRegex(expr, r"fraud_ab_[a-z_]+\[", f"unscoped series in {title}")
 
+    def test_range_counts_are_exact_for_new_counter_series(self):
+        # increase() misses the requests made before a new pod's first scrape (GKE: 392 shown for 500 sent)
+        for name in ("ml-platform.json", "ab-experiments.json"):
+            for title, expr in queries(name):
+                self.assertNotRegex(expr, r"increase\([^)]*\[\$__range\]", f"{name}: {title}")
+
     def test_fraud_and_feature_api_series_name_their_job(self):
         unscoped = re.compile(r"\b(fraud_inference_[a-z_]+|feature_api_[a-z_]+|backend_client_[a-z_]+|"
                               r"feast_feature_freshness_seconds_bucket)(\{[^}]*\})?\[")

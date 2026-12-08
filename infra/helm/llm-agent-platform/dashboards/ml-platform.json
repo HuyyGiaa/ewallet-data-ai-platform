@@ -38,11 +38,11 @@
       "type": "stat",
       "title": "Fraud API total requests (time range)",
       "telemetryStatus": "source-verified",
-      "description": "Row 46: number of Fraud API requests in the selected range.",
+      "description": "Row 46: number of Fraud API requests in the selected range: counter value at the end minus its value at the range start (0 for a series created inside the range). increase() would miss the requests made before the first scrape of a new pod's counter.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(fraud_inference_requests_total{job=\"fraud-api-pods\"}[$__range]))"
+          "expr": "sum(fraud_inference_requests_total{job=\"fraud-api-pods\"} - (fraud_inference_requests_total{job=\"fraud-api-pods\"} offset $__range or fraud_inference_requests_total{job=\"fraud-api-pods\"} * 0)) or vector(0)"
         }
       ]
     },
@@ -51,11 +51,11 @@
       "type": "stat",
       "title": "Fraud API failed requests (time range)",
       "telemetryStatus": "source-verified",
-      "description": "Row 46: Fraud API requests that ended in an error (e.g. 424 missing_feature, 5xx).",
+      "description": "Row 46: Fraud API requests that ended in an error inside inference (e.g. 424 missing_feature, 5xx), same exact range count as the total. Requests rejected by validation (422) never start an inference request; they are counted in fraud_inference_errors_total{error_code=\"invalid_request\"}.",
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(fraud_inference_requests_total{job=\"fraud-api-pods\",outcome=\"error\"}[$__range]))"
+          "expr": "sum(fraud_inference_requests_total{job=\"fraud-api-pods\",outcome=\"error\"} - (fraud_inference_requests_total{job=\"fraud-api-pods\",outcome=\"error\"} offset $__range or fraud_inference_requests_total{job=\"fraud-api-pods\",outcome=\"error\"} * 0)) or vector(0)"
         }
       ]
     },
