@@ -74,7 +74,7 @@
       "id": 3,
       "type": "table",
       "title": "ML: requests in time range by assigned and served arm",
-      "description": "Counter value at the end of the range, summed over pods. Exact for a stage window because every stage starts a new experiment pod (counters start at 0); a range that spans two stages adds both.",
+      "description": "Requests in the selected range: counter value at the end minus its value at the range start (0 for a series created inside the range), summed over pods. Exact for any window without a container restart, also on long-lived production pods; set the range to one stage window (requests before it, e.g. a warm-up, are excluded).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -94,7 +94,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (assigned_arm, served_arm, model_version, fallback, outcome) (max_over_time(fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"}[$__range]))",
+          "expr": "sum by (assigned_arm, served_arm, model_version, fallback, outcome) (fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"} - (fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"} offset $__range or fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"} * 0))",
           "instant": true,
           "format": "table",
           "legendFormat": ""
@@ -135,7 +135,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(max_over_time(fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",fallback=\"true\"}[$__range])) or vector(0)"
+          "expr": "sum(fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",fallback=\"true\"} - (fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",fallback=\"true\"} offset $__range or fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",fallback=\"true\"} * 0)) or vector(0)"
         }
       ]
     },
@@ -163,7 +163,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(max_over_time(fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",outcome=\"error\"}[$__range])) or vector(0)"
+          "expr": "sum(fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",outcome=\"error\"} - (fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",outcome=\"error\"} offset $__range or fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",outcome=\"error\"} * 0)) or vector(0)"
         }
       ]
     },
@@ -191,7 +191,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(max_over_time(fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"}[$__range])) or vector(0)"
+          "expr": "sum(fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"} - (fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"} offset $__range or fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"} * 0)) or vector(0)"
         }
       ]
     },
@@ -219,7 +219,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(max_over_time(fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",error_code=\"model_response_error\"}[$__range])) or vector(0)"
+          "expr": "sum(fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",error_code=\"model_response_error\"} - (fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",error_code=\"model_response_error\"} offset $__range or fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",error_code=\"model_response_error\"} * 0)) or vector(0)"
         }
       ]
     },

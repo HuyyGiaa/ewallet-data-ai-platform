@@ -119,6 +119,8 @@ class DashboardQueryTests(unittest.TestCase):
         for name in ("ml-platform.json", "ab-experiments.json"):
             for title, expr in queries(name):
                 self.assertNotRegex(expr, r"increase\([^)]*\[\$__range\]", f"{name}: {title}")
+                # max_over_time counts from pod start: a warm-up or earlier traffic on the pod is included
+                self.assertNotRegex(expr, r"max_over_time\([^)]*\[\$__range\]", f"{name}: {title}")
 
     def test_fraud_and_feature_api_series_name_their_job(self):
         unscoped = re.compile(r"\b(fraud_inference_[a-z_]+|feature_api_[a-z_]+|backend_client_[a-z_]+|"
