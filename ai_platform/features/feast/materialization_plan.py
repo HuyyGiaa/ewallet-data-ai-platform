@@ -14,6 +14,22 @@ Invariants:
   cutover. Past the snapshot the registry would record data it never loaded.
 * Retrying is safe because the registry only advances after a job succeeds and
   Feast's Redis store skips rows that are not newer than the stored timestamp.
+
+Canonical source (FS-01, ``source_kind="canonical"``) reads the DP3 Delta tables
+in place instead of a snapshot export:
+
+* The ``source`` stage attests one Delta version per table. A commit made after
+  that attestation is accepted only when it cannot change the loaded window:
+  pure appends whose rows are all later than the window end (the Feature Writer's
+  streaming rows). Anything else stops the run before progress is recorded.
+* Progress lives in a state record inside the claimed verification database,
+  next to the owner marker, and advances only after every view loaded.
+* A commit since the recorded progress that adds rows at or before a view's
+  materialized end, or removes or rewrites rows, is a historical correction. The
+  watermark cannot carry it (Feast skips rows that are not newer than the stored
+  ones), so the run refuses instead of reporting the store as current.
+* The first load is explicit (``initial_start``) and bound into the window id
+  and approval token. The streaming cutover is mandatory.
 """
 
 from __future__ import annotations
@@ -35,6 +51,9 @@ from data_platform.config.dataset_identity import (
 
 
 PLAN_SCHEMA = "feast-incremental-plan-v1"
+SOURCE_KINDS = frozenset({"snapshot", "canonical"})
+STATE_SCHEMA = "ewallet-feast-materialization-state-v1"
+STATE_KEY = "__ewallet_feature_store_materialization_state_v1__"
 PROVENANCE_SCHEMA = "feast-incremental-provenance-v1"
 DEFAULT_MAX_WINDOW = timedelta(hours=6)
 _JOB_NAME_LIMIT = 50
@@ -195,6 +214,8 @@ class MaterializationRequest:
     target_end: datetime
     streaming_cutover: datetime | None = None
     max_window: timedelta = DEFAULT_MAX_WINDOW
+    source_kind: str = "snapshot"
+    initial_start: datetime | None = None
 
     def __post_init__(self) -> None:
         if not self.bucket or self.bucket.startswith("gs://") or "/" in self.bucket:
@@ -241,11 +262,38 @@ class MaterializationRequest:
                 )
         if self.max_window <= timedelta(0):
             raise WindowError("max_window must be positive")
+        if self.source_kind not in SOURCE_KINDS:
+            raise WindowError(f"source_kind must be one of {sorted(SOURCE_KINDS)}")
+        if self.source_kind == "canonical":
+            if self.streaming_cutover is None:
+                raise WindowError(
+                    "canonical materialization needs streaming_cutover: the canonical "
+                    "tables also hold the Feature Writer's streaming rows"
+                )
+            if self.execution_policy != "verification":
+                raise WindowError("canonical materialization is approved for verification stores only")
+        if self.initial_start is not None:
+            if self.source_kind != "canonical":
+                raise WindowError("initial_start is only supported for the canonical source")
+            start = _utc(self.initial_start, "initial_start")
+            object.__setattr__(self, "initial_start", start)
+            if not start < self.target_end:
+                raise WindowError("initial_start must be before target_end")
+            if self.target_end - start > self.max_window:
+                raise WindowError("initial window exceeds max_window")
+
+    @property
+    def canonical(self) -> bool:
+        """Whether the run reads the canonical Delta tables in place."""
+
+        return self.source_kind == "canonical"
 
     @property
     def snapshot_root(self) -> str:
-        """Immutable Feast Offline snapshot root."""
+        """Root of the offline source: the immutable snapshot, or canonical Delta."""
 
+        if self.canonical:
+            return f"gs://{self.bucket}/lakehouse-v2/features"
         return (
             f"gs://{self.bucket}/features/offline/snapshots/"
             f"{self.dataset_version}/{self.feature_run_id}/{self.feast_snapshot_id}"
@@ -253,8 +301,15 @@ class MaterializationRequest:
 
     @property
     def registry_uri(self) -> str:
-        """Online registry object that records materialization intervals."""
+        """Where materialization progress is recorded.
 
+        Snapshot runs use a Feast registry object. Canonical runs record progress
+        in the state record of the claimed Redis database, so this is only the
+        identity written into the owner marker.
+        """
+
+        if self.canonical:
+            return f"redis-state://{self.online_store_id}/{self.online_registry_id}"
         return (
             f"gs://{self.bucket}/features/registries/{self.dataset_version}/"
             f"online/{self.online_registry_id}/registry.db"
@@ -264,12 +319,10 @@ class MaterializationRequest:
     def window_id(self) -> str:
         """Stable identity shared by every attempt at this target."""
 
-        material = "\0".join((
-            self.registry_uri,
-            self.snapshot_root,
-            self.online_store_id,
-            self.target_end.isoformat(),
-        ))
+        parts = [self.registry_uri, self.snapshot_root, self.online_store_id, self.target_end.isoformat()]
+        if self.canonical:
+            parts += [self.source_kind, self.initial_start.isoformat() if self.initial_start else ""]
+        material = "\0".join(parts)
         return hashlib.sha256(material.encode("utf-8")).hexdigest()[:12]
 
     def as_dict(self) -> dict[str, object]:
@@ -294,7 +347,35 @@ class MaterializationRequest:
                 self.streaming_cutover.isoformat() if self.streaming_cutover else None
             ),
             "max_window_seconds": int(self.max_window.total_seconds()),
+            "source_kind": self.source_kind,
+            "initial_start": self.initial_start.isoformat() if self.initial_start else None,
         }
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, object], redis_secret: str | None = None) -> "MaterializationRequest":
+        """Rebuild a request from :meth:`as_dict`, failing if its identity changed."""
+
+        cutover = value.get("streaming_cutover")
+        initial = value.get("initial_start")
+        request = cls(
+            bucket=str(value["bucket"]),
+            dataset_version=str(value["dataset_version"]),
+            feature_run_id=str(value["feature_run_id"]),
+            feast_snapshot_id=str(value["feast_snapshot_id"]),
+            online_registry_id=str(value["online_registry_id"]),
+            online_store_id=str(value["online_store_id"]),
+            execution_policy=str(value["execution_policy"]),
+            redis_secret=redis_secret or str(value["redis_secret"]),
+            estimated_redis_bytes=int(value["estimated_redis_bytes"]),
+            target_end=parse_utc(str(value["target_end"]), "target_end"),
+            streaming_cutover=parse_utc(str(cutover), "streaming_cutover") if cutover else None,
+            max_window=timedelta(seconds=int(value["max_window_seconds"])),
+            source_kind=str(value.get("source_kind", "snapshot")),
+            initial_start=parse_utc(str(initial), "initial_start") if initial else None,
+        )
+        if request.window_id != value.get("window_id"):
+            raise WindowError("request identity changed in transit")
+        return request
 
 
 def validate_execution_policy(policy: str, online_store_id: str) -> None:
@@ -382,6 +463,7 @@ class ViewState:
     materialized_end: datetime | None
     source_path: str
     source_max: datetime
+    corrections: tuple[str, ...] = ()
 
     @classmethod
     def from_evidence(cls, value: Mapping[str, object]) -> "ViewState":
@@ -393,6 +475,7 @@ class ViewState:
             materialized_end=parse_utc(str(end), "materialized_end") if end else None,
             source_path=str(value["source_path"]),
             source_max=parse_utc(str(value["source_max_event_timestamp"]), "source_max"),
+            corrections=tuple(str(item) for item in value.get("corrections_since_progress", ())),
         )
 
 
@@ -493,6 +576,145 @@ def decide_window(
     return WindowDecision(
         WindowState.PARTIAL, start, end, names, "recovering views left behind the target"
     )
+
+
+def decide_canonical_window(
+    request: MaterializationRequest, views: Sequence[ViewState]
+) -> WindowDecision:
+    """Classify a canonical window: explicit initial load, or incremental.
+
+    Raises:
+        WindowError: A historical correction is pending, the initial load would
+            overwrite recorded progress, or the incremental contract is broken.
+    """
+
+    names = sorted(view.view for view in views)
+    if names != sorted(FEATURE_SPECS):
+        raise WindowError(f"FeatureView set drifted: {names}")
+    pending_corrections = {view.view: list(view.corrections) for view in views if view.corrections}
+    if pending_corrections:
+        raise WindowError(
+            "HISTORICAL_CORRECTIONS_PENDING: canonical commits since the recorded progress "
+            f"change rows at or before the materialized end: {pending_corrections}. "
+            "Incremental materialization cannot carry them; propagate them through "
+            "OnlineCorrections or load a fresh verification database"
+        )
+    for view in views:
+        expected = f"{request.snapshot_root}/{FEATURE_SPECS[view.view]['table']}"
+        if view.source_path.rstrip("/") != expected:
+            raise WindowError(f"{view.view} reads {view.source_path}, not {expected}")
+    ends = {view.materialized_end for view in views}
+    end = request.target_end
+    if request.initial_start is not None:
+        if ends == {None}:
+            return WindowDecision(
+                WindowState.NEW_WINDOW, request.initial_start, end, tuple(names),
+                "explicit initial load into a store without recorded progress",
+            )
+        if all(item is not None and item >= end for item in ends):
+            return WindowDecision(
+                WindowState.COMPLETED, None, end, (), "the initial load already reached the target"
+            )
+        raise WindowError(
+            "initial_start was given but the store already records progress; "
+            "run without initial_start for an incremental window"
+        )
+    if None in ends:
+        raise WindowError(
+            "the store records no progress; run an explicit initial load (initial_start) first"
+        )
+    return decide_window(request, views)
+
+
+def unsafe_commit_reasons(
+    actions: Sequence[Mapping[str, object]], boundary: datetime, *, strictly_after: bool
+) -> list[str]:
+    """Why one Delta commit could change rows at or before ``boundary``.
+
+    Args:
+        actions: Parsed JSON lines of one ``_delta_log`` commit file.
+        boundary: Window end (during a run) or recorded progress (between runs).
+        strictly_after: Require new rows after the boundary, not at it.
+
+    Returns:
+        An empty list for a commit that only appends later rows, or for a
+        compaction that changes no data; otherwise one reason per finding.
+    """
+
+    reasons = []
+    for action in actions:
+        kind = next(iter(action), "")
+        body = action.get(kind) if isinstance(action.get(kind), Mapping) else {}
+        if kind in {"commitInfo", "txn"}:
+            continue
+        if kind in {"metaData", "protocol", "cdc"}:
+            reasons.append(f"{kind} action")
+            continue
+        if kind in {"add", "remove"} and body.get("dataChange") is False:
+            continue  # OPTIMIZE rewrites files without changing data
+        if kind == "remove":
+            reasons.append(f"removes {body.get('path')}")
+            continue
+        if kind != "add":
+            reasons.append(f"unknown action {kind}")
+            continue
+        try:
+            stats = json.loads(str(body.get("stats") or "{}"))
+            earliest = parse_utc(str(stats["minValues"]["event_timestamp"]), "event_timestamp")
+        except (KeyError, TypeError, ValueError, WindowError):
+            reasons.append(f"adds {body.get('path')} without event_timestamp statistics")
+            continue
+        if earliest < boundary or (strictly_after and earliest == boundary):
+            reasons.append(f"adds rows from {earliest.isoformat()} in {body.get('path')}")
+    return reasons
+
+
+def state_record(
+    request: MaterializationRequest, run_id: str, views: Mapping[str, Mapping[str, object]]
+) -> dict[str, object]:
+    """Progress record stored next to the owner marker of a canonical store."""
+
+    if sorted(views) != sorted(FEATURE_SPECS):
+        raise WindowError("progress must cover all four FeatureViews")
+    return {
+        "schema_version": STATE_SCHEMA,
+        "online_registry_id": request.online_registry_id,
+        "online_store_id": request.online_store_id,
+        "source_root": request.snapshot_root,
+        "run_id": run_id,
+        "window_id": request.window_id,
+        "views": {
+            name: {
+                "materialized_end": str(item["materialized_end"]),
+                "delta_version": int(item["delta_version"]),
+            }
+            for name, item in sorted(views.items())
+        },
+    }
+
+
+def parse_state(raw: str | bytes | None, request: MaterializationRequest) -> dict[str, object] | None:
+    """Read a progress record and check it belongs to this campaign and source."""
+
+    if raw is None:
+        return None
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8")
+    try:
+        record = json.loads(raw)
+    except json.JSONDecodeError as error:
+        raise WindowError("materialization state is not JSON") from error
+    if not isinstance(record, dict) or record.get("schema_version") != STATE_SCHEMA:
+        raise WindowError("materialization state has an unknown schema")
+    if (
+        record.get("online_registry_id") != request.online_registry_id
+        or record.get("online_store_id") != request.online_store_id
+        or record.get("source_root") != request.snapshot_root
+    ):
+        raise WindowError("materialization state belongs to another campaign or source")
+    if sorted(record.get("views", {})) != sorted(FEATURE_SPECS):
+        raise WindowError("materialization state does not cover all four FeatureViews")
+    return record
 
 
 def job_name(kind: str, window_id: str, attempt: int) -> str:
@@ -657,11 +879,15 @@ __all__ = [
     "WindowDecision",
     "WindowError",
     "WindowState",
+    "decide_canonical_window",
     "decide_window",
     "existing_job_from_kubernetes",
     "job_name",
     "parse_utc",
+    "parse_state",
     "provenance_digest",
+    "state_record",
+    "unsafe_commit_reasons",
     "resolve_materialize_job",
     "validate_views",
     "verify_completion",

@@ -13,11 +13,19 @@ Inputs arrive only through ``C1_*`` environment variables, so Airflow params are
 never rendered into shell source. Kubernetes work goes through
 ``scripts/mlops/feast_online_job.sh``. A run without ``C1_MODE=execute`` and the
 matching approval token renders the Job manifests and changes nothing.
+
+``C1_SOURCE_KIND=canonical`` (FS-01) keeps the same eight stages but reads the
+canonical Delta tables in place through ``ops.mlops.canonical_materialization``:
+``source`` attests one Delta version per table with a read-only ``inspect`` Job,
+progress is the state record of the claimed verification database, the first
+load is the explicit ``C1_INITIAL_START`` window, and DataHub publication is
+skipped (no canonical-path lineage, FS-06).
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import logging
@@ -31,6 +39,7 @@ from typing import Mapping, Protocol, Sequence
 from ai_platform.features.feast.cloud_boundary import FEATURE_TABLES
 from ai_platform.features.feast.materialization_plan import (
     PROVENANCE_SCHEMA,
+    decide_canonical_window,
     ExistingJob,
     MaterializationRequest,
     ViewState,
@@ -209,7 +218,20 @@ class KubectlFeastCluster:
 
     def _environment(self, window_id: str) -> dict[str, str]:
         request = self.context.request
+        canonical = {}
+        if request.canonical:
+            canonical = {
+                "FEAST_SOURCE_KIND": "canonical",
+                "DATA_BUCKET": request.bucket,
+                "MATERIALIZATION_REQUEST_B64": _b64(request.as_dict()),
+            }
+            source = self.context.run_dir / ARTIFACTS["source"]
+            if source.is_file():
+                versions = json.loads(source.read_text(encoding="utf-8")).get("delta_versions")
+                if versions:
+                    canonical["ATTESTED_VERSIONS_B64"] = _b64(versions)
         return {
+            **canonical,
             **os.environ,
             **self.context.environment,
             "ONLINE_REGISTRY_URI": request.registry_uri,
@@ -275,6 +297,10 @@ class KubectlFeastCluster:
         return result.stdout
 
 
+def _b64(value: object) -> str:
+    return base64.b64encode(json.dumps(value, sort_keys=True).encode("utf-8")).decode("ascii")
+
+
 def parse_operator_evidence(line: str, name: str) -> dict[str, object]:
     """Parse the evidence line a Job printed, failing on anything else."""
 
@@ -302,6 +328,7 @@ def context_from_environment(environment: Mapping[str, str]) -> RunContext:
         return value
 
     cutover = environment.get("C1_STREAMING_CUTOVER", "").strip()
+    initial = environment.get("C1_INITIAL_START", "").strip()
     request = MaterializationRequest(
         bucket=required("C1_DATA_BUCKET"),
         dataset_version=required("C1_DATASET_VERSION"),
@@ -315,6 +342,8 @@ def context_from_environment(environment: Mapping[str, str]) -> RunContext:
         target_end=parse_utc(required("C1_TARGET_END"), "target_end"),
         streaming_cutover=parse_utc(cutover, "streaming_cutover") if cutover else None,
         max_window=timedelta(hours=float(environment.get("C1_MAX_WINDOW_HOURS", "6"))),
+        source_kind=environment.get("C1_SOURCE_KIND", "snapshot").strip() or "snapshot",
+        initial_start=parse_utc(initial, "initial_start") if initial else None,
     )
     mode = environment.get("C1_MODE", "dry_run")
     if mode not in {"dry_run", "execute"}:
@@ -446,9 +475,43 @@ def validate_export_manifest(
     return {"manifest_sha256": digest, "rows": rows}
 
 
-def stage_source(context: RunContext, _cluster: FeastCluster, reader: SnapshotReader) -> dict[str, object]:
-    """Validate the immutable snapshot identity. Read-only in both modes."""
+def validate_canonical_source(evidence: Mapping[str, object]) -> dict[str, object]:
+    """Check the ``inspect`` evidence: four views, 31 features, clean schema, data."""
 
+    views = evidence.get("views")
+    if evidence.get("status") != PASS or not isinstance(views, list):
+        raise StageError(f"canonical source inspection status is {evidence.get('status')!r}")
+    if sorted(str(view.get("view")) for view in views) != sorted(FEATURE_SPECS):
+        raise StageError("canonical source does not hold the four FeatureViews")
+    for view in views:
+        spec = FEATURE_SPECS[str(view["view"])]
+        if view.get("schema_problems") or int(view.get("features", -1)) != len(spec["features"]):
+            raise StageError(f"{view['view']}: schema problems {view.get('schema_problems')}")
+        if int(view.get("rows", 0)) <= 0 or view.get("batch_max_event_timestamp") is None:
+            raise StageError(f"{view['view']}: no batch rows before the streaming cutover")
+    if int(evidence.get("historical_features", 0)) != sum(len(s["features"]) for s in FEATURE_SPECS.values()):
+        raise StageError("canonical source feature count differs from the frozen contract")
+    versions = evidence.get("delta_versions")
+    if not isinstance(versions, dict) or sorted(versions) != sorted(FEATURE_SPECS):
+        raise StageError("canonical source did not attest a Delta version per table")
+    return {name: int(version) for name, version in versions.items()}
+
+
+def stage_source(context: RunContext, cluster: FeastCluster, reader: SnapshotReader) -> dict[str, object]:
+    """Validate the source identity: snapshot manifest, or attested canonical versions."""
+
+    if context.request.canonical:
+        window_id = context.request.window_id
+        name = job_name("src", window_id, context.attempt)
+        if not context.execute:
+            manifest = cluster.render_operator(job_name("src", window_id, 1), window_id, ["inspect"])
+            return _write(context, "source", {"status": DRY_RUN, "inspect_job_manifest": manifest})
+        _require_execution(context)
+        evidence = cluster.run_operator(name, window_id, ["inspect"])
+        versions = validate_canonical_source(evidence)
+        return _write(context, "source", {"status": PASS, "source_kind": "canonical",
+                                          "source_root": context.request.snapshot_root,
+                                          "delta_versions": versions, "evidence": evidence})
     uri = f"{context.request.snapshot_root}/_control/export_manifest.json"
     summary = validate_export_manifest(
         context.request, reader.read(uri), context.expected_manifest_sha256
@@ -480,7 +543,10 @@ def stage_window(context: RunContext, cluster: FeastCluster, _reader: SnapshotRe
         preflight = verify_online_store(context.request, evidence.get("online_store", {}))
     except (TypeError, ValueError, WindowError) as error:
         raise StageError(str(error)) from error
-    decision = decide_window(context.request, _views(evidence))
+    if context.request.canonical:
+        decision = decide_canonical_window(context.request, _views(evidence))
+    else:
+        decision = decide_window(context.request, _views(evidence))
     return _write(
         context,
         "window",
@@ -498,7 +564,8 @@ def stage_materialize(context: RunContext, cluster: FeastCluster, _reader: Snaps
     """Run, join or reuse the materialization Job for a pending window."""
 
     window_id = context.request.window_id
-    arguments = ["materialize-incremental", "--end", context.request.target_end.isoformat()]
+    command = "materialize" if context.request.canonical else "materialize-incremental"
+    arguments = [command, "--end", context.request.target_end.isoformat()]
     if not context.execute:
         manifest = cluster.render_operator(job_name("inc", window_id, 1), window_id, arguments)
         return _write(context, "materialize", {"status": DRY_RUN, "job_manifest": manifest})
@@ -575,7 +642,7 @@ def stage_provenance(context: RunContext, _cluster: FeastCluster, _reader: Snaps
         "outcome": outcome,
         "window_decision": decision,
         "request": context.request.as_dict(),
-        "manifest_sha256": _load(context, "source")["manifest_sha256"],
+        "manifest_sha256": _load(context, "source").get("manifest_sha256"),
         "operator_image": context.environment.get("FEAST_ONLINE_IMAGE"),
         "git_sha": context.environment.get("FEAST_ONLINE_GIT_SHA"),
         "airflow": {
@@ -584,6 +651,9 @@ def stage_provenance(context: RunContext, _cluster: FeastCluster, _reader: Snaps
         },
         "artifacts": artifacts,
     }
+    if context.request.canonical:
+        record["source_kind"] = "canonical"
+        record["attested_delta_versions"] = _load(context, "source").get("delta_versions")
     record["provenance_digest"] = provenance_digest(record)
     return _write(context, "provenance", record)
 
@@ -597,6 +667,20 @@ def stage_datahub(
     """Publish the genuine materialization lineage and verify every aspect."""
 
     provenance = _load(context, "provenance")
+    if context.request.canonical:
+        return _write(
+            context,
+            "datahub",
+            {
+                "status": SKIPPED,
+                "verification_status": SKIPPED,
+                "reason": "canonical-source DataHub lineage is not implemented (FS-06); "
+                          "the provenance record is the lineage evidence",
+                "dag_run_id": provenance["airflow"]["run_id"],
+                "published_urns": [],
+                "aspect_results": [],
+            },
+        )
     if context.execute and provenance.get("outcome") in {
         WindowState.COMPLETED.value,
         WindowState.NO_NEW_DATA.value,

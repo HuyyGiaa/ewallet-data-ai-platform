@@ -40,6 +40,14 @@ FEAST_PARAM_SCHEMAS: dict[str, dict[str, Any]] = {
         "pattern": r"^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2}))?(?![\s\S])",
     },
     "max_window_hours": {"default": 6, "type": "number", "minimum": 0.25, "maximum": 24},
+    # FS-01: "canonical" reads the DP3 Delta tables in place (verification stores only).
+    "source_kind": {"default": "snapshot", "type": "string", "enum": ["snapshot", "canonical"]},
+    # Canonical only: explicit first window [initial_start, target_end] for an empty store.
+    "initial_start": {
+        "default": "",
+        "type": "string",
+        "pattern": r"^(?:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2}))?(?![\s\S])",
+    },
     "sample_size": {"default": 5, "type": "integer", "minimum": 1, "maximum": 50},
     "expected_manifest_sha256": {"default": "", "type": "string", "pattern": r"^(?:[0-9a-f]{64})?(?![\s\S])"},
     "feast_online_image": {"default": "", "type": "string"},
@@ -60,6 +68,8 @@ FEAST_PARAM_ENV = {
     "target_end": "C1_TARGET_END",
     "streaming_cutover": "C1_STREAMING_CUTOVER",
     "max_window_hours": "C1_MAX_WINDOW_HOURS",
+    "source_kind": "C1_SOURCE_KIND",
+    "initial_start": "C1_INITIAL_START",
     "sample_size": "C1_SAMPLE_SIZE",
     "expected_manifest_sha256": "C1_EXPECTED_MANIFEST_SHA256",
     "feast_online_image": "FEAST_ONLINE_IMAGE",
