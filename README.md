@@ -160,23 +160,6 @@ shards); it is documented as history in the generator report.
 
 ## System Architecture
 
-![E-Wallet Data & AI Platform system architecture](docs/architecture/ewallet_system_architecture.svg)
-
-*Figure 1. Owner-approved end-to-end E-Wallet platform architecture. Numbered
-arrows follow the direction of data or requests, while colour separates the
-major data, ML, agent, observability, delivery and security flows.*
-
-[Open the editable Excalidraw source](docs/architecture/ewallet_system_architecture.excalidraw).
-
-The diagram is a navigation view rather than standalone runtime proof: not
-every component it shows was independently runtime-verified. The
-[EDAI-1 reports](docs/edai1/README.md) cover data generation, batch and stream
-processing, orchestration, governance and storage. The [EDAI-2 reports](docs/edai2/README.md)
-cover feature engineering, training, serving, LLMs, RAG, agents, delivery,
-gateways, security and observability, each with its evidence and limitations.
-Evidence status and unresolved proof gaps remain in the separate internal
-indexes linked from the [documentation index](docs/README.md).
-
 ### Data + ML Overall System Flow
 
 The following diagram presents the end-to-end Data and ML platform. Airflow
@@ -202,7 +185,7 @@ Related documentation:
 [CI/CD Architecture](docs/edai2/cicd/CICD_ARCHITECTURE.md) ·
 [Observability](docs/edai2/observability/OBSERVABILITY.md)
 
-![E-Wallet Data and ML Platform Architecture](docs/architecture/ewallet_data_ml_architecture.png)
+![E-Wallet Data and ML Platform Architecture](docs/architecture/ewallet_data_ml_architecture.svg)
 
 ### LLM & Agent Platform Architecture
 
