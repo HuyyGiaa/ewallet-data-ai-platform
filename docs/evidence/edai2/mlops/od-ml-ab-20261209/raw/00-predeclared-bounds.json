@@ -1,0 +1,34 @@
+{
+  "declared_at": "2026-12-08T18:50Z (before any traffic)",
+  "experiment_id": "ml-ab-rf-hgb-iso-20261209",
+  "salt": "iso-20261209-1",
+  "traffic": {
+    "users": 1852,
+    "repeat": 6,
+    "workers": 1,
+    "requests_per_stage": 11112,
+    "entities": "04-ab-preflight/entities-refit.jsonl (closure B1-refit, sha256 in manifest)"
+  },
+  "per_stage_acceptance": {
+    "both_arms_served": true,
+    "candidate_requests_min": {
+      "CANARY": 1000,
+      "AB": 5000
+    },
+    "failed_requests_max": 0,
+    "fallbacks_max": 0,
+    "version_leaks_max": 0,
+    "non_sticky_users_max": 0,
+    "assignment_within_tolerance": true,
+    "prometheus_vs_raw_log": "exact equality per (assigned_arm, served_arm, model_version, fallback, outcome)",
+    "candidate_p95_over_control_seconds_max": 0.1,
+    "control_error_rate_max": 0.01,
+    "candidate_failure_rate_max": 0.01
+  },
+  "production_must_remain": {
+    "router": "fraud-api-ab = fraud-production hgb-champion 100 (v5) / rf-standby 0 (v4)",
+    "mlflow_alias": "production=5",
+    "fraud_api_generation": "unchanged by experiment actions"
+  },
+  "quality": "offline labelled evaluation only (pair evidence); no PR-AUC/Recall from synthetic online traffic"
+}

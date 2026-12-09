@@ -1,0 +1,21 @@
+{
+  "status": "APPROVED",
+  "approved_by": "repository owner, via 'FINAL EXECUTION DIRECTIVE \u2014 OBSERVABILITY + ISOLATED ML A/B' (2026-12-09), campaign-scoped; numbers unchanged from configs/mlops/ml-ab-rf-hgb-stage-policy.json",
+  "note": "Campaign copy for the isolated experiment ml-ab-rf-hgb-iso-20261209. Only status/approved_by/note differ. An ADVANCE is a stage decision of the isolated experiment, never a promotion.",
+  "offline_non_inferiority": {
+    "max_pr_auc_drop": 0.01,
+    "max_recall_at_fpr_1pct_drop": 0.02
+  },
+  "health": {
+    "max_version_mismatches": 0,
+    "max_candidate_failure_rate": 0.01,
+    "max_control_error_rate": 0.01,
+    "max_candidate_p95_over_control_seconds": 0.1
+  },
+  "sample_floors": {
+    "CANARY": 1000,
+    "AB": 5000,
+    "VERIFY100": 5000
+  },
+  "verify100_enabled": false
+}

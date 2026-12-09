@@ -1,0 +1,14 @@
+# production fraud-api endpoints
+10.216.4.9 fraud-api-7897f5b5cc-5gt7k
+# fraud-api-metrics endpoints
+10.216.4.9 fraud-api-7897f5b5cc-5gt7k
+# fraud-api-exp endpoints
+10.216.4.11 fraud-api-exp-6c59d7b58-hkc5k
+# scaledobjects
+NAME          TARGET        READY
+feature-api   feature-api   True
+fraud-api     fraud-api     True
+# hpa
+NAME                   REFERENCE                TARGETS      MINPODS   MAXPODS   REPLICAS   AGE
+keda-hpa-feature-api   Deployment/feature-api   0/60 (avg)   1         3         1          30d
+keda-hpa-fraud-api     Deployment/fraud-api     0/17 (avg)   1         3         1          30d

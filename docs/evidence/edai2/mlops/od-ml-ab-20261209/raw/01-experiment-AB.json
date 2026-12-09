@@ -1,0 +1,22 @@
+{
+  "experiment_id": "ml-ab-rf-hgb-iso-20261209",
+  "salt": "iso-20261209-1",
+  "unit": "user_id",
+  "model_name": "fraud-detector",
+  "arms": [
+    {
+      "name": "rf-control",
+      "weight": 50,
+      "base_url": "http://fraud-detector-rf-predictor.fraud-serving.svc.cluster.local",
+      "model_version": "4",
+      "timeout_seconds": 2.0
+    },
+    {
+      "name": "hgb-candidate",
+      "weight": 50,
+      "base_url": "http://fraud-detector-hgb-predictor.fraud-serving.svc.cluster.local",
+      "model_version": "5",
+      "timeout_seconds": 2.0
+    }
+  ]
+}
