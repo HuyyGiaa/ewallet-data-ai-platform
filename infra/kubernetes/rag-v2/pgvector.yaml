@@ -70,7 +70,7 @@ spec:
       labels: {app.kubernetes.io/name: rag-pgvector, app.kubernetes.io/part-of: ewallet-rag-v2}
     spec:
       automountServiceAccountToken: false
-      securityContext: {runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: {type: RuntimeDefault}}
+      securityContext: {runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: postgres
           image: pgvector/pgvector@sha256:3e8b3adfd27b5707128f60956f62a793c3c9326ea8cfaf0eab7adccb5d700b21  # 0.8.1-pg17

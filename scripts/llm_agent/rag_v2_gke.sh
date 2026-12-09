@@ -60,7 +60,7 @@ forward() {
   case "${1:-}" in
     start)
       if [[ -f "${pidfile}" ]] && kill -0 "$(cat "${pidfile}")" 2>/dev/null; then echo "forward already running"; return; fi
-      kc -n "${NS}" port-forward svc/rag-pgvector "127.0.0.1:${RAG_PG_LOCAL_PORT}:5432" > "${STATE_DIR}/forward.log" 2>&1 &
+      kc -n "${NS}" port-forward svc/rag-pgvector --address 127.0.0.1 "${RAG_PG_LOCAL_PORT}:5432" > "${STATE_DIR}/forward.log" 2>&1 &
       echo $! > "${pidfile}"
       for _ in $(seq 30); do
         python3 -c "import socket,sys; socket.create_connection(('127.0.0.1', int(sys.argv[1])), 1)" \

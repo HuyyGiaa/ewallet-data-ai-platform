@@ -147,8 +147,10 @@ approval step:
 4. On any failure it runs `helm rollback` to the recorded revision and repeats the smoke.
 
 One-time setup (owner): `kubectl apply -f infra/kubernetes/jenkins/rbac/rag-v2-release.yaml`, then
-re-render and restart Jenkins with the new JCasC. To trigger a build, push a commit to the watched
-branch. The evidence is the build's archived `evidence/rag-v2/<build>/`.
+re-render and restart Jenkins with the new JCasC, then restart it **once more**. A job that Job DSL
+creates during startup does not start its SCM trigger, and no `scm-polling.log` appears. After the
+second restart the first poll prints `no previous build to compare to` and starts build #1. To
+trigger a build, push a commit to the watched branch. The evidence is the build's archived `evidence/rag-v2/<build>/`.
 
 ## 13. Deploy to GKE (first time)
 
@@ -200,4 +202,5 @@ The pgvector data survives the sleep on its PVC.
 | `rag_index_provenance_mismatch` | a served row differs from its revision manifest; rebuild the candidate, never edit tables. |
 | `permission denied` as rag_mcp | expected for writes; the MCP role is read-only. |
 | port-forward stalls | `rag_v2_gke.sh forward stop && rag_v2_gke.sh forward start`. |
+| new Jenkins job never polls | restart Jenkins once after the job exists (see 12) |
 | Jenkins `FAILED_ROLLED_BACK` | the new image failed verification and the previous Helm revision is serving again; see `release/` in the build artifacts. |

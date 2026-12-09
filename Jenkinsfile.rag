@@ -7,7 +7,7 @@
 // (RAG_V2_RUNBOOK.md) and the GKE lifecycle is exercised through the DAG.
 pipeline {
   agent any
-  options { timestamps(); disableConcurrentBuilds(); timeout(time: 60, unit: 'MINUTES') }
+  options { disableConcurrentBuilds(); timeout(time: 60, unit: 'MINUTES') }
   triggers { pollSCM('H/2 * * * *') }
   environment {
     EVIDENCE_DIR = "evidence/rag-v2/${BUILD_TAG}"
