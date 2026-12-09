@@ -185,7 +185,7 @@ Related documentation:
 [CI/CD Architecture](docs/edai2/cicd/CICD_ARCHITECTURE.md) ·
 [Observability](docs/edai2/observability/OBSERVABILITY.md)
 
-![E-Wallet Data and ML Platform Architecture](docs/architecture/ewallet_data_ml_architecture.svg)
+![E-Wallet Data and ML Platform Architecture](docs/architecture/ewallet_data_ml_architecture.png)
 
 ### LLM & Agent Platform Architecture
 

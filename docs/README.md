@@ -8,7 +8,7 @@ evidence and limitations.
 
 | Area | Entry point | Contents |
 |---|---|---|
-| System architecture | [Architecture in the root README](../README.md#system-architecture) | [Data & ML Platform SVG](architecture/ewallet_data_ml_architecture.svg) and [LLM & Agent Platform SVG](architecture/ewallet_llm_agent_architecture.svg) |
+| System architecture | [Architecture in the root README](../README.md#system-architecture) | [Data & ML Platform PNG](architecture/ewallet_data_ml_architecture.png) and [LLM & Agent Platform SVG](architecture/ewallet_llm_agent_architecture.svg) |
 | EDAI-1 | [Data Engineering reports](edai1/README.md) | Data generation, Spark, Flink, Airflow, DataHub, schema design, storage and Docker |
 | EDAI-2 | [ML, LLM and Agent Platform reports](edai2/README.md) | Feast, Kubeflow, MLflow, KServe, LLM serving, RAG, agents, gateways, CI/CD, testing and observability |
 | Runbooks | [Operations and evidence runbooks](runbooks/README.md) | Reproducible operator procedures and evidence-collection boundaries |
@@ -19,8 +19,8 @@ Infrastructure provisioning is documented in the compatibility-path
 path remains stable because repository contract tests and operator references
 depend on it.
 
-The architecture diagrams are available directly as SVG:
-[Data & ML Platform](architecture/ewallet_data_ml_architecture.svg) and
+The architecture diagrams are available directly:
+[Data & ML Platform](architecture/ewallet_data_ml_architecture.png) and
 [LLM & Agent Platform](architecture/ewallet_llm_agent_architecture.svg). A diagram
 is not runtime evidence by itself.
 Historical documents and earlier architecture material are preserved in the
