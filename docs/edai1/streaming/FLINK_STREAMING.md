@@ -26,10 +26,10 @@ The streaming platform has four separate responsibilities. Flink owns only the s
 |---|---|---|
 | 1. CDC ingestion | PostgreSQL → Debezium → Redpanda raw topic; separately, [`cdc_landing_job.py`](../../../data_platform/streaming/flink/cdc_landing_job.py) lands Debezium changes in the `bronze/transactions_cdc` Delta table for the batch layer | Redpanda; CDC landing Delta table |
 | 2. Streaming computation | the Block A feature job (this report) | **Kafka topics only**: accepted, late, DLQ, online, retry |
-| 3. Feature serving | separate consumers of the online topic: [`feast/service.py`](../../../data_platform/streaming/feast/service.py) (Feast push to Redis), [`sinks/offline_features.py`](../../../data_platform/streaming/sinks/offline_features.py) (immutable Parquet), and the single-writer alternative [`sinks/feature_writer.py`](../../../data_platform/streaming/sinks/feature_writer.py) (offline Delta + Redis) | Redis via Feast; offline feature storage |
+| 3. Feature serving | consumers of the online topic. On GKE this is the single dual-sink Feature Writer [`sinks/feature_writer.py`](../../../data_platform/streaming/sinks/feature_writer.py) (Deployment `feature-writer`: canonical offline Delta and Feast Redis DB 0; [FEATURE_STORE.md §2.4](../../edai2/mlops/FEATURE_STORE.md#24-feature-writer-dual-write)). The earlier separate consumers [`feast/service.py`](../../../data_platform/streaming/feast/service.py) (Feast push to Redis) and [`sinks/offline_features.py`](../../../data_platform/streaming/sinks/offline_features.py) (immutable Parquet) remain in the code | Redis via Feast; offline feature storage |
 | 4. Historical / batch | [`sinks/historical_service.py`](../../../data_platform/streaming/sinks/historical_service.py) consumes the accepted topic and writes immutable, run-scoped JSONL objects to GCS; the DP1–DP3 batch pipelines reconcile and correct features | GCS; lakehouse tables |
 
-**The Flink job never writes to GCS, Delta, Parquet or Redis.** Every output goes through the Table API Kafka connector ([`_add_kafka_sink`](../../../data_platform/streaming/flink/job.py#L175)). Storage writes belong to the downstream consumers, which commit their Kafka offsets only after their own store accepts a batch. The cloud wiring of these consumers is in [`block_a_cloud.sh`](../../../scripts/streaming/block_a_cloud.sh#L179). None of the consumers run in the R2 benchmark: there the benchmark's own reader collects the Flink output topics directly.
+**The Flink job never writes to GCS, Delta, Parquet or Redis.** Every output goes through the Table API Kafka connector ([`_add_kafka_sink`](../../../data_platform/streaming/flink/job.py#L175)). Storage writes belong to the downstream consumers, which commit their Kafka offsets only after their own store accepts a batch. The earlier separate consumers are wired in [`block_a_cloud.sh`](../../../scripts/streaming/block_a_cloud.sh#L179); the GKE Feature Writer is released by Jenkins ([CICD_RELEASE_EVIDENCE.md](../../edai2/cicd/CICD_RELEASE_EVIDENCE.md)). None of the consumers run in the R2 benchmark: there the benchmark's own reader collects the Flink output topics directly.
 
 ```mermaid
 flowchart LR
@@ -46,8 +46,9 @@ flowchart LR
     FJ --> ONL[[online topic]]
     FJ --> RETRY
     ACC --> HIST["historical_service"] --> GCS[(GCS JSONL<br/>run-scoped)]
-    ONL --> FEAST["feast.service"] --> REDIS[(Redis via Feast)]
-    ONL --> OFF["offline_features /<br/>feature_writer"] --> OFFS[(offline feature<br/>storage)]
+    ONL --> FW["feature_writer<br/>(dual-sink, deployed on GKE)"] --> OFFS[(offline feature<br/>storage)]
+    FW --> REDIS[(Redis via Feast)]
+    ONL -.earlier consumers.-> OLD["feast.service /<br/>offline_features"]
     BRONZE --> DP[DP1-DP3 batch] -.corrections.-> OFFS
 ```
 

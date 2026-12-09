@@ -9,19 +9,27 @@ watched:
 - serving through KServe and the Fraud API;
 - batch monitoring with PSI and the retraining decision;
 - the production scoring acceptance of 2026-12-08, with its latency and
-  observability findings.
+  observability findings, and the correction of those findings the same
+  evening.
 
 Features come from the Feature Store ([FEATURE_STORE.md](FEATURE_STORE.md)). The
 A/B experiment between the two models and the promotion of HGB v5 are in
 [ML_AB_DESIGN.md](ML_AB_DESIGN.md).
 
-**Evidence classes.** The report separates three classes of evidence:
+**Evidence classes.** The report separates four classes of evidence:
 
 - **Historical acceptance runs** (ML-1 on 2026-10-31, ML-R1 on 2026-12-05, F9
   and P4/P5 on 2026-12-07).
 - **The 2026-12-08 production observation.** It covers the registry,
   deployments and Grafana/Prometheus, plus 600 scoring requests through the
   unchanged production route.
+- **The 2026-12-08 evening observability correction** (18:50–19:45Z). The
+  defects of §7.2 were fixed, the Fraud API and Feature API were rolled to a
+  telemetry-only image, and 500 verification requests confirmed the dashboards
+  against the request logs. Its serving results are reported in
+  [OBSERVABILITY.md §2](../observability/OBSERVABILITY.md#2-ml-serving-metrics-fraud-api-feature-api-kserve)
+  and its isolated A/B run in
+  [ML_AB_DESIGN.md §6.6](ML_AB_DESIGN.md#66-isolated-rfhgb-ab-on-gke-2026-12-08).
 - **Gaps** (§8).
 
 The 2026-12-08 run is a **serving acceptance**: correct model, correct routing,
@@ -183,7 +191,9 @@ start-up, so a pod always serves exactly the model in its image.
 | `fraud-detector` (legacy) | v1 | `cba90c22…`; not in the production route |
 
 **Fraud API.** The Fraud API ([`server.py`](../../../ai_platform/inference/server.py),
-image `fraud-api@sha256:dbaf8b70…`) serves `POST /v1/fraud/predict` in four
+image `fraud-api@sha256:6a69e413…` since 2026-12-08 18:54Z, revision 17; the
+earlier `dbaf8b70…`, revision 16, differs only in telemetry and is the rollback
+target) serves `POST /v1/fraud/predict` in four
 steps:
 
 1. Reads the 31 online features from Feast and Redis with the `production-v1`
@@ -468,7 +478,7 @@ Online traffic has no labels, so it is never used as evidence of model quality.
 - **Production state, read before traffic and unchanged throughout:**
   - router `fraud-production` (`hgb-champion` 100 v5 / `rf-standby` 0 v4);
   - aliases candidate=1, challenger=3, production=5;
-  - Fraud API revision 16 (`dbaf8b70…`);
+  - Fraud API revision 16 (`dbaf8b70…`; replaced by revision 17 at 18:54Z, after this run);
   - Redis DB 0 182,071 keys; Flink job list empty.
 - **Client.** A temporary in-cluster runner pod `ml-ab-traffic-runner`
   ([`ml_ab_incluster.sh`](../../../scripts/experiments/ml_ab_incluster.sh)). It
@@ -586,9 +596,12 @@ nothing about capacity, saturation or autoscaling.
 The client and server p95 agree within 1 ms, so the in-cluster network adds
 little. Of a typical request, about 0.029 s is the predictor call and about
 0.008 s is the Redis/Feast read. The rest is request handling, feature assembly
-and response. Means are used for the stages because their histograms have wrong
-buckets (OD-1). Sum and count are unaffected by buckets, so the means are valid,
-but stage percentiles are not available.
+and response. Means are used for the stages because, in this run, their
+histograms had wrong buckets (OD-1). Sum and count are unaffected by buckets, so
+the means are valid. After the OD-1 correction the percentiles are available:
+on the 2026-12-08 evening verification traffic, KServe `infer` p95 was 0.049 s
+and Feast `get_features` p95 0.0096 s, with a request p95 of 0.074 s
+([OBSERVABILITY.md §2.2](../observability/OBSERVABILITY.md#22-corrections-accepted-on-gke-2026-12-08)).
 
 The P5 gates of 2026-12-07 measured a client p95 of 0.219 s, and the P4 stages
 0.16–0.23 s. Those runs started shortly after a Fraud API rollout; the
@@ -613,11 +626,19 @@ capture, 2026-12-08 (CP4).*
     ([`ab_telemetry.py`](../../../ai_platform/inference/ab_telemetry.py),
     [`observability.py`](../../../ai_platform/inference/observability.py)).
 - **Kubernetes:** cAdvisor and kubelet for CPU and memory.
-- **Grafana:** nine E-Wallet dashboards in the provisioned folder (Figure ML-14;
-  dashboard list in [ML_AB_DESIGN.md](ML_AB_DESIGN.md#7-observability-and-telemetry)).
+- **Grafana:** on 2026-12-08 at the time of this run, nine E-Wallet dashboards
+  in the provisioned folder (dashboard list in
+  [ML_AB_DESIGN.md](ML_AB_DESIGN.md#7-observability-and-telemetry)). The A/B
+  dashboard was added with the experiment API values the same evening.
+- **Since the evening correction:** per-pod jobs for the Fraud API and Feature
+  API, per-InferenceService jobs for RF v4 and HGB v5, and a two-column ML
+  Platform dashboard
+  ([OBSERVABILITY.md §2.1](../observability/OBSERVABILITY.md#21-instrumentation-and-collection)).
 
 Prometheus keeps 24 h in pod-local storage, so the series of 2026-12-07 no longer
-exist.
+exist. Series needed as evidence are exported before the cluster sleeps and
+replayed locally
+([OBSERVABILITY.md §2.5](../observability/OBSERVABILITY.md#25-retention-and-replay)).
 
 ![Prometheus application targets](../../evidence/edai2/mlops/final-20261208/screenshots/CP3-01_Prometheus_Application_Targets.png)
 
@@ -626,7 +647,7 @@ exist.
 `kubernetes-cadvisor` (5/5) are UP. `kserve-fraud-detector` scrapes the legacy
 predictor only (OD-6). Owner capture (CP3).*
 
-### 7.2 Observability defects (recorded 2026-12-08, not fixed)
+### 7.2 Observability defects (recorded 2026-12-08) and their correction
 
 The owner accepted the 2026-12-08 dashboards as functional evidence only, **not
 as benchmarks**. Six defects explain every misleading panel:
@@ -643,6 +664,17 @@ as benchmarks**. Six defects explain every misleading panel:
 The p95 of about 4.75 s and the count of 655 are therefore **not results**. The
 results are those in §6.2 and §6.3.
 
+**Correction (2026-12-08, 18:50–19:45Z).** All six defects were corrected and
+verified on GKE the same evening: second-scale buckets (OD-1), API series in the
+panels (OD-2), one per-pod job and exact range counts (OD-3), the Feature API
+counters kept as designed and verified (OD-4), the A/B dashboard deployed
+(OD-5), and per-InferenceService predictor jobs (OD-6). The verification sent
+500 requests and the ML Platform dashboard showed 500, with 0 failures. The
+changes, the verification and Figure OBS-1 are in
+[OBSERVABILITY.md §2.2–2.4](../observability/OBSERVABILITY.md#22-corrections-accepted-on-gke-2026-12-08).
+Figures ML-11 to ML-14 remain the record of the morning run, before the
+correction.
+
 ![Serving dashboard](../../evidence/edai2/mlops/final-20261208/screenshots/CP4-01_Grafana_Serving_Request_Rate.png)
 
 *Figure ML-12 — "E-Wallet Serving Load and Autoscaling", 2026-12-08 16:30:30–16:32:30
@@ -653,7 +685,9 @@ local time (09:30:30–09:32:30Z):*
   4.75 s: the OD-1 artefact, not a latency;*
 - *the Feature API panels show No data (OD-4).*
 
-*Owner capture (CP4); shown to document the defects, not as a benchmark.*
+*Owner capture (CP4); shown to document the defects, not as a benchmark. The
+corrected dashboard is Figure OBS-1 in
+[OBSERVABILITY.md §2.3](../observability/OBSERVABILITY.md#23-verification-traffic).*
 
 ## 8. Known limitations
 
@@ -664,15 +698,15 @@ The Type column says whether closing an item needs new code or deployment
 |---|---|---|
 | ML-L1 | **Serving acceptance, not a benchmark.** 600 requests at about 9 req/s from one client; no load, stress, soak or autoscaling result is claimed | Evidence |
 | ML-L2 | **Latest-snapshot serving (F08).** Redis holds the latest row per entity, and traffic used entities whose latest rows are from the end of the dataset. Live asynchronous scoring of new transactions was not demonstrated, so the 2026-12-08 run is reproducible only against that snapshot | Implementation |
-| ML-L3 | **Observability defects OD-1 to OD-6** (§7.2), not fixed. The proposed fix plan, `OBSERVABILITY_FIX_AND_AB_RERUN_PLAN.md`, awaits owner approval | Implementation, then evidence |
+| ML-L3 | **Observability defects OD-1 to OD-6** (§7.2): corrected and verified on GKE on 2026-12-08 ([OBSERVABILITY.md §2.2](../observability/OBSERVABILITY.md#22-corrections-accepted-on-gke-2026-12-08)). Remaining: the agent and MCP tool images still use default histogram buckets for their `ewallet_backend_client_*` series | Closed for the ML serving path |
 | ML-L4 | **Monitoring is batch re-scoring** of canonical windows. There is no prediction log; thresholds are initial values; the latest window has no matured labels | Implementation |
 | ML-L5 | **Label maturity is a proxy:** 7 days after the transaction, as of a fixed date | Implementation |
 | ML-L6 | **Small quality difference.** HGB v5 vs RF v4 is three detected frauds on one test split and one seed | Evidence |
 | ML-L7 | **Dormant legacy environment.** The Fraud API Deployment still names the legacy predictor (`EWALLET_KSERVE_BASE_URL=fraud-detector-predictor`, `EWALLET_MODEL_VERSION=1`). It is inert while the router ConfigMap is mounted. `promote_production rollback` is a deliberate demotion to RF v4 that deletes the `production` alias, not a recovery of HGB v5; see [ML_AB_DESIGN.md §3.2](ML_AB_DESIGN.md#32-executed-rollbacks-and-recovery-of-the-current-production-state) | Implementation |
-| ML-L8 | **Router changes restart the Fraud API.** The first requests after a rollout can time out (seen in P5 attempt 1). The A/B experiment is not isolated from production; an isolated design is a planned remediation, not implemented ([ML_AB_DESIGN.md §8](ML_AB_DESIGN.md#8-known-limitations)) | Implementation |
+| ML-L8 | **Router changes restart the Fraud API.** The first requests after a rollout can time out (seen in P5 attempt 1). `ml_ab.sh stage` changes the production router; A/B stages are now run on the isolated experiment API, which restarts only its own pod ([ML_AB_DESIGN.md §2.5](ML_AB_DESIGN.md#25-isolation)) | Implementation (production router changes) |
 | ML-L9 | **Retrain branch not exercised under the current policy.** It ran on GKE only under the older ML-R1 policy (§3.5) | Evidence |
 | ML-L10 | **Airflow `model_monitoring` grid screenshot PENDING**; the evidence is the MLflow run and the decision file | Evidence |
-| ML-L11 | **Prometheus retention is 24 h** in pod-local storage; historical series are not kept. No A/B dashboard exists (OD-5) | Implementation |
+| ML-L11 | **Prometheus retention is 24 h** in pod-local storage; historical series are not kept on the cluster. Evidence series are exported before sleep and replayed locally ([OBSERVABILITY.md §2.5](../observability/OBSERVABILITY.md#25-retention-and-replay)); the 2026-12-07 series were lost before this existed | Implementation (durable storage not added) |
 | ML-L12 | **Feature freshness depends on a partially accepted streaming lifecycle.** The P1 bootstrap watermark fix has not run on GKE, and Feature Writer failure and recovery are proven locally only. The canonical materialization DAG (FS-01) loads verification databases only; production DB 0 is still loaded by the one-off bootstrap and the Feature Writer. See [FEATURE_STORE.md §8](FEATURE_STORE.md#8-known-limitations) | Implementation and evidence |
 
 ## 9. Evidence index and references
@@ -710,6 +744,12 @@ sanitized, they are byte-identical copies.
 | `raw/15-sleep-SLEEP_RECEIPT.md` | §5.1 | Final readback and sleep |
 | `raw/f9-training_set_manifest.json` | §3.1 | F9 training-set manifest: rows, per-split counts and `files_sha256`; copy of `p3-p4/gke-integrated-20261207/04-mlflow/v5-reports_training_set_manifest.json` |
 
+The 2026-12-08 evening correction and the isolated A/B run are published in
+[`mlops/od-ml-ab-20261209/`](../../evidence/edai2/mlops/od-ml-ab-20261209/SHA256SUMS),
+indexed in [ML_AB_DESIGN.md §9.1](ML_AB_DESIGN.md#91-published-evidence-this-report);
+its ML Platform capture is Figure OBS-1 of
+[OBSERVABILITY.md](../observability/OBSERVABILITY.md#23-verification-traffic).
+
 The owner screenshots that were accepted but not selected (CP1-01 nodes, CP1-04
 Fraud API Deployment, CP3-02 infrastructure targets, CP4-02 serving resources)
 are kept in the campaign evidence only. They duplicate facts already shown.
@@ -740,7 +780,8 @@ These paths are on the operator workstation, under `~/ewallet-evidence/`:
 | Registry cutover, P4 stages | `p3-p4/closure-20261207/ML_CLOSURE_FINAL_REPORT.md` |
 | P5 promotion, monitoring v5 | `ml-promotion/20261207/ML_PROMOTION_FINAL_REPORT.md`, `monitoring-v5/` |
 | 2026-12-08 run | `final-evidence/20261208/gke/LEDGER.md` (+ `SHA256SUMS`, 73 files) |
-| Defect fix plan (proposed) | `final-evidence/20261208/OBSERVABILITY_FIX_AND_AB_RERUN_PLAN.md` |
+| Defect fix plan | `final-evidence/20261208/OBSERVABILITY_FIX_AND_AB_RERUN_PLAN.md` |
+| Defect correction and isolated A/B | `od-ml-ab-20261208T181507Z/FINAL_ACCEPTANCE_SUMMARY.md` |
 
 ### 9.4 Source
 

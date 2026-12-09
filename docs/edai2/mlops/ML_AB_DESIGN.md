@@ -12,7 +12,7 @@ trained in the same pipeline run: **RF v4** (random forest, control) and
 The training run and the models are described in
 [ML_PIPELINE_SERVING.md](ML_PIPELINE_SERVING.md).
 
-Five episodes are reported separately and must not be merged:
+Six episodes are reported separately and must not be merged:
 
 | # | Episode | Date (UTC) | Outcome | Section |
 |---|---|---|---|---|
@@ -21,22 +21,27 @@ Five episodes are reported separately and must not be merged:
 | 3 | **P5 rollback drill and failed attempt** | 2026-12-07 12:56–12:57 | Deliberate rollback drill (C5), then attempt 1 (C6) failed its gate (596/600) and was **rolled back automatically** to the snapshot | §6.4 |
 | 4 | **P5 successful promotion** | 2026-12-07 13:05–13:12 | Owner-approved retry: gate 600/600 HGB v5, alias `production=5`, status `PROMOTED` | §6.4 |
 | 5 | **2026-12-08 production scoring acceptance** | 2026-12-08 09:29–09:36 | 600 requests through the unchanged production route (HGB 100 %). **Not an A/B rerun** | §6.5 |
+| 6 | **Isolated RF/HGB A/B on GKE** (`ml-ab-rf-hgb-iso-20261209`) | 2026-12-08 19:07–19:38 | Separate experiment Fraud API beside production: CANARY 90/10 **ADVANCE**, AB 50/50 **ADVANCE** → `PROMOTION_PENDING_OWNER`; no promotion; production untouched | §6.6 |
 
-**Current production baseline** (read back 2026-12-08 before the cluster slept):
+**Current production baseline** (read back 2026-12-08 at 19:4xZ, after episode 6 and before the cluster slept):
 
 - router `fraud-production`: `hgb-champion` → HGB v5 at weight 100, and
   `rf-standby` → RF v4 at weight 0 (Ready);
 - MLflow alias `production=5` (with `candidate=1`, `challenger=3`);
-- Fraud API revision 16;
+- Fraud API revision 17, image `fraud-api@sha256:6a69e413…` (telemetry-only change of 2026-12-08; rollback target revision 16, `dbaf8b70…`);
 - `promote_production status` = `PROMOTED`.
 
 The following are stated once and hold throughout:
 
-- **No live split screenshots.** Grafana screenshots of the live 90/10 and 50/50
-  stages were never captured. Prometheus keeps 24 h, so those series no longer
-  exist.
-- **No A/B dashboard.** The A/B dashboard is not deployed (§7).
-- **Not isolated.** The A/B mechanism is **not isolated** from production (§2.5).
+- **P4 (2026-12-07) ran on the production Fraud API.** Each stage overwrote
+  the production router (§2.5). Its Grafana series expired with the 24 h
+  retention and no screenshot of those stages exists.
+- **Episode 6 (2026-12-08) is isolated.** A second Fraud API with its own router
+  served the experiment; the production router, alias and Fraud API were not
+  changed (§2.5, §6.6). Its Grafana captures (Figures AB-3, AB-4) come from the
+  exported Prometheus data of that run.
+- **Synthetic traffic.** Both A/B campaigns used bounded synthetic requests from
+  an in-cluster runner over canonical entities, not live customer traffic.
 
 ## Contents
 
@@ -60,7 +65,7 @@ gateway is involved.
 
 ```mermaid
 flowchart LR
-    C["Client<br/>(user_id, transaction)"] --> API["Fraud API<br/>ml-platform/fraud-api (rev 16)"]
+    C["Client<br/>(user_id, transaction)"] --> API["Fraud API<br/>ml-platform/fraud-api (rev 17)"]
     CM[("ConfigMap fraud-api-ab (one per Fraud API)<br/>2026-12-08: fraud-production / p5-production-1")] -.->|"mounted at<br/>EWALLET_AB_CONFIG_PATH"| API
     P4[["P4 configs ml-ab-rf-hgb / p4-rf-hgb-1<br/>rf-control 90 or 50, hgb-candidate 10 or 50<br/>(applied 2026-12-07, historical)"]] -.->|"ml_ab.sh stage /<br/>promote_production:<br/>overwrite + Fraud API restart"| CM
     API -->|"Feast online read"| R[("Redis DB 0")]
@@ -68,15 +73,21 @@ flowchart LR
     RT -->|"hgb-champion, weight 100"| HGB["fraud-detector-hgb<br/>HGB v5 (bf71e124…)"]
     RT -->|"rf-standby, weight 0 (Ready)"| RF["fraud-detector-rf<br/>RF v4 (b7d1ee55…)"]
     API --> T["OTel metrics<br/>fraud_ab_* by arm, version, fallback"]
+    X["Experiment client<br/>(episode 6, temporary)"] --> EXP["Fraud API experiment<br/>ml-platform/fraud-api-exp<br/>(same image, own pod label)"]
+    ECM[("ConfigMap fraud-api-exp-ab<br/>ml-ab-rf-hgb-iso-20261209<br/>rf-control 90 or 50 / hgb-candidate 10 or 50")] -.-> EXP
+    EXP --> R
+    EXP --> HGB
+    EXP --> RF
 ```
 
 *Figure AB-A — Routing as deployed on 2026-12-08, drawn for this report. Solid
 edges are the live request path. The two arms have existed since P3; their
 names and weights come from the mounted ConfigMap. The P4 experiment configs
 are shown as historical inputs: every stage overwrote this same production
-ConfigMap and restarted the Fraud API (§2.5). An isolated experiment with its
-own Fraud API and ConfigMap is a planned remediation, not implemented, and is
-not drawn. The legacy design (v1 against an unregistered v2, local only) is in
+ConfigMap and restarted the Fraud API (§2.5). The lower part is the isolated
+experiment of episode 6: a temporary Deployment `fraud-api-exp` with its own
+ConfigMap, reading the same Redis and predictors; it existed only during the
+run and was deleted afterwards. The legacy design (v1 against an unregistered v2, local only) is in
 §6.1.*
 
 | Rule | Value |
@@ -174,29 +185,41 @@ because the models are baked into the images. Every mutating command needs
 
 Any failure inside `route` or `alias` rolls back to the snapshot before exiting.
 
-### 2.5 Isolation: what is not implemented
+### 2.5 Isolation
 
-There is one router per Fraud API, and one Fraud API serves production. Each
-stage therefore has three effects:
+**Production stages (P4, historical).** There is one router per Fraud API, and
+one Fraud API serves production. Each `ml_ab.sh stage` therefore:
 
-- `ml_ab.sh stage` **overwrites the production ConfigMap** `fraud-api-ab`;
-- it **restarts** `fraud-api`;
-- the `fraud-production` configuration stops serving for the duration of the
-  stage.
+- **overwrites the production ConfigMap** `fraud-api-ab`;
+- **restarts** `fraud-api`;
+- stops the `fraud-production` configuration for the duration of the stage.
 
-Two more facts prevent a side-by-side experiment:
+`promote_production` also classifies "CANARY config with `production=5`" as
+`UNEXPECTED`, and its `rollback` would delete the production alias, so it cannot
+be used to return from a rerun (§3.2). The read-only audit of 2026-12-08
+therefore concluded `AB_RERUN_BLOCKED_NO_ISOLATION`, and `ml_ab.sh stage` must
+not be run against production again.
 
-- **No separate selector.** All Services, selectors and NetworkPolicies key on
-  `app.kubernetes.io/name: fraud-api`, so a second Fraud API with its own
-  experiment cannot be selected separately.
-- **The rollback path is unsafe for a rerun.** `promote_production` classifies
-  "CANARY config with production=5" as `UNEXPECTED`. Its `rollback` would
-  delete the production alias, so it must not be used to return from a rerun
-  (§3.2).
+**Isolated experiment (implemented 2026-12-08, commit `63775196`).**
+[`ml_ab_isolated.py`](../../../ops/experiments/ml_ab_isolated.py) and
+[`ml_ab_isolated.sh`](../../../scripts/experiments/ml_ab_isolated.sh) run the
+experiment beside production:
 
-The read-only audit of 2026-12-08 concluded `AB_RERUN_BLOCKED_NO_ISOLATION`. An
-isolated experiment (a second Fraud API with its own ConfigMap, Service and
-NetworkPolicies) is designed in the proposed plan but **not implemented**.
+| Object | Isolated experiment | Production (never written) |
+|---|---|---|
+| Deployment | `fraud-api-exp`, rendered from the live production spec (same image, Feast registry, Redis read path) | `fraud-api` |
+| Pod label | `app.kubernetes.io/name=fraud-api-exp`: not selected by the production Service, metrics Service or KEDA ScaledObject | `app.kubernetes.io/name=fraud-api` |
+| Router ConfigMap | `fraud-api-exp-ab` | `fraud-api-ab` (`fraud-production`) |
+| Network access | Additive, experiment-owned NetworkPolicies to Redis and the RF/HGB predictors | Unchanged |
+| Metrics | Prometheus job `fraud-api-exp-pods` | `fraud-api-pods` |
+| Lifecycle | Every object labelled `ewallet.io/temporary=ml-ab-isolated`; `down` deletes by that label | — |
+
+`ml_ab_isolated.py check` refuses to apply the manifests unless they name none
+of the production objects; the shell wrapper passes it the live production
+router and stops if the production Deployment generation changes during `up`,
+`stage` or `down`. The full production state was read back after `down` (§6.6). A
+stage change restarts only `fraud-api-exp`. The production route kept serving
+`fraud-production` throughout episode 6.
 
 ## 3. Lifecycle and orchestration
 
@@ -286,10 +309,14 @@ Each stage is judged on its own request log:
   Delta for the served entities, scores the rows with the baked model, and
   compares both the feature values and the scores.
 
-Counts from the request logs are authoritative. Prometheus is used only for
-cross-checks, by instant differences (see
-[ML_PIPELINE_SERVING.md §7.2](ML_PIPELINE_SERVING.md#72-observability-defects-recorded-2026-12-08-not-fixed),
-OD-3).
+Counts from the request logs are authoritative. In episode 6 the Prometheus
+counts were also required to equal the request log exactly, per assigned arm,
+served arm, model version, fallback and outcome
+([`metrics_reconcile.py`](../../../ops/experiments/metrics_reconcile.py); the
+method is in [OBSERVABILITY.md §2.4](../observability/OBSERVABILITY.md#24-count-and-latency-correctness)).
+Earlier stages were judged from the logs only, because the dashboards of that
+time extrapolated range counts (OD-3,
+[ML_PIPELINE_SERVING.md §7.2](ML_PIPELINE_SERVING.md#72-observability-defects-recorded-2026-12-08-and-their-correction)).
 
 ## 5. Experimental setup
 
@@ -298,9 +325,10 @@ OD-3).
 | Models | RF v4 (`fraud-detector-rf`, run `5c18ce95…`, image `b7d1ee55…`); HGB v5 (`fraud-detector-hgb`, run `af56865e…`, image `bf71e124…`); both from F9 run `90d5ecb6…` |
 | Offline test metrics | PR-AUC RF 0.8179 / HGB 0.8198; Recall@1%FPR 0.8065 / 0.8141 (19,695 rows, 398 frauds) |
 | Experiment (P4) | `ml-ab-rf-hgb`, salt `p4-rf-hgb-1` |
+| Experiment (episode 6) | `ml-ab-rf-hgb-iso-20261209`, salt `iso-20261209-1`; arms `rf-control` (RF v4) and `hgb-candidate` (HGB v5) on `fraud-api-exp` |
 | Production router (P5 onward) | `fraud-production`, salt `p5-production-1`; arms `hgb-champion`, `rf-standby` |
-| Fraud API | image `dbaf8b70…`, registry `production-v1`, Redis DB 0 |
-| Entities | 1,852 distinct canonical users with Redis rows (P4); 300 users (P5 and 2026-12-08 gates) |
+| Fraud API | image `dbaf8b70…` until 2026-12-08 18:54Z, then `6a69e413…` (telemetry only); registry `production-v1`, Redis DB 0 (read only) |
+| Entities | 1,852 distinct canonical users with Redis rows (P4 and episode 6, same entity file); 300 users (P5 and 2026-12-08 gates) |
 | Client | Temporary in-cluster runner pod (laptop traffic lost 71/200 requests to transport resets on 2026-12-07) |
 | Cluster | GKE `ewallet-dev`, 5 × e2-standard-4 |
 
@@ -425,7 +453,77 @@ This run is **not** an A/B experiment and does **not** reproduce the 90/10 or
 - no stage decision was computed.
 
 A rerun of the A/B stages on the production Fraud API was **not authorized**,
-because no isolation exists (§2.5).
+because those stages overwrite the production router (§2.5). The A/B stages were
+instead repeated on an isolated experiment API the same evening (§6.6).
+
+### 6.6 Isolated RF/HGB A/B on GKE (2026-12-08)
+
+Episode 6 repeated the two stages with the same models, policy gates and
+entity file as the P4 closure, on the isolated `fraud-api-exp` (§2.5). The
+bounds were declared before any traffic
+([`00-predeclared-bounds.json`](../../evidence/edai2/mlops/od-ml-ab-20261209/raw/00-predeclared-bounds.json)):
+1,852 users × 6 requests per stage, one worker, and exact equality between
+Prometheus and the request log. Each stage began with 40 warm-up requests that
+are excluded from all counts, and the AB stage started on a freshly restarted
+pod, so its counters do not include CANARY traffic.
+
+| Stage | Traffic (UTC) | Requests RF v4 / HGB v5 (users) | Split, % of users (χ²) | Failed / fallback / leak / non-sticky | Client p95 RF / HGB | Prometheus = log | Decision |
+|---|---|---|---|---|---|---|---|
+| **CANARY 90/10** | 19:07:27–19:20:39 | 9,894 (1,649) / 1,218 (203) | 89.04 / 10.96 (1.90) | 0 / 0 / 0 / 0 | 0.085 / 0.069 s | yes | **ADVANCE → AB** |
+| **AB 50/50** | 19:26:06–19:38:29 | 5,550 (925) / 5,562 (927) | 49.95 / 50.05 (0.002) | 0 / 0 / 0 / 0 | 0.084 / 0.067 s | yes | **ADVANCE → PROMOTION_PENDING_OWNER** |
+
+Each stage sent 11,112 requests from 1,852 users. The χ² critical value is
+10.828 (1 d.f., 0.1 %). Server-side request p95 from the histogram was 0.078 s
+(CANARY) and 0.074 s (AB), against client p95 of 0.084 s and 0.079 s for all
+requests. The candidate sample floors (1,000 and 5,000) were met.
+
+![A/B dashboard, CANARY 90/10](../../evidence/edai2/mlops/od-ml-ab-20261209/screenshots/AB-UI-01-Canary-90-10-Grafana.png)
+
+*Figure AB-3 — Grafana "E-Wallet A/B Experiments", experiment
+`ml-ab-rf-hgb-iso-20261209`, CANARY window 2026-12-09 02:07:27–02:20:39
+Asia/Ho_Chi_Minh (19:07:27–19:20:39Z). The range table shows 1.22 K requests
+assigned to and served by `hgb-candidate` v5 and 9.89 K by `rf-control` v4,
+all `success` without fallback (exactly 1,218 and 9,894 in the reconcile). The
+four counters (fallbacks, failed requests, candidate failures, candidate
+response errors) are 0. Owner capture from the replay of the exported GKE
+Prometheus data; SHA-256 `35431b57…53a3`.*
+
+![A/B dashboard, AB 50/50](../../evidence/edai2/mlops/od-ml-ab-20261209/screenshots/AB-UI-02-AB-50-50-Grafana.png)
+
+*Figure AB-4 — The same dashboard for the AB window 2026-12-09 02:26:06–02:38:29
+Asia/Ho_Chi_Minh (19:26:06–19:38:29Z): 5.56 K `hgb-candidate` v5 and 5.55 K
+`rf-control` v4 requests (exactly 5,562 and 5,550), all four counters 0. Owner
+capture as above; SHA-256 `e6090da1…2b80`.*
+
+The latency panels in both figures show p95 values interpolated from histogram
+buckets, per arm, at a low request rate on one pod. The HGB line is flat because
+its samples fall in one bucket. These panels show that both arms served in tens
+of milliseconds; they are not a latency comparison between the models.
+
+**Analysis.** The isolated run reproduces the P4 closure result under
+controlled conditions:
+
+- assignment followed the weights in both stages;
+- every user stayed on one arm, and every response carried its arm's version;
+- neither arm failed or fell back;
+- the dashboard counts equal the request log, so the Grafana figures are
+  evidence of the run and not estimates.
+
+The run says nothing new about fraud-detection quality. The traffic has no
+labels, so quality still rests on the offline test (§5, AB-L3). The 11,112
+requests of a stage are six repetitions for each of 1,852 users, not 11,112
+independent users, so no statistical significance is claimed for the latency
+or score differences (AB-L2). The decision `PROMOTION_PENDING_OWNER` was
+recorded and **no promotion was performed**: HGB v5 was already the production
+champion through P5.
+
+**Production after the run** (read back before sleep): router `fraud-api-ab`
+identical (`fraud-production`, `hgb-champion` 100 v5 / `rf-standby` 0 v4);
+aliases candidate=1, challenger=3, production=5; status `PROMOTED`; Fraud API
+generation unchanged by the experiment; Redis DB 0 with 182,071 keys and
+unchanged key and value digests; Delta feature tables at log version 8; no
+Flink job; 0 experiment objects left
+([`07-final-*`](../../evidence/edai2/mlops/od-ml-ab-20261209/raw/07-final-promote-status.json)).
 
 ## 7. Observability and telemetry
 
@@ -435,7 +533,7 @@ because no isolation exists (§2.5).
 | Candidate failures | `fraud_ab_candidate_failures_total` |
 | Positive predictions | `fraud_ab_positive_predictions_total` |
 | Score distribution | `fraud_ab_score` |
-| Model latency | `fraud_ab_model_latency_seconds`. Wrong buckets (OD-1): use sum/count or the HTTP server histogram |
+| Model latency | `fraud_ab_model_latency_seconds` (second-scale buckets since `6a69e413`; OD-1) |
 | Availability | `fraud_ab_readiness_checks_total` |
 | Resources | Container CPU and memory per predictor (cAdvisor) |
 
@@ -443,20 +541,26 @@ because no isolation exists (§2.5).
 ([`ab-experiments.json`](../../../infra/helm/llm-agent-platform/dashboards/ab-experiments.json))
 is rendered by
 [`dashboards.yaml`](../../../infra/helm/llm-agent-platform/templates/dashboards.yaml)
-only when Helm `modelExperiments.enabled` is true. That value is false, so the
-dashboard was **never deployed** (OD-5).
+when `modelExperiments.enabled` or
+`observabilityStack.mlPlatform.experimentApi.enabled` is true. Until 2026-12-08
+neither was set and the dashboard was **not deployed** (OD-5, Figure AB-2). It
+was deployed with the experiment API values for episode 6. Its queries are
+scoped by the `$experiment` variable and the per-pod jobs, and its range counts
+use the exact end-minus-start form (OD-3). Figures AB-3 and AB-4 are its
+captures.
 
-The P4 stages were judged from the request logs and decision files, not from
-Grafana. No Grafana screenshot of the live 90/10 or 50/50 stage exists. The
-Prometheus series of 2026-12-07 expired with the 24 h retention and cannot be
-recaptured. The 2026-12-08 production series are documented in
-[ML_PIPELINE_SERVING.md §7](ML_PIPELINE_SERVING.md#7-observability).
+The P4 stages of 2026-12-07 were judged from the request logs and decision
+files only. Their Prometheus series expired with the 24 h retention and cannot
+be recaptured. Episode 6 was exported before the cluster slept and replayed
+locally ([OBSERVABILITY.md §2.5](../observability/OBSERVABILITY.md#25-retention-and-replay));
+all A/B panel values of the replay equal the live values. Production serving
+metrics are in [OBSERVABILITY.md §2](../observability/OBSERVABILITY.md#2-ml-serving-metrics-fraud-api-feature-api-kserve).
 
 ![Grafana dashboard list](../../evidence/edai2/ml_ab/p4-p5-20261207/screenshots/CP3-03_Grafana_Dashboard_List.png)
 
-*Figure AB-2 — Grafana folder "E-Wallet" on 2026-12-08: nine provisioned
-dashboards, with no A/B experiments dashboard among them. Owner capture,
-2026-12-08 (CP3).*
+*Figure AB-2 — Grafana folder "E-Wallet" on 2026-12-08, before the
+observability fixes: nine provisioned dashboards, with no A/B experiments
+dashboard among them. Historical; owner capture, 2026-12-08 (CP3).*
 
 ## 8. Known limitations
 
@@ -465,16 +569,16 @@ The Type column says whether closing an item needs new code or deployment
 
 | # | Limitation | Type |
 |---|---|---|
-| AB-L1 | **Not isolated.** Each stage overwrites the production router ConfigMap and restarts the Fraud API. An isolated experiment is a planned remediation (proposed plan), not implemented. Re-running the stages on production is not authorized | Implementation |
-| AB-L2 | **Repeated users.** P4 reached the floors with six requests per user over 1,852 users. Repeats are not independent, so no significance is claimed | Evidence |
+| AB-L1 | **`ml_ab.sh stage` is not isolated.** It overwrites the production router and restarts the Fraud API, and must not be run on production again. The isolated path (`ml_ab_isolated.sh`, §2.5) was run once on GKE (episode 6); it is the only supported way to repeat the stages | Closed for the isolated path; `ml_ab.sh stage` remains production-only |
+| AB-L2 | **Repeated users.** P4 and episode 6 reached the floors with six requests per user over 1,852 users. Repeats are not independent, so no significance is claimed | Evidence |
 | AB-L3 | **No online labels.** Quality evidence is offline (one test split, one seed); the HGB advantage is three detected frauds | Evidence |
-| AB-L4 | **No A/B dashboard, no live-stage screenshots.** The dashboard is not deployed (OD-5). The 2026-12-07 series expired with the 24 h retention and cannot be recaptured | Implementation (dashboard); the live-stage evidence is lost |
+| AB-L4 | **P4 stage series lost.** The 2026-12-07 series expired with the 24 h retention and cannot be recaptured. The dashboard is now deployable (OD-5) and episode 6 is captured (Figures AB-3, AB-4); Prometheus itself still keeps only 24 h, so evidence depends on export before sleep | Evidence (P4 lost); retention is handled by export/replay, not storage |
 | AB-L5 | **VERIFY100 disabled by policy.** HGB at 100 % was verified by the P5 gates, not by an A/B stage | Evidence |
 | AB-L6 | **Latest-snapshot entities (F08).** Traffic scored entities whose latest Redis rows are from the end of the dataset; live asynchronous scoring was not demonstrated | Implementation |
-| AB-L7 | **Rollout transients.** A router change restarts the Fraud API, and the first requests can time out (P5 attempt 1: 4/600; warm-up: 1/20) | Implementation |
+| AB-L7 | **Rollout transients.** A router change restarts the Fraud API, and the first requests can time out (P5 attempt 1: 4/600; warm-up: 1/20). Episode 6 excluded a 40-request warm-up per stage | Implementation |
 | AB-L8 | **Dormant legacy route.** The Deployment environment still names the legacy v1 predictor. It is inert while the ConfigMap is mounted | Implementation |
 | AB-L9 | **No implemented or tested recovery for the current state.** The only tool rollback demotes to RF v4 and deletes the alias; `ml_ab.sh` has no supported command to re-apply the production configuration; the recovery in §3.2 is PENDING | Implementation and evidence |
-| AB-L10 | **Upstream limitations apply.** Observability defects OD-1 to OD-6 are not fixed ([ML_PIPELINE_SERVING.md §7.2](ML_PIPELINE_SERVING.md#72-observability-defects-recorded-2026-12-08-not-fixed)). Feature freshness depends on a partially accepted streaming lifecycle: FS-01, Writer GKE failure coverage, and the P1 watermark fix not run on GKE ([FEATURE_STORE.md §8](FEATURE_STORE.md#8-known-limitations)) | See the linked reports |
+| AB-L10 | **Upstream limitations apply.** Observability defects OD-1 to OD-6 were corrected on 2026-12-08 ([ML_PIPELINE_SERVING.md §7.2](ML_PIPELINE_SERVING.md#72-observability-defects-recorded-2026-12-08-and-their-correction)); the agent-tool histograms still use default buckets. Feature freshness depends on a partially accepted streaming lifecycle: FS-01, Writer GKE failure coverage, and the P1 watermark fix not run on GKE ([FEATURE_STORE.md §8](FEATURE_STORE.md#8-known-limitations)) | See the linked reports |
 
 ## 9. Evidence index and references
 
@@ -501,6 +605,25 @@ byte-identical copies.
 The 2026-12-08 scoring evidence is published once, with Report B, in
 [`mlops/final-20261208/`](../../evidence/edai2/mlops/final-20261208/SHA256SUMS).
 
+Directory
+[`mlops/od-ml-ab-20261209/`](../../evidence/edai2/mlops/od-ml-ab-20261209/SHA256SUMS)
+holds the episode 6 and observability evidence (27 files, verified by
+`sha256sum -c SHA256SUMS`; byte-identical copies, no per-request logs). The
+three screenshots are the owner's files of the same names in
+`~/Pictures/Screenshots/`:
+
+| File | Content |
+|---|---|
+| `screenshots/AB-UI-01-Canary-90-10-Grafana.png` | Figure AB-3; owner capture 2026-12-09 14:36 +07, SHA-256 `35431b57…53a3` |
+| `screenshots/AB-UI-02-AB-50-50-Grafana.png` | Figure AB-4; owner capture 2026-12-09 14:38 +07, SHA-256 `e6090da1…2b80` |
+| `screenshots/OBS-UI-01-Grafana-ML-Platform.png` | [OBSERVABILITY.md](../observability/OBSERVABILITY.md#23-verification-traffic) Figure OBS-1; owner capture 2026-12-09 14:47 +07, SHA-256 `31de1baa…6fbe` |
+| `raw/00-*` | Pre-declared bounds and the approved policy |
+| `raw/01-experiment-*.json`, `raw/02-isolation-*` | Experiment router configs; isolation check and live endpoints |
+| `raw/05-canary-*`, `raw/06-ab50-*` | Observation, decision, reconcile and stage result per stage |
+| `raw/03-*` | Production slice for Figure OBS-1, its reconcile, metric queries and the pre-fix panel values |
+| `raw/07-final-*` | Production state after cleanup: promote status, Redis DB 0 fingerprint, Delta log heads, Flink jobs, experiment objects |
+| `raw/08-replay-vs-live.json` | Replay panel values equal the live values |
+
 ### 9.2 Campaign evidence outside the repository
 
 These paths are under `~/ewallet-evidence/`:
@@ -512,6 +635,7 @@ These paths are under `~/ewallet-evidence/`:
 | P5 promotion | `ml-promotion/20261207/ML_PROMOTION_FINAL_REPORT.md` and `LEDGER.md`, `SHA256SUMS` |
 | Isolation audit | `final-evidence/20261208/AB_RERUN_ISOLATION_AUDIT.md` |
 | Proposed fixes and isolated rerun | `final-evidence/20261208/OBSERVABILITY_FIX_AND_AB_RERUN_PLAN.md` |
+| Observability fixes and episode 6 | `od-ml-ab-20261208T181507Z/FINAL_ACCEPTANCE_SUMMARY.md` (with request logs and the Prometheus export) |
 
 ### 9.3 Source and runbook
 
@@ -520,6 +644,8 @@ These paths are under `~/ewallet-evidence/`:
 [`ab_telemetry.py`](../../../ai_platform/inference/ab_telemetry.py) ·
 [`ml_ab_stage.py`](../../../ops/experiments/ml_ab_stage.py) ·
 [`ml_ab_traffic.py`](../../../ops/experiments/ml_ab_traffic.py) ·
+[`ml_ab_isolated.py`](../../../ops/experiments/ml_ab_isolated.py) ·
+[`metrics_reconcile.py`](../../../ops/experiments/metrics_reconcile.py) ·
 [`promote_production.py`](../../../ops/mlops/promote_production.py) ·
 [`ml-ab-rf-hgb-stage-policy.json`](../../../configs/mlops/ml-ab-rf-hgb-stage-policy.json) ·
-runbook [ML_R1_RUNBOOK.md §6.8, §6.11, §6.13](../../runbooks/edai2/ML_R1_RUNBOOK.md#68-ab-stages)
+runbook [ML_R1_RUNBOOK.md §6.8, §6.11, §6.13, §6.14](../../runbooks/edai2/ML_R1_RUNBOOK.md#68-ab-stages)

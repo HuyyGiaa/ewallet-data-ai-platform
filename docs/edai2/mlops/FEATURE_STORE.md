@@ -1004,7 +1004,17 @@ are:
 The Serving dashboard's "Feature API request rate" and "Feature API p95" panels
 showed **No data** during the 2026-12-08 run. This is expected given OD-4: see
 Figure ML-12 in [ML_PIPELINE_SERVING.md](ML_PIPELINE_SERVING.md#7-observability),
-which also defines OD-1 to OD-6. No dashboard or instrumentation was changed.
+which also defines OD-1 to OD-6. No dashboard or instrumentation was changed
+during that run.
+
+**Update (2026-12-08, 18:50–19:45Z).** The defects were corrected the same
+evening ([OBSERVABILITY.md §2.2](../observability/OBSERVABILITY.md#22-corrections-accepted-on-gke-2026-12-08)).
+The Feature API was rolled to the telemetry-only image `6a69e413…` with
+second-scale buckets (OD-1) and is scraped per pod. 200 public lookups produced
+200 counts and 200 latency samples (p95 0.0096 s), and 5 schema-invalid lookups
+were counted as `invalid_request` without a latency sample. The counter still
+covers only the public `/v1/features/lookup` endpoint (OD-4, by design). The
+Feature Writer still exports no metrics (FS-04).
 
 ## 8. Known limitations
 
@@ -1017,13 +1027,13 @@ The Type column says whether closing an item needs new code or deployment
 | FS-02 | Feature Writer failure and recovery (store outage, Writer restart, rebalance) proven locally only | Evidence | On GKE only the normal path, correction mirroring and Flink pod recovery were exercised (§6.2) |
 | FS-03 | P1 bootstrap watermark defect | Implementation and evidence | 2 of 3 bootstrap-window events dropped for 4 entity keys. The fix is in code and in the source of the P2 images, but the fixed bootstrap never ran on GKE and the live state descends from the defective bootstrap. Verdict `P1_PARTIAL`, accepted with known limitations |
 | FS-04 | Feature Writer is single-replica and exports no metrics | Implementation | Correction mirroring requires ownership of every partition; no alerting on lag or failures |
-| FS-05 | The 2026-12-08 Feature API run used the uninstrumented internal endpoint (OD-4) | Implementation (metric) and evidence | No dashboard evidence for public lookups; the public-lookup evidence is the P1 and P2 live cases (§6.2) |
+| FS-05 | The 2026-12-08 morning Feature API run used the uninstrumented internal endpoint (OD-4) | Evidence | Public lookups were counted and timed on GKE in the evening verification (200 lookups, §7); no Feature API panel screenshot was selected, so the metric evidence is the recorded query results ([`03-metric-queries.json`](../../evidence/edai2/mlops/od-ml-ab-20261209/raw/03-metric-queries.json)). The internal endpoint remains uncounted by design |
 | FS-06 | Canonical DataHub metadata covers only the materialization step | Implementation | Accepted for the four canonical tables, `materialize_window` and the four Online FeatureViews (§3.4, §6.4). Not published: lineage from DP1–DP3 into `lakehouse-v2/features` and metadata for the rest of `lakehouse-v2` (Scope B). The schema metadata is the verified column contract, not the full physical Delta schema. DataHub is a local quickstart; GKE has no GMS, so a run without `DATAHUB_GMS_URL` reports `DISABLED` |
 | FS-07 | Shared Redis instance | Implementation | Isolation by DB number and owner marker; memory pressure is shared |
 | FS-08 | Serving reads the latest stored row (F08) | Implementation | Redis holds the latest row per entity. Serving acceptance used the bootstrap's end-of-dataset entities, not live asynchronous scoring of new transactions. The 2026-12-08 run is therefore reproducible only against that latest snapshot |
 | FS-09 | Legacy keys in production DB 0 | Evidence | §3.2. (1) The run that wrote the 173,382 pre-existing keys (173,378 project entity keys and 4 non-project keys) is not identified. (2) Legacy entity values coexist with the 8,689 canonical bootstrap keys in DB 0. (3) Whether Feature API or Fraud API retrieval can reach those legacy values is not verified; no contamination has been observed. The keys are left untouched (no flush or migration) |
 | FS-10 | Historical Parquet-path runs used older images | Evidence | Batch (2026-11-12) used `e913224f` and streaming (2026-11-14) used `6e3a81b1`; neither was rerun on later commits |
-| FS-11 | Downstream ML limitations, recorded in the other reports | See the linked reports | Observability defects OD-1 to OD-6 not fixed and the Airflow `model_monitoring` grid screenshot PENDING ([ML_PIPELINE_SERVING.md §8](ML_PIPELINE_SERVING.md#8-known-limitations)); A/B dashboard not deployed (OD-5) and isolated A/B planned, not implemented ([ML_AB_DESIGN.md §8](ML_AB_DESIGN.md#8-known-limitations)) |
+| FS-11 | Downstream ML limitations, recorded in the other reports | See the linked reports | Observability defects OD-1 to OD-6 corrected on 2026-12-08; the Airflow `model_monitoring` grid screenshot is still PENDING ([ML_PIPELINE_SERVING.md §8](ML_PIPELINE_SERVING.md#8-known-limitations)). The A/B dashboard is deployed with the experiment API and the isolated A/B ran once on GKE ([ML_AB_DESIGN.md §6.6](ML_AB_DESIGN.md#66-isolated-rfhgb-ab-on-gke-2026-12-08), [§8](ML_AB_DESIGN.md#8-known-limitations)) |
 
 ## 9. Evidence index and references
 

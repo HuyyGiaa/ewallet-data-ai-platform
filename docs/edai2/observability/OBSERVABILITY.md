@@ -2,7 +2,7 @@
 
 This report describes the observability stack of the GKE deployment and the telemetry it collects for:
 
-- the Fraud API;
+- the ML serving path (Fraud API, Feature API, KServe predictors);
 - the cluster's compute resources;
 - application logs;
 - distributed traces;
@@ -39,34 +39,79 @@ Dashboards are provisioned from JSON in the chart, so they are versioned with th
 | OpenTelemetry collector | [`templates/otel-collector.yaml`](../../../infra/helm/llm-agent-platform/templates/otel-collector.yaml) |
 | Alloy pod-log forwarder | [`templates/pod-logs.yaml`](../../../infra/helm/llm-agent-platform/templates/pod-logs.yaml) |
 | Gateway tracing configuration | `gatewayTracing` in [`templates/_helpers.tpl`](../../../infra/helm/llm-agent-platform/templates/_helpers.tpl) |
-| Dashboards | [`dashboards/`](../../../infra/helm/llm-agent-platform/dashboards): `ml-platform`, `platform-overview`, `logs-operations`, `distributed-tracing`, `llm-runtime`, `agent-mcp` |
-| Fraud API metrics | [`ai_platform/inference/observability.py`](../../../ai_platform/inference/observability.py) |
+| Dashboards | [`dashboards/`](../../../infra/helm/llm-agent-platform/dashboards): `ml-platform`, `serving-keda`, `ab-experiments`, `platform-overview`, `logs-operations`, `distributed-tracing`, `llm-runtime`, `agent-mcp` |
+| ML serving metrics | [`observability.py`](../../../ai_platform/inference/observability.py), [`ab_telemetry.py`](../../../ai_platform/inference/ab_telemetry.py), [`feature_app.py`](../../../ai_platform/inference/feature_app.py); tests [`test_metric_units.py`](../../../tests/inference/test_metric_units.py), [`test_ml_serving_observability.py`](../../../tests/observability/test_ml_serving_observability.py) |
 | Agent counters and PII screen | [`agent_metrics.py`](../../../ai_platform/llm_agent/agent_metrics.py), [`prompt_safety.py`](../../../ai_platform/llm_agent/prompt_safety.py), [`byo_runtime.py`](../../../ai_platform/llm_agent/byo_runtime.py) |
 | Value overlays | [`infra/helm/llm-agent-platform/n12/`](../../../infra/helm/llm-agent-platform/n12) |
 | Tests | [`test_n12_agent_telemetry.py`](../../../tests/llm_agent/test_n12_agent_telemetry.py), [`test_n12_chart.py`](../../../tests/llm_agent/test_n12_chart.py) |
 
-## 2. Web API metrics (Fraud API)
+## 2. ML serving metrics (Fraud API, Feature API, KServe)
 
-The Fraud API exports `fraud_inference_requests_total{outcome, error_code}` and a latency histogram.
+### 2.1 Instrumentation and collection
 
-To make the failure panels meaningful, a bounded batch of 30 requests was sent:
+| Component | Instrumentation | Prometheus job | Main series |
+|---|---|---|---|
+| Fraud API (`ml-platform/fraud-api`) | OpenTelemetry SDK, Prometheus reader on `/metrics` ([`observability.py`](../../../ai_platform/inference/observability.py), [`ab_telemetry.py`](../../../ai_platform/inference/ab_telemetry.py)) | `fraud-api-pods` (DNS discovery of every pod, 15 s) | `fraud_inference_requests_total{outcome}`, `fraud_inference_errors_total{error_code}`, `fraud_inference_stage_latency_seconds{stage}`, `backend_client_*{backend, operation}`, `feast_feature_freshness_seconds`, `fraud_ab_*{experiment, assigned_arm, served_arm, model_version, fallback}` |
+| Feature API (`ml-platform/feature-api`) | Same SDK ([`feature_app.py`](../../../ai_platform/inference/feature_app.py)) | `feature-api-pods` | `feature_api_requests_total{outcome}`, `feature_api_request_latency_seconds`, `backend_client_*` |
+| KServe predictors (`fraud-serving`) | KServe model server, `/metrics` | `kserve-fraud-detector-rf`, `kserve-fraud-detector-hgb` (label `isvc`); `kserve-fraud-detector` is the legacy v1 predictor | `request_predict_seconds` |
+| Isolated experiment API (only while an experiment runs) | Same image as the Fraud API | `fraud-api-exp-pods` | `fraud_ab_*` of the experiment |
 
-- 25 requests for known customers. Each returned its expected fraud probability.
-- 5 requests for an unknown customer. Each was rejected with `424 missing_feature`, because no online features exist for that customer.
+All series use bounded labels: outcomes, error codes, arm names, model versions, backend operations and the experiment ID. No user, account or transaction identifier is a label. Latency histograms use second-scale buckets (5 ms to 30 s); freshness uses 1 s to 30 days.
 
-| Metric | PromQL | Value |
-|---|---|---|
-| Requests per second | `sum by (outcome)(rate(fraud_inference_requests_total{job="fraud-api"}[5m]))` | success 0.093, error 0.019 |
-| Number of requests | `sum(increase(fraud_inference_requests_total{job="fraud-api"}[15m]))` | 31.0 for 30 sent (`increase()` extrapolates at the window edges) |
-| Number of failures | `sum by (error_code)(increase(…{outcome="error"}[15m]))` | `missing_feature` 5.17 |
+The scrape jobs and their NetworkPolicy pairs are opt-in chart values (`observabilityStack.mlPlatform.kserveArms`, `.experimentApi`) rendered by [`observability-stack.yaml`](../../../infra/helm/llm-agent-platform/templates/observability-stack.yaml) and [`observability-ml-network.yaml`](../../../infra/helm/llm-agent-platform/templates/observability-ml-network.yaml). Three dashboards read them: `ml-platform` (Figure OBS-1), `serving-keda`, and `ab-experiments` ([ML_AB_DESIGN.md §7](../mlops/ML_AB_DESIGN.md#7-observability-and-telemetry)).
 
-![Fraud API requests per second](../../evidence/edai2/screenshots/observability/46_fraud_api_req_per_sec.png)
+### 2.2 Corrections accepted on GKE (2026-12-08)
 
-![Fraud API total requests](../../evidence/edai2/screenshots/observability/46_fraud_api_total_requests.png)
+The 2026-12-08 serving acceptance recorded six defects, OD-1 to OD-6 ([ML_PIPELINE_SERVING.md §7.2](../mlops/ML_PIPELINE_SERVING.md#72-observability-defects-recorded-2026-12-08-and-their-correction)). They were corrected in commits `4378ad5e`, `55870b54`, `a68cee62` and `28059390`, and verified on GKE the same evening:
 
-![Fraud API failed requests](../../evidence/edai2/screenshots/observability/46_fraud_api_failed_requests.png)
+| ID | Defect | Correction | Verified result |
+|---|---|---|---|
+| OD-1 | Second-valued histograms used millisecond-scale default buckets, so every p95 read 4.75 s | Explicit second-scale buckets (`LATENCY_BUCKETS_SECONDS`, `FRESHNESS_BUCKETS_SECONDS`); Fraud API and Feature API rolled to the telemetry-only image `fraud-api@sha256:6a69e413…` | Request p95 0.074 s against 0.070 s measured by the client; KServe `infer` p95 0.049 s; Feast `get_features` p95 0.0096 s; no sample above 2.5 s |
+| OD-2 | ML Platform panels queried only the agents' `ewallet_`-prefixed series | Each panel shows the API series (`backend_client_*`, per job) and the agent-tool series separately | API series present with job, backend and operation |
+| OD-3 | `increase()` over the range extrapolated, and the pod was scraped by two jobs | Every Fraud API query reads `job="fraud-api-pods"`; "in range" counts are the counter at the range end minus its value at the range start (0 for a series created inside the range) | 500 shown for 500 requests sent (Figure OBS-1); 391.8 with the former `increase()` query on the same data |
+| OD-4 | `feature_api_requests_total` covers only the public lookup | Kept by design; rejected lookups are now counted without a latency sample | 200 lookups → 200 counts and 200 latency samples; 5 rejected (HTTP 422) counted, 0 latency samples |
+| OD-5 | A/B dashboard not deployed | Shipped with the experiment API values; every `fraud_ab_*` query is scoped by `$experiment` and the per-pod jobs | Dashboard provisioned; panel counts equal the request logs ([ML_AB_DESIGN.md §6.6](../mlops/ML_AB_DESIGN.md#66-isolated-rfhgb-ab-on-gke-2026-12-08)) |
+| OD-6 | Only the legacy v1 predictor was scraped | Per-InferenceService jobs for RF v4 and HGB v5 | HGB v5 predictor (`isvc="fraud-detector-hgb"`): `request_predict_seconds` count 500 for the 500 requests, p95 0.038 s |
 
-*Grafana `ml-platform` dashboard: request rate by outcome, total requests, and failed requests by error code. The five failures are the five unknown-customer requests.*
+The agent and MCP tool images still use the SDK default buckets for their `ewallet_backend_client_*` histograms; they were not rebuilt.
+
+### 2.3 Verification traffic
+
+Between 18:58:34Z and 19:01:40Z on 2026-12-08, bounded synthetic requests (not customer traffic) went through the production Fraud API route, `fraud-production` (HGB v5 100 %), from an in-cluster runner:
+
+1. 300 requests from 300 canonical users: all HTTP 200, all served by `hgb-champion` v5, 0 fallbacks;
+2. 5 schema-invalid requests to each API (HTTP 422);
+3. 200 Feature API lookups followed by 200 Fraud API predictions (serving oracle): all HTTP 200.
+
+![Grafana ML Platform dashboard](../../evidence/edai2/mlops/od-ml-ab-20261209/screenshots/OBS-UI-01-Grafana-ML-Platform.png)
+
+*Figure OBS-1 — Grafana "E-Wallet ML Platform", 2026-12-09 01:50–02:15 Asia/Ho_Chi_Minh (2026-12-08 18:50–19:15Z).*
+
+- *Total requests **500** (steps 1 and 3) and failed requests **0**. The 422 requests of step 2 never start an inference request; they are counted in `fraud_inference_errors_total{error_code="invalid_request"}`.*
+- *MLflow and KFP health checks = 1.*
+- *Requests per second and request outcomes: `success` only.*
+- *Feast and KServe client latency p95: the request-path series (`get_features`, `infer`) appear with the traffic and stay in milliseconds. The two flat lines near 4.75 s before about 02:00 are the **readiness-check** series (`operation="ready"`) of pods still running the pre-fix image; the Fraud API and Feature API were rolled to the corrected image at 01:54 and 01:58 local time, and the old samples leave the 5-minute rate window shortly after. They are neither inference latency nor a result.*
+- *Backend errors: one all-zero series; feature freshness about 0.97 s (feature timestamp one second before each request's event time).*
+
+*Owner capture from the local replay of the exported GKE Prometheus data (§2.5), two-column layout of `28059390`; SHA-256 `31de1baa…6fbe`.*
+
+### 2.4 Count and latency correctness
+
+A dashboard number is accepted only when it matches independent request evidence:
+
+- **Counts.** [`metrics_reconcile.py`](../../../ops/experiments/metrics_reconcile.py) compares the increase of the router counter over a traffic window with the runner's per-request log, per assigned arm, served arm, model version, fallback and outcome. It requires exact equality and no counter reset in the window. Production slice: 300 = 300 ([reconcile](../../evidence/edai2/mlops/od-ml-ab-20261209/raw/03-production-slice-reconcile.json)).
+- **Latency.** The server-side p95, interpolated from the buckets like `histogram_quantile`, may not exceed the bucket that holds the client p95, because a server time cannot exceed the client time of the same request. Production slice: 0.074 s in the (0.05, 0.075] bucket of the client p95 0.070 s.
+- **Range counts.** The panels were evaluated over the same window with both forms: 391.8 with the former `increase()` query ([before the fix](../../evidence/edai2/mlops/od-ml-ab-20261209/raw/03-panels-before-fix.json)), 500 with the end-minus-start form (Figure OBS-1); the per-series values are in [metric queries](../../evidence/edai2/mlops/od-ml-ab-20261209/raw/03-metric-queries.json).
+
+Readiness checks share the `backend_client_*` histograms with label `operation="ready"`. Request-path latency is read from `operation="get_features"` and `operation="infer"` only.
+
+### 2.5 Retention and replay
+
+Prometheus keeps its TSDB in pod-local storage for 24 h, so a GKE sleep deletes it. [`metrics_evidence.sh`](../../../scripts/observability/metrics_evidence.sh) `export` copies the live TSDB, the provisioned dashboards and the scrape configuration before sleep; `replay` serves that copy on the workstation (127.0.0.1) with the same Prometheus and Grafana images and no scrape job, so only recorded samples are shown. All evaluated panel values of the replay equal the values read on the live cluster ([comparison](../../evidence/edai2/mlops/od-ml-ab-20261209/raw/08-replay-vs-live.json)). Figure OBS-1 and the A/B figures were captured from this replay after the cluster slept.
+
+### 2.6 Historical: first Fraud API panel check (N12, 2026-11-25)
+
+The first check sent 30 requests (5 rejected with `424 missing_feature`) and read the Service-level `fraud-api` job with `increase()`, which showed 30.4 requests and 5.12 failures: the OD-3 extrapolation later corrected in §2.2. Its screenshots are kept for traceability: [requests per second](../../evidence/edai2/screenshots/observability/46_fraud_api_req_per_sec.png), [total](../../evidence/edai2/screenshots/observability/46_fraud_api_total_requests.png), [failed](../../evidence/edai2/screenshots/observability/46_fraud_api_failed_requests.png). Figure OBS-1 supersedes them.
 
 ## 3. Compute telemetry (CPU, memory, network, disk)
 
