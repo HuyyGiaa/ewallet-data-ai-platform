@@ -67,7 +67,12 @@ def release(api: Api, sha: str, timeout: int) -> int:
 
 
 def active_runs(api: Api) -> int:
-    runs = api.call("GET", f"/api/v2/dags/{DAG_ID}/dagRuns?state=queued&state=running")
+    try:
+        runs = api.call("GET", f"/api/v2/dags/{DAG_ID}/dagRuns?state=queued&state=running")
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:   # 404: the DAG is not deployed yet (bootstrap image), so nothing is running
+            raise
+        runs = {}
     print(runs.get("total_entries", 0))
     return 0
 
