@@ -1,15 +1,22 @@
 // RAG-V2 CI/CD (job edai2-rag-v2, infra/kubernetes/jenkins/jenkins.yaml): started by a git push
 // (SCM polling of the public GitHub repository), no manual approval.
-// test -> Cloud Build (mcp-tools, rag-ingestion) -> Artifact Registry digests -> deploy feature-rag-mcp
-// -> verify (rollout, digest, pgvector + retrieval smoke) -> automatic Helm rollback on failure.
+// test -> Cloud Build (mcp-tools, rag-ingestion, rag-airflow) -> Artifact Registry digests -> DAG validation
+// -> deploy feature-rag-mcp -> deploy the RAG DAG release on the shared Airflow -> trigger and wait for
+// rag_fraud_policy_ingestion on the approved GCS corpus -> MCP smoke on the expected revision; on failure,
+// ordered compensations (index, Airflow image, Helm) in scripts/ci/rag_release.sh.
+// Ingestion runs only when the commit range touches the ingestion pipeline (INGEST_PATHS); a GKE cluster
+// that sleeps processes the push at its next wake. Direct GCS edits without a push are not detected.
 // Secrets: none in source; the deploy identity is a 1 h token for ewallet-ci/ewallet-cicd-rag-release.
 // The real-PostgreSQL lifecycle test skips here (no database in the controller); it runs locally
 // (RAG_V2_RUNBOOK.md) and the GKE lifecycle is exercised through the DAG.
 pipeline {
   agent any
-  options { disableConcurrentBuilds(); timeout(time: 60, unit: 'MINUTES') }
+  options { disableConcurrentBuilds(); timeout(time: 90, unit: 'MINUTES') }
   triggers { pollSCM('H/2 * * * *') }
   environment {
+    // The approved corpus is changed only through Git (this file).
+    RAG_APPROVED_CORPUS = 'gs://ewallet-data-ai-platform-hg26-data/rag-v2/corpora/fraud-policy-v2'
+    INGEST_PATHS = '^(ai_platform/llm_agent/rag/|ops/llm_agent/rag_ingest.py|data_platform/orchestration/airflow/|data/llm_agent/rag/|infra/docker/rag-ingestion/|Jenkinsfile.rag)'
     EVIDENCE_DIR = "evidence/rag-v2/${BUILD_TAG}"
     IMAGES = "evidence/rag-v2/${BUILD_TAG}/images.json"
   }
@@ -39,24 +46,32 @@ pipeline {
           set -euo pipefail
           python3 -m scripts.ci.cloud_build --root "$WORKSPACE" --git-sha "$(cat "$EVIDENCE_DIR/git-sha.txt")" \
             --image mcp-tools=infra/docker/llm-agent-tooling/Dockerfile:mcp-server \
-            --image rag-ingestion=infra/docker/rag-ingestion/Dockerfile \
+            --image rag-ingestion=infra/docker/rag-ingestion/Dockerfile:runtime \
+            --image rag-airflow=infra/docker/rag-ingestion/Dockerfile:airflow \
             --evidence-dir "$EVIDENCE_DIR/build" --output "$IMAGES"'''
       }
     }
-    stage('Deploy, verify, rollback on failure') {
+    stage('Deploy MCP + DAG, ingest, verify, rollback on failure') {
       steps {
         sh '''#!/usr/bin/env bash
           set -euo pipefail
           ref() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["images"][sys.argv[2]]["digest_ref"])' "$IMAGES" "$1"; }
+          sha="$(cat "$EVIDENCE_DIR/git-sha.txt")"
+          ingest=()
+          if [[ -z "${GIT_PREVIOUS_SUCCESSFUL_COMMIT:-}" ]] \
+             || ! git cat-file -e "${GIT_PREVIOUS_SUCCESSFUL_COMMIT}^{commit}" 2>/dev/null \
+             || git diff --name-only "${GIT_PREVIOUS_SUCCESSFUL_COMMIT}" "$sha" | grep -Eq "$INGEST_PATHS"; then
+            ingest=(--ingest-corpus "$RAG_APPROVED_CORPUS")
+          fi
+          echo "ingestion: ${ingest[*]:-skipped (no pipeline change since ${GIT_PREVIOUS_SUCCESSFUL_COMMIT:-})}" | tee "$EVIDENCE_DIR/ingest-decision.txt"
           export KUBECONFIG="$WORKSPACE/.rag-release-kubeconfig"
           trap 'rm -f "$KUBECONFIG"' EXIT
           KUBECONFIG= scripts/ci/rag_release.sh identity "$KUBECONFIG"
           scripts/ci/rag_release.sh release --mcp-image "$(ref mcp-tools)" --rag-image "$(ref rag-ingestion)" \
-            --git-sha "$(cat "$EVIDENCE_DIR/git-sha.txt")" --evidence-dir "$EVIDENCE_DIR/release" \
+            --airflow-image "$(ref rag-airflow)" --git-sha "$sha" --evidence-dir "$EVIDENCE_DIR/release" "${ingest[@]}" \
             | tee "$EVIDENCE_DIR/release.txt"'''
       }
     }
-  }
   post {
     always {
       junit allowEmptyResults: true, testResults: "${EVIDENCE_DIR}/junit-*.xml"

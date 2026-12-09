@@ -133,3 +133,33 @@ metadata: {name: rag-release, namespace: ewallet-rag}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rag-release}
 subjects:
 - {kind: ServiceAccount, name: ewallet-cicd-rag-release, namespace: ewallet-ci}
+---
+# Shared Airflow (RAG-V2 final closure): swap the Airflow image, read its rollout, run the DAG
+# validation Job, and read only the Airflow API password of the "jenkins" user.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: rag-release, namespace: ewallet-airflow}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [airflow]
+    verbs: [get, patch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [list, watch]
+  - apiGroups: [""]
+    resources: [pods, pods/log]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get, list, watch, create, patch]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [airflow-users]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: rag-release, namespace: ewallet-airflow}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rag-release}
+subjects: [{kind: ServiceAccount, name: ewallet-cicd-rag-release, namespace: ewallet-ci}]

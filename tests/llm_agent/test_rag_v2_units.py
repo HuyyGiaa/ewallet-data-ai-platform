@@ -100,5 +100,21 @@ class DagShapeTests(unittest.TestCase):
         self.assertIn("all_done", constants)
 
 
+class ReleaseContractTests(unittest.TestCase):
+    def test_dag_carries_the_release_sha_tag_for_the_cd_readback(self):
+        source = DAG.read_text(encoding="utf-8")
+        self.assertIn('f"release:{RELEASE_SHA[:12]}"', source)
+        self.assertIn("*RELEASE_TAGS", source)
+
+    def test_release_reads_revision_and_decision_from_task_logs(self):
+        from scripts.ci.airflow_api import _field
+        build = ('[rag:build] candidate revision_id="fraud-policy-v2-20261209-58a5ae93ec63" created=false '
+                 'status="VALIDATED" offline="REUSED" active="fraud-policy-v2-20261209-58a5ae93ec63"')
+        self.assertEqual(_field(build, "[rag:build] candidate", "revision_id"), "fraud-policy-v2-20261209-58a5ae93ec63")
+        self.assertIs(_field(build, "[rag:build] candidate", "created"), False)
+        escaped = build.replace('"', '\\"')   # structured Airflow logs escape the quotes
+        self.assertEqual(_field(escaped, "[rag:build] candidate", "active"), "fraud-policy-v2-20261209-58a5ae93ec63")
+
+
 if __name__ == "__main__":
     unittest.main()

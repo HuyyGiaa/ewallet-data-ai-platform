@@ -130,6 +130,9 @@ spec:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ewallet-mcp}}
           podSelector: {matchLabels: {app.kubernetes.io/name: feature-rag-mcp}}
         - podSelector: {matchLabels: {ewallet.io/rag-client: "true"}}
+        # Shared Airflow (infra/kubernetes/airflow/shared-airflow.yaml): RAG DAG tasks as rag_writer.
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ewallet-airflow}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: airflow}}
       ports:
         - {port: 5432, protocol: TCP}
 ---

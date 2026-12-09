@@ -11,6 +11,7 @@ active revision is untouched, while ``publish_datahub_lineage`` (all_done) still
 records the FAILURE assertions and fails the run.
 """
 
+import os
 from datetime import timedelta
 from pathlib import Path
 
@@ -31,6 +32,9 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
 # expands each "${VAR}" once without re-parsing shell metacharacters.
 RAG_PARAMS = {name: Param(**schema) for name, schema in RAG_PARAM_SCHEMAS.items()}
 RAG_ENV = rag_task_environment(REPOSITORY_ROOT)
+# The CD image bakes its Git SHA; the tag lets Jenkins read back which release Airflow parsed.
+RELEASE_SHA = os.environ.get("EWALLET_RELEASE_SHA", "")
+RELEASE_TAGS = [f"release:{RELEASE_SHA[:12]}"] if len(RELEASE_SHA) == 40 else []
 
 # task_id, stage, timeout, retries, trigger rule
 TASKS = (
@@ -53,7 +57,7 @@ with DAG(
     max_active_runs=1,
     default_args={"retry_delay": timedelta(minutes=1)},
     params=RAG_PARAMS,
-    tags=["ewallet", "llm-agent", "rag-v2", "feast", "pgvector", "datahub", "manual"],
+    tags=["ewallet", "llm-agent", "rag-v2", "feast", "pgvector", "datahub", "manual", *RELEASE_TAGS],
 ) as dag:
     previous = None
     for task_id, stage, timeout, retries, trigger_rule in TASKS:
