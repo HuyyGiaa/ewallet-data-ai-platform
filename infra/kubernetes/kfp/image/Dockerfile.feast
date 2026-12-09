@@ -1,4 +1,5 @@
-# KFP step 1 (build_training_set) and the ML-R1 online parity Job:
+# KFP step 1 (build_training_set), the ML-R1 online parity Job and the FS-01
+# canonical materialization Jobs:
 # Feast 0.68 + DuckDB reading the canonical Delta tables. Python 3.11 because
 # Feast 0.68 needs it; the training steps keep the Python 3.10 runtime image.
 FROM python:3.11.14-slim-bookworm
@@ -21,8 +22,9 @@ COPY ai_platform /workspace/ai_platform
 COPY data_platform/__init__.py /workspace/data_platform/__init__.py
 COPY data_platform/config /workspace/data_platform/config
 COPY ops/__init__.py /workspace/ops/__init__.py
-COPY ops/mlops/__init__.py ops/mlops/online_parity.py /workspace/ops/mlops/
+COPY ops/mlops/__init__.py ops/mlops/online_parity.py ops/mlops/canonical_materialization.py /workspace/ops/mlops/
 RUN python -m ai_platform.ml.training.canonical --help > /dev/null \
- && python -m ops.mlops.online_parity --help > /dev/null && echo F9_FEAST_IMPORT_PASS
+ && python -m ops.mlops.online_parity --help > /dev/null \
+ && python -m ops.mlops.canonical_materialization --help > /dev/null && echo F9_FEAST_IMPORT_PASS
 
 ENTRYPOINT ["python", "-m", "ai_platform.ml.training.canonical"]

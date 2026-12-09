@@ -14,6 +14,7 @@ import json
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -31,7 +32,19 @@ VERTEX_METRICS = (
     "idleTimeMsPerSecond",
 )
 
+# Operator-scoped metrics, matched by suffix because Flink prefixes them with the
+# (chained) operator name: the job's own counters (operators.py) and the KafkaSource
+# backlog. pendingRecords is the source's own unread-record count per split (FLIP-33),
+# independent of checkpoint commits, unlike committed-offset lag.
+OPERATOR_METRIC_SUFFIXES = (
+    "pendingRecords", "input_events_total", "dlq_total", "duplicates_detected_total",
+    "duplicates_removed_total", "output_events_total", "on_time_total", "late_accepted_total",
+    "too_late_total", "online_updates_total", "retry_total", "historical_records_total",
+    "late_reconciliation_total", "currentInputWatermark", "currentOutputWatermark",
+)
+
 SNAPSHOT_FILE = re.compile(r"^snapshot_(\d+)\.json$")
+MAX_OUT_OF_ORDERNESS_MS = 120_000
 
 
 def next_snapshot_index(out: Path) -> int:
@@ -63,24 +76,165 @@ def running_job_id(base: str) -> str:
     return jobs[0]["jid"]
 
 
+def operator_metric_ids(available: list[dict]) -> list[str]:
+    return sorted(item["id"] for item in available
+                  if any(item["id"] == name or item["id"].endswith("." + name) for name in OPERATOR_METRIC_SUFFIXES))
+
+
 def vertex_metrics(base: str, job_id: str) -> list[dict]:
     job = get_json(base, f"/jobs/{job_id}")
     result = []
     for vertex in job["vertices"]:
+        path = f"/jobs/{job_id}/vertices/{vertex['id']}"
         query = ",".join(VERTEX_METRICS)
-        aggregated = get_json(
-            base, f"/jobs/{job_id}/vertices/{vertex['id']}/subtasks/metrics?get={query}&agg=sum,max,avg"
-        )
+        aggregated = get_json(base, f"{path}/subtasks/metrics?get={query}&agg=sum,max,avg")
+        available = _safe(get_json, base, f"{path}/subtasks/metrics")
+        operator_ids = operator_metric_ids(available) if isinstance(available, list) else []
+        query_ids = urllib.parse.quote(",".join(operator_ids), safe=",")
+        operator = _safe(get_json, base, f"{path}/subtasks/metrics?get={query_ids}&agg=sum,min,max") if operator_ids else []
+        operator = operator if isinstance(operator, list) else []
         result.append(
             {
                 "id": vertex["id"],
                 "name": vertex["name"],
                 "parallelism": vertex["parallelism"],
                 "metrics": {item["id"]: {k: v for k, v in item.items() if k != "id"} for item in aggregated},
+                "operator_metrics": {item["id"]: {k: v for k, v in item.items() if k != "id"} for item in operator},
+                # The endpoint behind the web UI's Watermarks tab: per-subtask input watermark.
+                "watermarks": _safe(get_json, base, f"{path}/watermarks"),
                 "rest_counters": vertex.get("metrics", {}),
             }
         )
     return result
+
+
+def watermark_gate(snapshots: list[dict], min_event_ms: int, max_watermark_ms: int) -> dict:
+    """D1 runtime check: every reported watermark lies in replay event time, never wall clock.
+
+    Watermarks below ``min_event_ms`` (Flink's initial Long.MIN) are ignored; one above
+    ``max_watermark_ms`` (the drain marker minus out-of-orderness) means watermarks did
+    not come from event time.
+    """
+    values = []
+    for snap in snapshots:
+        for vertex in snap.get("vertices") or []:
+            if not isinstance(vertex, dict):
+                continue
+            for item in vertex.get("watermarks") or []:
+                if isinstance(item, dict):
+                    try:
+                        values.append(int(float(item.get("value"))))
+                    except (TypeError, ValueError):
+                        continue
+    observed = [value for value in values if value >= min_event_ms]
+    too_high = [value for value in observed if value > max_watermark_ms]
+    # distinct_event_time_values >= 2 shows watermarks advancing during the run; 1 means the
+    # only event-time watermark seen was the final drain (a single-partition run whose other
+    # partitions hold the source watermark until the drain markers, see the R2 runbook).
+    return {"samples": len(values), "event_time_samples": len(observed),
+            "distinct_event_time_values": len(set(observed)),
+            "min_observed_ms": min(observed, default=None), "max_observed_ms": max(observed, default=None),
+            "allowed_max_ms": max_watermark_ms, "above_allowed": len(too_high),
+            "passed": bool(observed) and not too_high}
+
+
+STATE_OPERATOR = "managed-31-feature-state"  # the vertex whose input watermark drives feature timers
+
+
+def _at(value):
+    """Aware datetime of an ISO time; accepts a trailing Z (HOLD.txt) on Python 3.10."""
+    if not value:
+        return None
+    return datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
+
+
+def snapshot_phase(snap: dict, boundaries: dict) -> str:
+    """PUBLISHING / BOUNDARY / DRAINING / FINALIZED / HOLD from actual recorded boundaries.
+
+    ``boundaries`` holds ISO times written by the run itself: ``publish_started`` (replay),
+    ``drain_started`` (replay, after every event record was acknowledged), ``quiesced_at``
+    (outputs --wait-only), ``hold_started`` / ``hold_released`` (HOLD.txt). A snapshot is
+    PUBLISHING only if all of its REST reads completed before the drain started; one that
+    straddles the drain start is BOUNDARY. Missing data gives UNKNOWN (never pre-drain).
+    """
+    taken, done = _at(snap.get("taken_at")), _at(snap.get("completed_at"))
+    hold, released = _at(boundaries.get("hold_started")), _at(boundaries.get("hold_released"))
+    if taken is None or done is None:
+        return "UNKNOWN"
+    if hold is not None and taken >= hold and (released is None or taken <= released):
+        return "HOLD"
+    quiesced = _at(boundaries.get("quiesced_at"))
+    if quiesced is not None and taken >= quiesced:
+        return "FINALIZED"
+    drain, publish = _at(boundaries.get("drain_started")), _at(boundaries.get("publish_started"))
+    if drain is None or publish is None:
+        return "UNKNOWN"
+    if done < drain:
+        return "PUBLISHING" if taken >= publish else "PRE_PUBLISH"
+    if taken < drain:
+        return "BOUNDARY"
+    return "DRAINING"
+
+
+def _state_operator_watermarks(snap: dict) -> tuple[bool, list[int]]:
+    found, values = False, []
+    for vertex in snap.get("vertices") or []:
+        if not isinstance(vertex, dict) or STATE_OPERATOR not in str(vertex.get("name", "")):
+            continue
+        found = True
+        for item in vertex.get("watermarks") or []:
+            if isinstance(item, dict):
+                try:
+                    values.append(int(float(item.get("value"))))
+                except (TypeError, ValueError):
+                    continue
+    return found, values
+
+
+def pre_drain_watermark_gate(snapshots: list[dict], boundaries: dict, *, min_event_ms: int | None,
+                             max_event_ms: int | None, marker_ms: int | None,
+                             timestamp_contract_passed: bool, no_record_loss: bool) -> dict:
+    """P1_B_PRE_DRAIN_WATERMARK_GATE: the physical input watermark of the feature-state
+    operator takes >= 2 distinct May-2026 event-time values while the producer is still
+    publishing (before the drain started), and never a value beyond event time.
+
+    Only PUBLISHING snapshots count toward progression; a pre-drain value must also be at
+    most ``max event - 120 s - 1 ms`` (any larger value can only come from a drain marker).
+    """
+    reasons, phases, pre_drain, operator_seen = [], {}, [], False
+    above = []
+    if None in (min_event_ms, max_event_ms, marker_ms):
+        reasons.append("missing event-time range or drain marker")
+    for snap in snapshots:
+        phase = snapshot_phase(snap, boundaries)
+        phases[phase] = phases.get(phase, 0) + 1
+        found, values = _state_operator_watermarks(snap)
+        operator_seen = operator_seen or found
+        if None in (min_event_ms, max_event_ms, marker_ms):
+            continue
+        event_values = [v for v in values if v >= min_event_ms]
+        above += [v for v in event_values if v > marker_ms - MAX_OUT_OF_ORDERNESS_MS]
+        if phase == "PUBLISHING":
+            pre_drain += [v for v in event_values if v <= max_event_ms - MAX_OUT_OF_ORDERNESS_MS - 1]
+    distinct = sorted(set(pre_drain))
+    if not timestamp_contract_passed:
+        reasons.append("Kafka timestamp contract not passed")
+    if not no_record_loss:
+        reasons.append("raw record count differs from the input (record loss)")
+    if not operator_seen:
+        reasons.append(f"no watermark metrics for vertex {STATE_OPERATOR}")
+    if above:
+        reasons.append(f"{len(above)} watermark samples beyond replay event time (wall clock?)")
+    if len(distinct) < 2:
+        reasons.append(f"{len(distinct)} distinct event-time watermark value(s) before the drain (need >= 2)")
+    passed = not reasons
+    return {"gate": "P1_B_PRE_DRAIN_WATERMARK_GATE", "operator": STATE_OPERATOR,
+            "verdict": "PASS" if passed else "WATERMARK_PRE_DRAIN_GATE_FAILED", "passed": passed,
+            "reasons": reasons, "snapshot_phases": phases, "pre_drain_samples": len(pre_drain),
+            "pre_drain_distinct_values": len(distinct),
+            "pre_drain_first_ms": distinct[0] if distinct else None,
+            "pre_drain_last_ms": distinct[-1] if distinct else None,
+            "event_time_range_ms": [min_event_ms, max_event_ms], "boundaries": boundaries}
 
 
 def checkpoints(base: str, job_id: str) -> dict:
@@ -123,7 +277,7 @@ def consumer_lag(bootstrap_servers: str, namespace: str) -> dict:
 
 def snapshot(base: str, bootstrap_servers: str, namespace: str, job_id: str | None) -> dict:
     job_id = job_id or running_job_id(base)
-    return {
+    data = {
         "taken_at": datetime.now().astimezone().isoformat(),
         "job_id": job_id,
         "job": _safe(get_json, base, f"/jobs/{job_id}"),
@@ -133,6 +287,10 @@ def snapshot(base: str, bootstrap_servers: str, namespace: str, job_id: str | No
         "taskmanagers": _safe(get_json, base, "/taskmanagers"),
         "consumer_lag": _safe(consumer_lag, bootstrap_servers, namespace),
     }
+    # Every REST read of this snapshot happened in [taken_at, completed_at]; the phase
+    # classification (snapshot_phase) needs both ends.
+    data["completed_at"] = datetime.now().astimezone().isoformat()
+    return data
 
 
 def parser() -> argparse.ArgumentParser:

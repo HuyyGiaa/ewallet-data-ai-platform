@@ -1,0 +1,16 @@
+# 2026-12-08T07:33:30Z
+lh-dp3-inc-20261206-f0	SUCCEEDED	2026-12-05T19:39:13.239887Z
+lh-dp2-inc-20261206-f0	SUCCEEDED	2026-12-05T19:00:00.936558Z
+lh-dp1-inc-20261206-f0	SUCCEEDED	2026-12-05T18:55:11.452515Z
+lh-dp2-inc-20261205-p1b	FAILED	2026-12-05T14:25:15.759469Z
+lh-dp2-inc-20261205-p1a	FAILED	2026-12-05T14:24:01.099070Z
+batch_count 104
+bronze/transactions 00000000000000000002.json
+bronze/transactions_cdc 00000000000000000011.json
+silver/transactions 00000000000000000002.json
+gold/fact_transactions 00000000000000000001.json
+features/feat_user_behavior 00000000000000000008.json
+features/feat_account_behavior 00000000000000000008.json
+features/feat_device_behavior 00000000000000000008.json
+features/feat_merchant_behavior 00000000000000000008.json
+_control/progress 00000000000000000006.json

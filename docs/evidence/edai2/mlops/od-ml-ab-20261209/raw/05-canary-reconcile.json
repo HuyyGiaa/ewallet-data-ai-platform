@@ -1,0 +1,61 @@
+{
+  "experiment": "ml-ab-rf-hgb-iso-20261209",
+  "job": "fraud-api-exp-pods",
+  "window": {
+    "start": "2026-12-08T19:07:27+00:00",
+    "end": "2026-12-08T19:20:39+00:00",
+    "evaluated_at": "2026-12-08T19:21:19+00:00"
+  },
+  "counts": [
+    {
+      "assigned_arm": "hgb-candidate",
+      "served_arm": "hgb-candidate",
+      "model_version": "5",
+      "fallback": "false",
+      "outcome": "success",
+      "raw": 1218,
+      "prometheus": 1218.0
+    },
+    {
+      "assigned_arm": "rf-control",
+      "served_arm": "rf-control",
+      "model_version": "4",
+      "fallback": "false",
+      "outcome": "success",
+      "raw": 9894,
+      "prometheus": 9894.0
+    }
+  ],
+  "counts_equal": true,
+  "counter_reset_in_window": false,
+  "request_latency": {
+    "series": "fraud_inference_stage_latency_seconds{job=\"fraud-api-exp-pods\",stage=\"request\"}",
+    "samples": 11112.0,
+    "raw_requests": 11112,
+    "histogram_p95_seconds": 0.0783806818181818,
+    "client_p95_seconds": 0.083839,
+    "client_p95_bucket_le": 0.1,
+    "consistent": true
+  },
+  "model_latency_by_served_arm": {
+    "hgb-candidate": {
+      "series": "fraud_ab_model_latency_seconds{experiment=\"ml-ab-rf-hgb-iso-20261209\",job=\"fraud-api-exp-pods\",served_arm=\"hgb-candidate\"}",
+      "samples": 1218.0,
+      "raw_requests": 1218,
+      "histogram_p95_seconds": 0.04904613466334165,
+      "client_p95_seconds": 0.069179,
+      "client_p95_bucket_le": 0.075,
+      "consistent": true
+    },
+    "rf-control": {
+      "series": "fraud_ab_model_latency_seconds{experiment=\"ml-ab-rf-hgb-iso-20261209\",job=\"fraud-api-exp-pods\",served_arm=\"rf-control\"}",
+      "samples": 9894.0,
+      "raw_requests": 9894,
+      "histogram_p95_seconds": 0.060251724137931006,
+      "client_p95_seconds": 0.084522,
+      "client_p95_bucket_le": 0.1,
+      "consistent": true
+    }
+  },
+  "verdict": "PASS"
+}

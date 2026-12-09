@@ -1,0 +1,4 @@
+image_scan.evaluate: PASS unexcepted findings: 0 excepted: 9
+/opt outside delta-flink-jars identical
+28a29
+> scala-collection-compat_2.12-2.4.3.jar

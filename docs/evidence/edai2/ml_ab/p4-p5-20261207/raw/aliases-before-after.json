@@ -1,0 +1,24 @@
+{
+  "before(snapshot)": {
+    "candidate": "1",
+    "challenger": "3"
+  },
+  "after_first_promotion": {
+    "candidate": "1",
+    "challenger": "3",
+    "production": "5"
+  },
+  "after_rollback_drill": {
+    "candidate": "1",
+    "challenger": "3"
+  },
+  "after_failed_final_attempt(auto-rollback)": {
+    "candidate": "1",
+    "challenger": "3"
+  },
+  "final": {
+    "candidate": "1",
+    "challenger": "3",
+    "production": "5"
+  }
+}

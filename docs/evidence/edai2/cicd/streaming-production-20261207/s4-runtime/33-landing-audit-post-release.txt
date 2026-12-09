@@ -1,0 +1,17 @@
+non-json log objects: [':']
+v0: txn=None adds=0
+v1: txn=('ea15f3ff', 1) adds=1
+v2: txn=('ea15f3ff', 2) adds=1
+v3: txn=('ea15f3ff', 3) adds=1
+v4: txn=('ea15f3ff', 4) adds=1
+v5: txn=('ea15f3ff', 5) adds=1
+v6: txn=('ea15f3ff', 6) adds=1
+v7: txn=('ea15f3ff', 7) adds=1
+v8: txn=('ea15f3ff', 8) adds=1
+v9: txn=('ea15f3ff', 9) adds=1
+v10: txn=('ea15f3ff', 10) adds=1
+v11: txn=('ea15f3ff', 11) adds=1
+rows=13 distinct(transaction_id,_cdc_op,_cdc_version)=13 distinct(kafka partition,offset)=13 duplicates=0
+max landed offset per partition: {0: 5634708, 2: 0, 4: 1, 5: 0, 7: 0, 8: 2, 11: 1}
+72982dac [(10, 'c', 26685000, 2, 0)]
+198e4983 [(11, 'c', 26689832, 4, 1)]

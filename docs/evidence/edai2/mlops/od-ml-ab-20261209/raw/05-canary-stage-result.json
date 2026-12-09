@@ -1,0 +1,115 @@
+{
+  "stage": "CANARY",
+  "experiment_id": "ml-ab-rf-hgb-iso-20261209",
+  "salt": "iso-20261209-1",
+  "weights": {
+    "rf-control v4": 90,
+    "hgb-candidate v5": 10
+  },
+  "window_utc": [
+    "2026-12-08T19:07:27Z",
+    "2026-12-08T19:20:39Z"
+  ],
+  "warmup_excluded": {
+    "window": [
+      "2026-12-08T19:06:11Z",
+      "2026-12-08T19:06:45Z"
+    ],
+    "requests": 40
+  },
+  "source_sha": "4378ad5e41f6eb17570a3fe0147e9a248967892a (image), experiment tooling 63775196/66fc9320",
+  "image": "fraud-api@sha256:6a69e413dbdcf565f4132ab65a586f8a1e3fd3970bea510d3f920bd6dd201838",
+  "arms": {
+    "rf-control": "fraud-detector-rf v4 predictor sha256:b7d1ee55\u2026",
+    "hgb-candidate": "fraud-detector-hgb v5 predictor sha256:bf71e124\u2026"
+  },
+  "inputs": "04-ab-preflight/entities-refit.jsonl, 1,852 users x 6, 1 worker",
+  "summary": {
+    "total_requests": 11112,
+    "unique_users": 1852,
+    "failed_requests": 0,
+    "fallbacks": 0,
+    "non_sticky_users": 0,
+    "version_leaks": 0,
+    "assignment_check": {
+      "total": 1852,
+      "observed_percent": {
+        "rf-control": 89.04,
+        "hgb-candidate": 10.96
+      },
+      "chi_square": 1.901,
+      "critical_value": 10.828,
+      "within_tolerance": true
+    },
+    "arms": {
+      "rf-control": {
+        "requests": 9894,
+        "users": 1649,
+        "model_versions": [
+          "4"
+        ],
+        "p50_seconds": 0.066775,
+        "p95_seconds": 0.084522,
+        "mean_score": 0.165815
+      },
+      "hgb-candidate": {
+        "requests": 1218,
+        "users": 203,
+        "model_versions": [
+          "5"
+        ],
+        "p50_seconds": 0.056908,
+        "p95_seconds": 0.069179,
+        "mean_score": 0.14889
+      }
+    }
+  },
+  "reconcile": {
+    "verdict": "PASS",
+    "counts": [
+      {
+        "assigned_arm": "hgb-candidate",
+        "served_arm": "hgb-candidate",
+        "model_version": "5",
+        "fallback": "false",
+        "outcome": "success",
+        "raw": 1218,
+        "prometheus": 1218.0
+      },
+      {
+        "assigned_arm": "rf-control",
+        "served_arm": "rf-control",
+        "model_version": "4",
+        "fallback": "false",
+        "outcome": "success",
+        "raw": 9894,
+        "prometheus": 9894.0
+      }
+    ],
+    "request_p95_hist_vs_client": [
+      0.0783806818181818,
+      0.083839
+    ]
+  },
+  "bounds_check": {
+    "candidate_requests>=1000": true,
+    "failed==0": true,
+    "fallbacks==0": true,
+    "version_leaks==0": true,
+    "non_sticky==0": true,
+    "assignment_within_tolerance": true,
+    "candidate_p95_minus_control<=0.1": true,
+    "prometheus==raw": true
+  },
+  "decision": {
+    "decision": "ADVANCE",
+    "next_stage": "AB",
+    "promotion": "NOT_PERFORMED",
+    "quality_source": "offline_labelled_evaluation",
+    "reasons": [],
+    "stage": "CANARY"
+  },
+  "promotion": "NOT_PERFORMED",
+  "quality_note": "no PR-AUC/Recall from this unlabeled traffic; requests are 6 repetitions per user, not independent samples",
+  "verdict": "PASS"
+}

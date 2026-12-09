@@ -54,6 +54,10 @@ services:
     build:
       context: ../../..
       dockerfile: infra/docker/flink-benchmark/Dockerfile
+      args:
+        # Image provenance label (org.opencontainers.image.revision); flink_bench.sh up
+        # exports the clean HEAD and checks the label after the build.
+        SOURCE_SHA: ${SOURCE_SHA:-unknown}
     image: ewallet-flink-bench:local
     command: jobmanager
     environment: *flink-env
@@ -96,7 +100,9 @@ services:
     mem_limit: 3g
 
   # Isolated output sink reader: drains the run's namespaced output topics
-  # into evidence; it never touches any non-namespaced topic.
+  # into evidence; it never touches any non-namespaced topic. 5g: the R2 canonical
+  # oracle pass over a full slice peaked at 3.2 GiB offline (runs after the measured
+  # interval, identically for both profiles).
   sink-reader:
     image: ewallet-flink-bench:local
     profiles: ["tools"]
@@ -104,7 +110,7 @@ services:
     volumes:
       - ../../../evidence/flink-benchmark:/evidence
     cpus: 2
-    mem_limit: 3g
+    mem_limit: 5g
 
 volumes:
   redpanda-data:

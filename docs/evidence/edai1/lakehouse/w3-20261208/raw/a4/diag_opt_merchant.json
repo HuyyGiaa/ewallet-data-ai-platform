@@ -1,0 +1,46 @@
+{
+ "rows_a3": 55800,
+ "rows_a4": 55800,
+ "key_join": {
+  "both": 55800,
+  "left_only": 0,
+  "right_only": 0
+ },
+ "columns": {
+  "merchant_name": {
+   "diff_rows": 0
+  },
+  "category": {
+   "diff_rows": 0
+  },
+  "transaction_count": {
+   "diff_rows": 0
+  },
+  "total_amount": {
+   "exact_diff_rows": 32793,
+   "round6_diff_rows": 249,
+   "max_abs_diff": 1.430511474609375e-06,
+   "max_rel_diff": 7.665946962697422e-16,
+   "rows_rel_gt_1e-12": 0,
+   "max_abs_value": 2401177449.07
+  },
+  "avg_amount": {
+   "exact_diff_rows": 30453,
+   "round6_diff_rows": 452,
+   "max_abs_diff": 9.313225746154785e-10,
+   "max_rel_diff": 7.462431380944e-16,
+   "rows_rel_gt_1e-12": 0,
+   "max_abs_value": 2096154.7122727274
+  },
+  "success_count": {
+   "diff_rows": 0
+  },
+  "failed_count": {
+   "diff_rows": 0
+  },
+  "distinct_users": {
+   "diff_rows": 0
+  }
+ },
+ "verdict": "FLOAT_SUMMATION_ORDER_ONLY"
+}

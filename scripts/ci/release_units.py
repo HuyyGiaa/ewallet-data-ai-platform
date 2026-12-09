@@ -8,7 +8,6 @@ that ``scripts/ci/release_dispatch.py`` implements:
 * ``rag-rehearsal``          RAG task image: CronJob + smoke Job in ``ewallet-cicd`` (``scripts/ci/deploy/rag_pipeline.sh``)
 * ``bounded-rehearsal``      contract-driven rehearsal in ``ewallet-cicd`` (``scripts/ci/bounded_cd.py``)
 * ``registry-gate``          read-only Prompt Management gate (``scripts/ci/registry_gate.py``)
-* ``streaming-verification`` image smoke + isolated Block A campaign (``scripts/ci/streaming_verify.py``)
 * ``agent-staging``          rehearsal stage, explicit release only: the real Agent stack (Helm staging profile,
                              staging WorkerPool and SandboxAgents) in the staging namespaces, E2E, then removed
                              (``scripts/ci/agent_staging.py``)
@@ -18,11 +17,18 @@ that ``scripts/ci/release_dispatch.py`` implements:
 * ``helm-image-promotion``   production, image-only Helm promotion (``scripts/ci/promote.py``)
 * ``fleet-image-promotion``  production SandboxAgent image, JSON patch with test operations, no Helm
                              migration (``scripts/ci/fleet_promote.py``)
+* ``streaming-stateful``     production, the official Flink jobs and the Feature Writer: image-only, stop
+                             with savepoint, restore, verify, state-safe rollback
+                             (``scripts/ci/streaming_release.py``)
 
 Production units run as one transaction (``scripts/ci/production_release.py``) with reverse rollback.
 
 A release branch (``release/<group>``) selects one group. A group lists its rehearsal units and
-its production units; production units are planned only for an approved production stage.
+its production units; production units are planned only for an approved production stage. A group's
+``executor`` says who runs its production transaction: ``operator`` (default, owner decision D1: Jenkins
+archives a handoff, the approved operator executes it) or ``jenkins`` (the D1 exception approved for
+``release/streaming`` only: Jenkins executes it as the restricted streaming release identity). Only a
+group whose single production unit is ``streaming-stateful`` may name ``jenkins``.
 """
 
 from __future__ import annotations
@@ -36,10 +42,14 @@ from typing import Any
 from scripts.ci.catalog import Catalog, CatalogError
 
 
-KINDS = frozenset({"rag-rehearsal", "bounded-rehearsal", "registry-gate", "streaming-verification",
-                   "agent-staging", "sandbox-candidate", "helm-image-promotion", "fleet-image-promotion"})
+KINDS = frozenset({"rag-rehearsal", "bounded-rehearsal", "registry-gate", "agent-staging", "sandbox-candidate",
+                   "helm-image-promotion", "fleet-image-promotion", "streaming-stateful"})
 STAGES = frozenset({"rehearsal", "production"})
-PRODUCTION_KINDS = frozenset({"sandbox-candidate", "helm-image-promotion", "fleet-image-promotion"})
+PRODUCTION_KINDS = frozenset({"sandbox-candidate", "helm-image-promotion", "fleet-image-promotion",
+                              "streaming-stateful"})
+EXECUTORS = frozenset({"operator", "jenkins"})
+STREAMING_NAMESPACE = "ml-platform"
+STREAMING_IMAGES = frozenset({"flink-block-a", "streaming-sinks"})
 SANDBOX_NAMESPACE = "ewallet-sandbox"
 REHEARSAL_NAMESPACES = frozenset({"ewallet-cicd"})
 # The isolated Agent staging namespaces (Architecture A', V2-P3A); only agent-staging units may target them.
@@ -78,7 +88,6 @@ class ReleaseUnit:
     lock: str
     verify: tuple[str, ...]
     contract: str | None = None
-    profile: str | None = None
     helm: HelmTarget | None = None
     automation: str = "enabled"
     blocked_reason: str | None = None
@@ -90,7 +99,7 @@ class ReleaseUnit:
             "name": self.name, "kind": self.kind, "stage": self.stage, "components": list(self.components),
             "depends_on": list(self.depends_on), "prerequisites": list(self.prerequisites),
             "target_namespace": self.target_namespace, "lock": self.lock, "verify": list(self.verify),
-            "contract": self.contract, "profile": self.profile,
+            "contract": self.contract,
             "helm": None if self.helm is None else {"release": self.helm.release, "namespace": self.helm.namespace,
                                                      "image_values": dict(self.helm.image_values)},
         }
@@ -101,6 +110,7 @@ class ReleaseGroup:
     branch: str
     rehearsal: tuple[str, ...]
     production: tuple[str, ...]
+    executor: str = "operator"
 
     def units_for(self, stage: str) -> tuple[str, ...]:
         return self.production if stage == "production" else self.rehearsal
@@ -170,6 +180,16 @@ class ReleaseUnits:
                     if self.units[unit_name].stage != stage:
                         raise ReleaseUnitError(f"release group {branch} lists {unit_name} under {stage}")
                 self.ordered(names)  # dependency closure inside the group
+            if group.executor not in EXECUTORS:
+                raise ReleaseUnitError(f"release group {branch} has unknown executor {group.executor}")
+            streaming = [name for name in group.production if self.units[name].kind == "streaming-stateful"]
+            if streaming and (len(group.production) != 1 or group.executor != "jenkins"):
+                raise ReleaseUnitError(f"release group {branch}: a streaming-stateful unit is the group's only "
+                                       "production unit and runs with executor jenkins")
+            if group.executor == "jenkins" and not streaming:
+                # D1 stays in force for every other release: Jenkins never executes them.
+                raise ReleaseUnitError(f"release group {branch}: only a streaming-stateful group may be executed "
+                                       "by Jenkins (owner decision D1)")
 
     def _validate_unit(self, root: Path, catalog: Catalog, images: dict, name: str, unit: ReleaseUnit) -> None:
         if not NAME.fullmatch(name) or unit.name != name:
@@ -185,8 +205,8 @@ class ReleaseUnits:
         for image in unit.images:
             if image not in images:
                 raise ReleaseUnitError(f"release unit {name} consumes image {image}, which no component builds")
-        if unit.kind in {"rag-rehearsal", "bounded-rehearsal", "streaming-verification", "helm-image-promotion",
-                         "fleet-image-promotion", "sandbox-candidate", "agent-staging"} and not unit.images:
+        if unit.kind in {"rag-rehearsal", "bounded-rehearsal", "helm-image-promotion", "fleet-image-promotion",
+                         "sandbox-candidate", "agent-staging", "streaming-stateful"} and not unit.images:
             raise ReleaseUnitError(f"release unit {name} of kind {unit.kind} needs at least one image")
         if unit.kind == "registry-gate" and unit.images:
             raise ReleaseUnitError(f"release unit {name}: a registry gate deploys no image")
@@ -202,10 +222,10 @@ class ReleaseUnits:
             if unit.target_namespace != STAGING_NAMESPACE or set(unit.images) != {"g3-byo-coordinator", "mcp-tools"}:
                 raise ReleaseUnitError(f"release unit {name}: agent staging targets {STAGING_NAMESPACE} "
                                        "with the g3-byo-coordinator and mcp-tools images")
-        elif unit.stage == "rehearsal" and unit.kind != "streaming-verification" and unit.kind != "registry-gate":
+        elif unit.stage == "rehearsal" and unit.kind != "registry-gate":
             if unit.target_namespace not in REHEARSAL_NAMESPACES:
                 raise ReleaseUnitError(f"rehearsal unit {name} targets {unit.target_namespace}, not the CD namespace")
-        if unit.stage == "rehearsal" and unit.target_namespace in PRODUCTION_NAMESPACES - {"ml-platform"}:
+        if unit.stage == "rehearsal" and unit.target_namespace in PRODUCTION_NAMESPACES | {STREAMING_NAMESPACE}:
             raise ReleaseUnitError(f"rehearsal unit {name} targets production namespace {unit.target_namespace}")
         if unit.kind in {"sandbox-candidate", "fleet-image-promotion"}:
             if unit.target_namespace != SANDBOX_NAMESPACE or tuple(unit.images) != ("g3-byo-coordinator",):
@@ -215,8 +235,12 @@ class ReleaseUnits:
             candidates = [dep for dep in unit.depends_on if self.units.get(dep) and self.units[dep].kind == "sandbox-candidate"]
             if not candidates:
                 raise ReleaseUnitError(f"release unit {name}: a fleet promotion must depend on a sandbox candidate")
-        needs_contract = unit.kind in {"rag-rehearsal", "bounded-rehearsal", "streaming-verification", "sandbox-candidate",
-                                       "agent-staging"}
+        if unit.kind == "streaming-stateful" and (unit.target_namespace != STREAMING_NAMESPACE
+                                                  or set(unit.images) != STREAMING_IMAGES):
+            raise ReleaseUnitError(f"release unit {name}: a streaming release targets {STREAMING_NAMESPACE} with "
+                                   f"exactly the images {sorted(STREAMING_IMAGES)}")
+        needs_contract = unit.kind in {"rag-rehearsal", "bounded-rehearsal", "sandbox-candidate", "agent-staging",
+                                       "streaming-stateful"}
         if needs_contract != bool(unit.contract):
             raise ReleaseUnitError(f"release unit {name}: kind {unit.kind} {'needs' if needs_contract else 'takes no'} contract")
         if unit.contract:
@@ -237,17 +261,22 @@ class ReleaseUnits:
                     load_staging(path)
                 except (StagingContractError, ValueError, KeyError) as error:
                     raise ReleaseUnitError(f"release unit {name} staging contract is invalid: {error}") from error
-            elif unit.kind == "bounded-rehearsal" or unit.kind == "streaming-verification":
+            elif unit.kind == "streaming-stateful":
+                from scripts.ci.streaming_release import CHECKS, StreamingReleaseError, load_contract as load_streaming
+
+                try:
+                    load_streaming(path)
+                except StreamingReleaseError as error:
+                    raise ReleaseUnitError(f"release unit {name} streaming contract is invalid: {error}") from error
+                unknown = (set(unit.verify) | set(unit.prerequisites)) - set(CHECKS)
+                if unknown:
+                    raise ReleaseUnitError(f"release unit {name}: the streaming executor does not enforce {sorted(unknown)}")
+            elif unit.kind == "bounded-rehearsal":
                 contract = json.loads(path.read_text(encoding="utf-8"))
                 if contract.get("namespace") not in REHEARSAL_NAMESPACES:
                     raise ReleaseUnitError(f"release unit {name} contract targets {contract.get('namespace')}")
                 if not (root / contract.get("manifest", "")).is_file():
                     raise ReleaseUnitError(f"release unit {name} contract manifest does not exist")
-        if unit.kind == "streaming-verification":
-            if not unit.profile or not (root / unit.profile).is_file():
-                raise ReleaseUnitError(f"streaming unit {name} needs its campaign profile")
-        elif unit.profile:
-            raise ReleaseUnitError(f"release unit {name}: only streaming verification takes a profile")
         if unit.kind == "helm-image-promotion":
             helm = unit.helm
             if helm is None or HELM_RELEASES.get(helm.release) != helm.namespace:
@@ -274,8 +303,7 @@ def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 UNIT_FIELDS = frozenset({"description", "kind", "stage", "components", "images", "depends_on", "prerequisites",
-                         "contract", "profile", "target_namespace", "lock", "verify", "helm", "automation",
-                         "blocked_reason"})
+                         "contract", "target_namespace", "lock", "verify", "helm", "automation", "blocked_reason"})
 
 
 def _unit(name: str, item: Any) -> ReleaseUnit:
@@ -302,7 +330,7 @@ def _unit(name: str, item: Any) -> ReleaseUnit:
         prerequisites=_strings(item.get("prerequisites", []), f"{name}.prerequisites") if item.get("prerequisites") else (),
         target_namespace=item["target_namespace"], lock=item["lock"],
         verify=_strings(item.get("verify"), f"{name}.verify"),
-        contract=item.get("contract"), profile=item.get("profile"), helm=target,
+        contract=item.get("contract"), helm=target,
         automation=item.get("automation", "enabled"), blocked_reason=item.get("blocked_reason"),
     )
 
@@ -317,7 +345,10 @@ def load_release_units(path: Path) -> ReleaseUnits:
     units = {name: _unit(name, item) for name, item in raw["units"].items()}
     groups = {}
     for branch, item in raw["groups"].items():
-        if not isinstance(item, dict) or set(item) != {"rehearsal", "production"}:
-            raise ReleaseUnitError(f"release group {branch} needs exactly rehearsal and production lists")
-        groups[branch] = ReleaseGroup(branch, tuple(item["rehearsal"]), tuple(item["production"]))
+        if not isinstance(item, dict) or not {"rehearsal", "production"} <= set(item) <= {"rehearsal", "production",
+                                                                                         "executor"}:
+            raise ReleaseUnitError(f"release group {branch} needs exactly rehearsal and production lists "
+                                   "(and an optional executor)")
+        groups[branch] = ReleaseGroup(branch, tuple(item["rehearsal"]), tuple(item["production"]),
+                                      str(item.get("executor", "operator")))
     return ReleaseUnits(raw.get("schema_version"), raw.get("lock_namespace", ""), units, groups)

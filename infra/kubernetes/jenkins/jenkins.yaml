@@ -89,13 +89,11 @@ data:
               stringParam('KUBE_CONTEXT', '', 'Must remain empty for CI-only proof')
               stringParam('IMAGE_MANIFEST', '', 'Must remain empty for CI-only proof')
               choiceParam('REGISTRY_LOOKUP', ['required', 'off'], 'Artifact Registry lookup for image reuse and digest readback')
-              booleanParam('PROMOTE_TO_PRODUCTION', false, 'Separate production approval, then the archived operator handoff (Jenkins never deploys production)')
+              booleanParam('PROMOTE_TO_PRODUCTION', false, 'Separate production approval, then the archived handoff; Jenkins executes it only for release/streaming (D1 exception)')
               stringParam('PRODUCTION_KUBE_CONTEXT', '', 'Name of the approved production target context (recorded in the handoff)')
+              stringParam('ROLLBACK_BASELINE', '', 'release/streaming only: attested baseline id of an explicit rollback release; empty for a normal release')
               stringParam('PRODUCTION_IDENTITY', '', 'Exact Kubernetes principal approved to deploy (verified by SelfSubjectReview)')
               stringParam('PROMPT_REGISTRY_URL', 'http://prompt-registry-agentregistry.ewallet-prompts.svc.cluster.local:12121', 'Prompt Management gate (agentregistry)')
-              stringParam('STREAMING_SERVICE_ACCOUNT', '', 'Streaming campaign identity in ewallet-ci (empty: streaming release is BLOCKED)')
-              stringParam('FEAST_SNAPSHOT_ID', '', 'Streaming campaign: Feast snapshot id (owner-supplied)')
-              stringParam('FEATURE_RUN_ID', '', 'Streaming campaign: feature run id (owner-supplied)')
             }
           }
           def createPipeline = { jobName, branchName, pipelineScriptPath, expectedSha, negative ->
@@ -130,7 +128,8 @@ data:
           createPipeline('edai2-agent-negative', '*/proof/agent', 'Jenkinsfile.llm-agent', "${EDAI2_AGENT_SHA}", true)
           // Release jobs, one per release group (jenkins/catalog/release-units.json): no default
           // SHA and DEPLOY_APPROVED=false, so a deployment needs an explicit SHA, an explicit
-          // approval flag and the input step; production needs a second, distinct approver.
+          // approval flag and the input step; production needs a distinct approver, except
+          // release/streaming, where the single owner may approve (recorded as SINGLE_OWNER).
           createPipeline('edai2-cd-rag-pipeline', '*/release/rag-pipeline', 'Jenkinsfile.llm-agent', '', false)
           createPipeline('edai2-cd-mcp-agents', '*/release/mcp-agents', 'Jenkinsfile.llm-agent', '', false)
           createPipeline('edai2-cd-agent-fleet', '*/release/agent-fleet', 'Jenkinsfile.llm-agent', '', false)

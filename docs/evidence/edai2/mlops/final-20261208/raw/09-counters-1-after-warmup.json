@@ -1,0 +1,5 @@
+{"label":"1-after-warmup","utc":"2026-12-08T09:30:35Z",
+"fraud_ab_requests":[{"m":{"experiment":"fraud-production","fallback":"false","model_version":"5","outcome":"success","served_arm":"hgb-champion"},"v":"20"}],
+"fraud_ab_failures":[],
+"fraud_inference_requests":[{"m":{"outcome":"success"},"v":"20"}],
+"feature_api_requests":[]}

@@ -284,18 +284,21 @@
         "infra/docker/streaming-sinks",
         "infra/kubernetes/streaming-block-a",
         "scripts/streaming",
-        "jenkins/cd/streaming-block-a.profile.json"
+        "jenkins/cd/streaming-production.contract.json",
+        "jenkins/cd/streaming-block-a.profile.json",
+        "jenkins/cd/streaming-release-rbac-matrix.json"
       ],
       "dependencies": [
-        "data-platform"
+        "data-platform",
+        "feast"
       ],
       "python_projects": [
         "infra/docker/flink-benchmark",
         "infra/docker/streaming-sinks"
       ],
       "commands": [
-        "uv run --locked --project infra/docker/flink-benchmark --extra flink python -m unittest tests.streaming.test_bootstrap tests.streaming.test_contracts_and_generator tests.streaming.test_feast_redis_contract tests.streaming.test_feature_store_runner tests.streaming.test_flink_benchmark tests.streaming.test_generator_compatibility tests.streaming.test_processing tests.streaming.test_runtime_contracts tests.streaming.test_sinks_retry_parity tests.streaming.test_source_wiring_contract",
-        "uv run --locked --project infra/docker/streaming-sinks python -m unittest tests.streaming.test_dual_store_verification tests.streaming.test_offline_feature_writer tests.streaming.test_online_timestamp_precision"
+        "uv run --locked --project infra/docker/flink-benchmark --extra flink python -m unittest tests.streaming.test_bootstrap tests.streaming.test_bootstrap_seeds tests.streaming.test_cdc_changes tests.streaming.test_cdc_landing_job tests.streaming.test_contracts_and_generator tests.streaming.test_event_time_flink_runtime tests.streaming.test_feast_redis_contract tests.streaming.test_feature_parity_dp3 tests.streaming.test_feature_store_runner tests.streaming.test_flink_benchmark tests.streaming.test_generator_compatibility tests.streaming.test_processing tests.streaming.test_runtime_contracts tests.streaming.test_sinks_retry_parity tests.streaming.test_source_wiring_contract tests.streaming.test_state_contract",
+        "uv run --locked --project infra/docker/streaming-sinks python -m unittest tests.streaming.test_canonical_cdc tests.streaming.test_dual_store_verification tests.streaming.test_feature_writer tests.streaming.test_offline_feature_writer tests.streaming.test_online_timestamp_precision tests.streaming.test_stable_bootstrap"
       ],
       "build_artifact": "infra/docker/flink-benchmark/Dockerfile",
       "images": [
@@ -320,7 +323,9 @@
         "tests/unit/test_feast_incremental_plan.py",
         "tests/unit/test_feast_incremental_orchestration.py",
         "tests/integration/test_feast_online_local.py",
-        "tests/unit/test_feast_export_created.py"
+        "tests/unit/test_feast_export_created.py",
+        "ops/mlops/online_parity.py",
+        "tests/unit/test_online_parity_bootstrap.py"
       ],
       "dependencies": [
         "data-platform"
@@ -329,7 +334,7 @@
         "ai_platform/features/feast"
       ],
       "commands": [
-        "uv run --locked --project ai_platform/features/feast python -m unittest tests.test_feast_offline tests.unit.test_feast_pit_validation tests.unit.test_feast_incremental_plan tests.unit.test_feast_incremental_orchestration tests.integration.test_feast_online_local tests.unit.test_feast_export_created"
+        "uv run --locked --project ai_platform/features/feast python -m unittest tests.test_feast_offline tests.unit.test_feast_pit_validation tests.unit.test_feast_incremental_plan tests.unit.test_feast_incremental_orchestration tests.integration.test_feast_online_local tests.unit.test_feast_export_created tests.unit.test_online_parity_bootstrap"
       ],
       "build_artifact": "ops/gcp/ml2_materialize/Dockerfile"
     },

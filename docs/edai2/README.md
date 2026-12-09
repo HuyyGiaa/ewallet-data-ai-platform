@@ -20,6 +20,7 @@ The overall architecture, with numbered data and investigation flows, is in the 
 | LLM benchmarks EXP-V1 / EXP-V2 and gateway policy evidence | [LLM Benchmark Results](llm/BENCHMARK_RESULTS.md) |
 | Feast Offline/Online, incremental materialization, streaming features, consistency | [Feature Store](mlops/FEATURE_STORE.md) |
 | Feast, Kubeflow Pipelines, MLflow, KServe, Fraud API | [Feature Store, Training Pipeline, Registry and Serving](mlops/ML_PIPELINE_SERVING.md) |
+| RF/HGB A/B experiment, isolated experiment API, promotion and rollback | [ML A/B Testing and Promotion](mlops/ML_AB_DESIGN.md) |
 | Coordinator and specialist agents, MCP tools, Agent Registry, MCP/A2A gateways, scaling, sandbox pilot | [Agent Platform architecture](agents/AGENT_PLATFORM_ARCHITECTURE.md) |
 | Agent Platform final GKE integration: Coordinator → Sandbox Specialists → MCP Gateway → backends, KEDA, MCP failover, shared WorkerPool, tracing (campaign `agi-20261115T145608Z`) | [Agent Platform operations](agents/AGENT_PLATFORM_OPERATIONS.md) · [Agent Platform evidence (owner replay `replay-20261118T161231Z`)](agents/AGENT_PLATFORM_EVIDENCE.md) |
 | RAG ingestion, retrieval and governance | [RAG Knowledge Pipeline](rag/RAG_PIPELINE.md) |
@@ -27,7 +28,7 @@ The overall architecture, with numbered data and investigation flows, is in the 
 | Unit coverage, equivalence and boundary testing, mutation testing, property-based idempotency, Locust load testing | [Unit test coverage](testing/UNIT_TEST_COVERAGE.md), [Equivalence and boundary testing](testing/EQUIVALENCE_BOUNDARY_TESTING.md), [Mutation testing](testing/MUTATION_TESTING.md), [Property-based idempotency](testing/PROPERTY_BASED_IDEMPOTENCY.md), [Locust load test on GKE](testing/LOCUST_LOAD_TEST_GKE.md) |
 | KEDA autoscaling of the Feature and Fraud APIs (G5-B) | [Serving Autoscaling with KEDA](mlops/SERVING_AUTOSCALING_KEDA.md) |
 | Jenkins pipelines and continuous delivery | [CI/CD architecture](cicd/CICD_ARCHITECTURE.md), [operations](cicd/CICD_OPERATIONS.md), [release evidence](cicd/CICD_RELEASE_EVIDENCE.md) |
-| Metrics, logs, traces, LLM and agent telemetry | [Observability](observability/OBSERVABILITY.md) |
+| Metrics (ML serving, compute), logs, traces, LLM and agent telemetry | [Observability](observability/OBSERVABILITY.md) |
 | External routing: Istio gateway, Gateway API routes, TLS, Basic Auth, rate limits, public campaign lifecycle | [External Gateway architecture](gateway/EXTERNAL_GATEWAY_ARCHITECTURE.md), [operations](gateway/EXTERNAL_GATEWAY_OPERATIONS.md), [evidence (campaign `g3b-owner-evidence-20261124T083106Z`)](gateway/EXTERNAL_GATEWAY_EVIDENCE.md) |
 | Terraform, access control, network security, secrets | [Platform Infrastructure and Security](platform/GATEWAY_IAC_SECURITY_AB.md) |
 | Novel ideas | [Grounded Agent Intake and Exact Agent Telemetry](novel_ideas/NOVEL_IDEAS.md) |

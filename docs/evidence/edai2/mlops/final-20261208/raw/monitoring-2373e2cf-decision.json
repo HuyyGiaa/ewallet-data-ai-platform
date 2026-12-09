@@ -1,0 +1,112 @@
+{
+  "baseline_run_id": "af56865e79824e219750e211f38261e0",
+  "drift": {
+    "decision_excluded_inputs": [
+      "device_behavior__device_age_seconds"
+    ],
+    "excluded_breach": [
+      "device_behavior__device_age_seconds"
+    ],
+    "max_psi": 0.10472219423519948,
+    "max_psi_feature": "score",
+    "psi": {
+      "account_behavior__account_amount_observation_count_30d": 0.03626274505572644,
+      "account_behavior__account_amount_sum_1h": 3.631932483423709e-05,
+      "account_behavior__account_amount_sum_24h": 7.612224222167063e-06,
+      "account_behavior__account_avg_amount_30d": 0.0006574653860544793,
+      "account_behavior__account_failed_rate_24h": 8.355087682780432e-05,
+      "account_behavior__account_seconds_since_last_tx": 0.07249416132849881,
+      "account_behavior__account_std_amount_30d": 0.0021932886715543823,
+      "account_behavior__account_tx_count_1h": 3.631932483423709e-05,
+      "account_behavior__account_tx_count_24h": 7.612224222167063e-06,
+      "account_behavior__account_tx_count_5m": 0.00042642658373323334,
+      "amount": 0.0006399504651619431,
+      "amount_ratio_to_account_avg_30d": 0.0005723233062572327,
+      "amount_ratio_to_user_avg_30d": 0.0008607080530803837,
+      "amount_zscore_account_30d": 0.003032427050730756,
+      "amount_zscore_user_30d": 0.0024814910959254574,
+      "device_behavior__device_age_seconds": 0.941960540660244,
+      "device_behavior__device_amount_sum_24h": 3.0772781595498286e-05,
+      "device_behavior__device_failed_rate_24h": 9.3354210848495e-08,
+      "device_behavior__device_tx_count_1h": 2.24785319141871e-05,
+      "device_behavior__device_tx_count_24h": 3.0772781595498286e-05,
+      "merchant_activity_rate_ratio_10m_vs_24h": 0.00023241889815787446,
+      "merchant_behavior__merchant_amount_sum_1h": 0.0016731600020383544,
+      "merchant_behavior__merchant_avg_amount_24h": 0.004243333931918723,
+      "merchant_behavior__merchant_tx_count_10m": 0.0005138049502456548,
+      "merchant_behavior__merchant_tx_count_1h": 0.0003150050213638668,
+      "merchant_behavior__merchant_tx_count_24h": 0.0039565997593487825,
+      "merchant_behavior__merchant_unique_users_10m": 0.0005095824590591317,
+      "merchant_behavior__merchant_unique_users_1h": 0.0003198650332760219,
+      "merchant_present": 1.6207893223562886e-05,
+      "score": 0.10472219423519948,
+      "user_behavior__user_amount_observation_count_30d": 0.0483134444557591,
+      "user_behavior__user_amount_sum_1h": 2.1957529995533514e-05,
+      "user_behavior__user_avg_amount_30d": 0.0011258283294186128,
+      "user_behavior__user_distinct_merchants_24h": 0.0001381971868962842,
+      "user_behavior__user_failed_rate_24h": 0.00015423378551986244,
+      "user_behavior__user_std_amount_30d": 0.0019453516919771907,
+      "user_behavior__user_tx_count_1h": 2.1957529995533514e-05,
+      "user_behavior__user_tx_count_24h": 2.6393544690751115e-06,
+      "user_behavior__user_tx_count_5m": 0.0004755702946278647
+    },
+    "score_psi": 0.10472219423519948,
+    "status": "WARNING"
+  },
+  "mlflow_run_id": "2373e2cf79e04c6cb38a727c42593eb5",
+  "model_identity": {
+    "model_name": "fraud-detector",
+    "model_tree_sha256": "dcba65a3e7eb1b02fb4ea991ea3f2f36a0cdf91adf2c53f412b726d0ce066afb",
+    "model_version": "5",
+    "production_alias_version": "5",
+    "run_id": "af56865e79824e219750e211f38261e0",
+    "verification": "DEPLOYED_IDENTITY_MATCHES_REGISTRY"
+  },
+  "model_name": "fraud-detector",
+  "model_version": "5",
+  "monitoring_type": "batch_rescoring_of_canonical_window",
+  "performance": {
+    "labeled_negatives": 0,
+    "labeled_positives": 0,
+    "labeled_rows": 0,
+    "metrics": null,
+    "status": "NO_LABELS",
+    "unlabeled_rows": 8523
+  },
+  "retrain": false,
+  "retrain_blockers": [
+    "NO_DECISIVE_DRIFT_BREACH",
+    "RETRAIN_SPLIT_NOT_SET",
+    "SUPERVISED_NO_LABELS"
+  ],
+  "retraining_request": null,
+  "rows": 8523,
+  "served_traffic": false,
+  "status": "WARNING",
+  "synthetic_amount_factor": 1.0,
+  "synthetic_shift": false,
+  "window_dataset_version": "rehearsal-5gb-v1",
+  "window_end": "2026-05-31T23:59:59Z",
+  "window_feature_table_versions": {
+    "feat_account_behavior": 8,
+    "feat_device_behavior": 8,
+    "feat_merchant_behavior": 8,
+    "feat_user_behavior": 8
+  },
+  "window_label_coverage": {
+    "immature_label_withheld": 8523,
+    "matured_labeled": 0,
+    "unlabeled": 0
+  },
+  "window_labels": {
+    "label_as_of": "2026-05-31T23:59:59+00:00",
+    "matured_until": "2026-05-24T23:59:59+00:00",
+    "maturity_days": 7,
+    "maturity_proxy": "transaction event_timestamp (Silver labels carry no assignment time)"
+  },
+  "window_source_versions": {
+    "silver.fraud_labels": 0,
+    "silver.transactions": 2
+  },
+  "window_start": "2026-05-25T00:00:00Z"
+}

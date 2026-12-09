@@ -79,23 +79,53 @@ class JenkinsSharedPipelineTests(unittest.TestCase):
     def test_release_stages_plan_then_build_then_scan_then_rehearse(self) -> None:
         order = [self.text.index(name) for name in (
             "stage('Plan release units')", "stage('Build or reuse images (Cloud Build)')", "stage('Scan images')",
-            "stage('Rehearse release units')", "stage('Production approval')", "stage('Prepare operator handoff')")]
+            "stage('Rehearse release units')", "stage('Production approval')", "stage('Prepare production handoff')")]
         self.assertEqual(order, sorted(order))
         self.assertIn("python3 -m scripts.ci.image_scan", self.text)
         self.assertIn("--images-file", self.text)
 
-    def test_jenkins_hands_production_to_the_operator_and_never_deploys_it(self) -> None:
-        stage = self.text[self.text.index("stage('Prepare operator handoff')"):]
+    def test_jenkins_hands_agent_production_to_the_operator_and_executes_only_streaming(self) -> None:
+        stage = self.text[self.text.index("stage('Prepare production handoff')"):]
         self.assertIn("python3 -m scripts.ci.release_handoff build", stage)
         self.assertIn("RELEASE_STATUS READY_FOR_OPERATOR_PROMOTION", stage)
-        self.assertNotIn("--production-context", stage)
-        self.assertNotIn("PROMOTION_APPROVED=yes", self.text)
-        self.assertNotIn("Promote to production", self.text)
         self.assertIn("source-metadata.txt", self.text)  # the snapshot identity reaches the handoff
+        self.assertNotIn("Promote to production", self.text)
+        # D1 exception: the executor comes from the release policy (release/streaming only), and the
+        # only production command Jenkins runs is the dispatcher with --jenkins, from the same handoff.
+        self.assertIn("release_policy --root \"$WORKSPACE\" executor --branch", stage)
+        branch = stage[stage.index("if (productionExecutor == 'jenkins')"):]
+        executed, operator = branch.split("} else {", 1)
+        self.assertEqual(1, self.text.count("PROMOTION_APPROVED=yes"))
+        self.assertIn("PROMOTION_APPROVED=yes", executed)
+        self.assertIn("scripts/ci/deploy_release.sh --jenkins --execute", executed)
+        self.assertIn("--handoff-sha256", executed)
+        self.assertNotIn("--production-context", stage)
+        self.assertNotIn("deploy_release.sh", operator.split("junit", 1)[0])
+        self.assertEqual(1, self.text.count("deploy_release.sh --jenkins"))
+
+    def test_an_attested_rollback_is_a_request_field_through_the_same_stages(self) -> None:
+        # The id goes into both requests; the policy decides. Nothing is built, the scan and the handoff stay.
+        # Jenkins withEnv drops a variable whose value is empty, so under `set -u` a normal release needs the
+        # default (edai2-cd-streaming #4 failed with "ROLLBACK_BASELINE_ID: unbound variable").
+        self.assertEqual(2, self.text.count('--rollback-baseline "\\${ROLLBACK_BASELINE_ID:-}"'))
+        self.assertNotIn('"\\$ROLLBACK_BASELINE_ID"', self.text)
+        attested = self.text.index("stage('Attested baseline images')")
+        self.assertLess(self.text.index("stage('Plan release units')"), attested)
+        self.assertLess(attested, self.text.index("stage('Scan images')"))
+        self.assertIn("release_policy --root \"$WORKSPACE\" baseline-manifest", self.text)
+        self.assertIn("if (rollbackBaseline && params.IMAGE_MANIFEST)", self.text)  # never supplied digests
+        self.assertIn("} else if (!params.IMAGE_MANIFEST) {", self.text)
+        self.assertEqual(1, self.text.count("deploy_release.sh --jenkins"))  # no second production path
+        seed = (ROOT / "infra/kubernetes/jenkins/jenkins.yaml").read_text(encoding="utf-8")
+        self.assertIn("stringParam('ROLLBACK_BASELINE', ''", seed)
 
     def test_production_needs_its_own_flag_and_a_distinct_approver(self) -> None:
         self.assertIn("if (params.PROMOTE_TO_PRODUCTION)", self.text)
-        self.assertIn("productionApprover == triggeredBy", self.text)
+        self.assertIn("(productionApprover == triggeredBy && !singleOwner)", self.text)
+        # Single-owner approval (P2-C D1) is streaming only, still the manual input step, and says so in the prompt.
+        self.assertIn("boolean singleOwner = params.RELEASE_BRANCH == 'release/streaming'", self.text)
+        self.assertIn("SINGLE-OWNER approval (not two-person)", self.text)
+        self.assertEqual(2, self.text.count("submitterParameter: 'APPROVED_BY'"))
         self.assertIn("--stage production --production-identity", self.text)
         self.assertNotIn("deploy_atomic", self.text)
 

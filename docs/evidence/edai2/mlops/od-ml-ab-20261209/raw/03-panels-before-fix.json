@@ -1,0 +1,177 @@
+{
+  "dashboard": "ewallet-ml-platform",
+  "experiment": "fraud-production",
+  "window": [
+    "2026-12-08T18:58:30Z",
+    "2026-12-08T19:01:45Z"
+  ],
+  "evaluated_at": "2026-12-08T19:02:25+00:00",
+  "range_seconds": 235,
+  "panels": [
+    {
+      "id": 6,
+      "title": "Fraud API requests per second",
+      "legend": "{{outcome}}",
+      "expr": "sum by (outcome) (rate(fraud_inference_requests_total{job=\"fraud-api-pods\"}[1m]))",
+      "values": [
+        {
+          "labels": {
+            "outcome": "success"
+          },
+          "value": "0"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Fraud API total requests (time range)",
+      "legend": null,
+      "expr": "sum(increase(fraud_inference_requests_total{job=\"fraud-api-pods\"}[235s]))",
+      "values": [
+        {
+          "labels": {},
+          "value": "391.8080809523809"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Fraud API failed requests (time range)",
+      "legend": null,
+      "expr": "sum(increase(fraud_inference_requests_total{job=\"fraud-api-pods\",outcome=\"error\"}[235s]))",
+      "values": []
+    },
+    {
+      "id": 1,
+      "title": "Fraud API request outcomes",
+      "legend": null,
+      "expr": "sum by (outcome) (rate(fraud_inference_requests_total{job=\"fraud-api-pods\"}[5m]))",
+      "values": [
+        {
+          "labels": {
+            "outcome": "success"
+          },
+          "value": "1.3060269365079364"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Feast and KServe client latency p95",
+      "legend": "{{job}} {{backend}} {{operation}}",
+      "expr": "histogram_quantile(0.95, sum by (le, job, backend, operation) (rate(backend_client_latency_seconds_bucket{job=~\"fraud-api-pods|feature-api-pods\"}[5m])))",
+      "values": [
+        {
+          "labels": {
+            "backend": "feast-online",
+            "job": "feature-api-pods",
+            "operation": "get_features"
+          },
+          "value": "0.009565707585218096"
+        },
+        {
+          "labels": {
+            "backend": "feast-online",
+            "job": "feature-api-pods",
+            "operation": "ready"
+          },
+          "value": "3.5142414241424156"
+        },
+        {
+          "labels": {
+            "backend": "feast-online",
+            "job": "fraud-api-pods",
+            "operation": "ready"
+          },
+          "value": "0.04875"
+        },
+        {
+          "labels": {
+            "backend": "kserve",
+            "job": "fraud-api-pods",
+            "operation": "ready"
+          },
+          "value": "0.043636363636363626"
+        },
+        {
+          "labels": {
+            "backend": "feast-online",
+            "job": "fraud-api-pods",
+            "operation": "get_features"
+          },
+          "value": "0.009589473684210526"
+        },
+        {
+          "labels": {
+            "backend": "kserve",
+            "job": "fraud-api-pods",
+            "operation": "infer"
+          },
+          "value": "0.04887803234501348"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Feast and KServe client latency p95",
+      "legend": "agent tools {{backend}} {{operation}}",
+      "expr": "histogram_quantile(0.95, sum by (le, backend, operation) (rate(ewallet_backend_client_latency_seconds_bucket[5m])))",
+      "values": []
+    },
+    {
+      "id": 3,
+      "title": "Backend errors",
+      "legend": "{{job}} {{backend}} {{operation}}",
+      "expr": "sum by (job, backend, operation) (rate(backend_client_requests_total{job=~\"fraud-api-pods|feature-api-pods\",outcome=\"error\"}[5m]))",
+      "values": []
+    },
+    {
+      "id": 3,
+      "title": "Backend errors",
+      "legend": "agent tools {{backend}} {{operation}}",
+      "expr": "sum by (backend, operation) (rate(ewallet_backend_client_requests_total{outcome=\"error\"}[5m]))",
+      "values": []
+    },
+    {
+      "id": 4,
+      "title": "Feast feature freshness",
+      "legend": "fraud-api",
+      "expr": "histogram_quantile(0.95, sum by (le) (rate(feast_feature_freshness_seconds_bucket{job=\"fraud-api-pods\"}[5m])))",
+      "values": [
+        {
+          "labels": {},
+          "value": "0.9682191780821917"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Feast feature freshness",
+      "legend": "agent tools",
+      "expr": "histogram_quantile(0.95, sum by (le) (rate(ewallet_feast_feature_freshness_seconds_bucket[5m])))",
+      "values": []
+    },
+    {
+      "id": 5,
+      "title": "MLflow and KFP health",
+      "legend": null,
+      "expr": "max by (http_url, http_status_code) (ewallet_httpcheck_status{http_status_class=\"2xx\"})",
+      "values": [
+        {
+          "labels": {
+            "http_status_code": "200",
+            "http_url": "http://ml-pipeline.kubeflow.svc.cluster.local:8888/apis/v2beta1/healthz"
+          },
+          "value": "1"
+        },
+        {
+          "labels": {
+            "http_status_code": "200",
+            "http_url": "http://mlflow.ml-platform.svc.cluster.local:5000/health"
+          },
+          "value": "1"
+        }
+      ]
+    }
+  ]
+}

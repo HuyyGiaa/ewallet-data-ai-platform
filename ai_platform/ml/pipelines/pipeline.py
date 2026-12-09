@@ -3,6 +3,11 @@
 load (Feast PIT over canonical Delta) -> temporal split check -> 4 candidates
 -> validation-only winner -> winner-only test -> MLflow (lineage, aliases, gate).
 
+``ab_pair=True`` (P4) replaces only the last step: the random forest (control)
+and histogram gradient boosting (candidate) trained above from the same
+training set are evaluated on the same splits and registered as two versions,
+each with its own baseline; no alias is set. The default run is unchanged.
+
 Two pinned images: step 1 runs Feast 0.68 on Python 3.11 (``F9_FEAST_IMAGE``);
 every other step runs the existing Python 3.10 training runtime
 (``F9_RUNTIME_IMAGE``) so the logged model stays loadable by the serving image.
@@ -220,6 +225,35 @@ def publish_winner_to_mlflow(
     )
 
 
+@dsl.container_component
+def publish_ab_pair_to_mlflow(
+    runtime_image: str,
+    mlflow_tracking_uri: str,
+    experiment_name: str,
+    registered_model_name: str,
+    git_commit_sha: str,
+    training_set: Input[Dataset],
+    random_forest: Input[Model],
+    hist_gradient_boosting: Input[Model],
+    evidence: Output[Artifact],
+) -> dsl.ContainerSpec:
+    return _runtime_spec(
+        "publish-ab-pair",
+        [
+            "--training-set", training_set.path,
+            *_image_arguments(runtime_image),
+            "--random-forest", random_forest.path,
+            "--hist-gradient-boosting", hist_gradient_boosting.path,
+            "--feast-image", F9_FEAST_IMAGE,
+            "--mlflow-tracking-uri", mlflow_tracking_uri,
+            "--experiment-name", experiment_name,
+            "--registered-model-name", registered_model_name,
+            "--git-commit-sha", git_commit_sha,
+            "--output", evidence.path,
+        ],
+    )
+
+
 # (cpu request, cpu limit, memory request, memory limit)
 SMALL = ("100m", "500m", "256Mi", "1Gi")
 TRAINING = ("500m", "2", "1Gi", "3Gi")
@@ -265,6 +299,7 @@ def f9_canonical_pipeline(
     sample_modulus: int = 100,
     validation_start: str = "",
     test_start: str = "",
+    ab_pair: bool = False,
 ) -> None:
     prepared = _mount_canonical_data(
         _bounded(
@@ -312,15 +347,30 @@ def f9_canonical_pipeline(
         ),
         TRAINING,
     )
-    _bounded(
-        publish_winner_to_mlflow(
-            runtime_image=runtime_image,
-            mlflow_tracking_uri=mlflow_tracking_uri,
-            experiment_name=experiment_name,
-            registered_model_name=registered_model_name,
-            git_commit_sha=git_commit_sha,
-            training_set=training_set,
-            experiment_result=evaluation.outputs["experiment_result"],
-        ),
-        TRAINING,
-    )
+    with dsl.If(ab_pair == True, name="ab-pair"):  # noqa: E712 (KFP condition)
+        _bounded(
+            publish_ab_pair_to_mlflow(
+                runtime_image=runtime_image,
+                mlflow_tracking_uri=mlflow_tracking_uri,
+                experiment_name=experiment_name,
+                registered_model_name=registered_model_name,
+                git_commit_sha=git_commit_sha,
+                training_set=training_set,
+                random_forest=candidate_outputs["random_forest"],
+                hist_gradient_boosting=candidate_outputs["hist_gradient_boosting"],
+            ),
+            TRAINING,
+        ).after(evaluation)
+    with dsl.Else(name="winner-only"):
+        _bounded(
+            publish_winner_to_mlflow(
+                runtime_image=runtime_image,
+                mlflow_tracking_uri=mlflow_tracking_uri,
+                experiment_name=experiment_name,
+                registered_model_name=registered_model_name,
+                git_commit_sha=git_commit_sha,
+                training_set=training_set,
+                experiment_result=evaluation.outputs["experiment_result"],
+            ),
+            TRAINING,
+        )

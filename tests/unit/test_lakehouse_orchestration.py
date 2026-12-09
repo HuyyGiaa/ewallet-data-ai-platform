@@ -68,6 +68,54 @@ class LakehouseDagTest(unittest.TestCase):
         outlets = self.dag.get_task("dp3").outlets
         self.assertEqual(["ewallet://lakehouse/features"], [a.uri for a in outlets])
 
+    def test_manual_run_without_logical_date_renders_and_dry_runs_every_stage(self):
+        # Regression: an Airflow 3 manual DagRun has logical_date=None, so ts_nodash is undefined.
+        import copy
+        import subprocess
+        import uuid
+        from datetime import datetime, timezone
+
+        from airflow.sdk.api.datamodels._generated import DagRun, TIRunContext
+        from airflow.sdk.execution_time.task_runner import RuntimeTaskInstance
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        outputs = Path(directory.name) / "terraform.json"  # fake outputs: no terraform, no GCP
+        outputs.write_text(json.dumps(terraform_outputs()), encoding="utf-8")
+        root = "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse-v2"
+        conf = {"mode": "incremental", "target": "dataproc", "execute": False, "git_sha": "e05b4a7e",
+                "dataset_version": "rehearsal-5gb-v1", "lakehouse_root": root, "overwrite_existing": False,
+                "allow_backfill": False, "terraform_output_json": str(outputs)}
+        after = datetime(2026, 12, 8, 7, 24, 23, 15122, tzinfo=timezone.utc)
+        run = DagRun(dag_id=self.dag.dag_id, run_id="manual__2026-12-08T07:24:23.015122+00:00", logical_date=None,
+                     data_interval_start=None, data_interval_end=None, run_after=after, start_date=after,
+                     end_date=None, run_type="manual", state="running", conf=conf, consumed_asset_events=[],
+                     partition_key=None)
+        for stage in ("dp1", "dp2", "dp3"):
+            with self.subTest(stage=stage):
+                task = copy.deepcopy(self.dag.get_task(stage))
+                ti = RuntimeTaskInstance.model_construct(
+                    id=uuid.uuid4(), task_id=stage, dag_id=self.dag.dag_id, run_id=run.run_id, try_number=1,
+                    map_index=-1, task=task, start_date=after, max_tries=0)
+                ti._ti_context_from_server = TIRunContext(dag_run=run, max_tries=0)
+                context = ti.get_template_context()
+                self.assertIsNone(context["dag_run"].logical_date)
+                self.assertNotIn("ts_nodash", context)
+                task.render_template_fields(context)
+                batch = f"lh-{stage}-20261208t072423"
+                self.assertEqual(batch, task.env["LH_RUN_ID"])
+                self.assertEqual(run.run_id, task.env["LH_AIRFLOW_RUN"])
+                self.assertEqual("", task.env["LH_EXECUTE"].strip())
+                completed = subprocess.run(["bash", "-c", task.bash_command], cwd=ROOT, env={**os.environ, **task.env},
+                                           capture_output=True, text=True, timeout=120)
+                self.assertEqual(0, completed.returncode, completed.stderr[-2000:])
+                self.assertIn("DRY RUN — no Dataproc batch was submitted and nothing was written", completed.stdout)
+                for expected in (f"--batch={batch}", f"--stage={stage}", "--mode=incremental",
+                                 f"--lakehouse-root={root}", "--dataset-version=rehearsal-5gb-v1"):
+                    self.assertIn(expected, completed.stdout)
+                self.assertNotIn("--overwrite-existing", completed.stdout)
+                self.assertNotIn("--allow-backfill", completed.stdout)
+
 
 class LakehouseTaskTest(unittest.TestCase):
     def setUp(self):

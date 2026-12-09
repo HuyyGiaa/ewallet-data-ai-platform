@@ -66,19 +66,18 @@
       "lock": "cicd-agent-platform",
       "verify": ["agent-card", "malformed-task-rejected"]
     },
-    "streaming-block-a": {
-      "description": "Flink and sink images: image smoke in ewallet-cicd, then the real Block A topology (Redpanda, Flink, sink Jobs) for one verify-* campaign with dedicated GCS prefixes and the rehearsal-stream Online Store, with Offline/Online parity (rubric row 36).",
-      "kind": "streaming-verification",
+    "streaming-image-smoke": {
+      "description": "Released Flink image smoke Job in ewallet-cicd (bounded rehearsal: the PyFlink job plan, dedup, history and online outputs, event time). Both images are built and scanned for the release; the production unit deploys them (rubric row 36).",
+      "kind": "bounded-rehearsal",
       "stage": "rehearsal",
       "components": ["streaming"],
-      "images": ["flink-block-a", "streaming-sinks"],
+      "images": ["flink-block-a"],
       "depends_on": [],
-      "prerequisites": ["rehearsal-stream-online-store", "dedicated-gcs-prefixes"],
+      "prerequisites": [],
       "contract": "jenkins/cd/streaming.contract.json",
-      "profile": "jenkins/cd/streaming-block-a.profile.json",
-      "target_namespace": "ml-platform",
-      "lock": "block-a-verification",
-      "verify": ["image-smoke", "flink-job-running", "offline-written", "online-written", "offline-online-parity", "run-identity"]
+      "target_namespace": "ewallet-cicd",
+      "lock": "cicd-streaming",
+      "verify": ["image-smoke"]
     },
     "agent-staging": {
       "description": "Isolated Agent staging (V2-P3A, Architecture A'): Helm release llm-agent-staging (values-staging.yaml) in ewallet-agents-staging, the dedicated WorkerPool staging-agents and both Specialist SandboxAgents in ewallet-sandbox-staging, typed Specialist and Coordinator E2E (fraud, drift, combined) and security negatives, then removal of everything the run created (scripts/ci/agent_staging.py). Runs only from release/agent-staging with DEPLOY_APPROVED and the Jenkins approval step; never touches a production namespace.",
@@ -143,6 +142,19 @@
       "target_namespace": "ewallet-agents",
       "lock": "production-release",
       "verify": ["platform-status", "e2e-fraud", "e2e-drift", "e2e-combined", "security-negatives"]
+    },
+    "streaming-production": {
+      "description": "The official P1 streaming workloads in ml-platform: Feature Writer image, then the Flink session cluster (JobManager StatefulSet, TaskManager) with the feature-state and CDC landing jobs stopped with a savepoint and restored from it (image-only class C1, state-contract gate, state-safe rollback; scripts/ci/streaming_release.py). Executed by Jenkins as the restricted streaming release identity (D1 exception, release/streaming only).",
+      "kind": "streaming-stateful",
+      "stage": "production",
+      "components": ["streaming"],
+      "images": ["flink-block-a", "streaming-sinks"],
+      "depends_on": [],
+      "prerequisites": ["flink-jobs-running", "writer-single-replica"],
+      "contract": "jenkins/cd/streaming-production.contract.json",
+      "target_namespace": "ml-platform",
+      "lock": "streaming-production",
+      "verify": ["flink-jobs-restored", "checkpoint-after-restore", "source-offsets-continuous", "jobmanager-digest", "writer-single-member", "writer-backlog-drained"]
     }
   },
   "groups": {
@@ -151,7 +163,7 @@
     "release/mcp-agents": {"rehearsal": ["prompt-registry-gate", "mcp-servers", "agent-fleet"], "production": ["mcp-servers-production"]},
     "release/agent-fleet": {"rehearsal": ["mcp-servers", "agent-fleet"], "production": ["agent-fleet-candidate", "agent-fleet-production"]},
     "release/coordinator": {"rehearsal": ["mcp-servers", "agent-fleet", "coordinator"], "production": ["agent-fleet-candidate", "mcp-servers-production", "agent-fleet-production", "coordinator-production"]},
-    "release/streaming": {"rehearsal": ["streaming-block-a"], "production": []},
+    "release/streaming": {"rehearsal": ["streaming-image-smoke"], "production": ["streaming-production"], "executor": "jenkins"},
     "release/agent-staging": {"rehearsal": ["agent-staging"], "production": []}
   }
 }

@@ -82,61 +82,55 @@ class DispatchTests(unittest.TestCase):
             with self.subTest(kind), self.assertRaises(DispatchError):
                 commands_for(unit("x", kind, {}), PLAN, self.evidence)
 
-    def test_streaming_runs_the_image_smoke_before_the_campaign_with_both_images(self) -> None:
-        streaming = unit("streaming-block-a", "streaming-verification",
-                         {"flink-block-a": ref("flink"), "streaming-sinks": ref("sinks")},
-                         lock="block-a-verification", contract="jenkins/cd/streaming.contract.json")
-        smoke, campaign = commands_for(streaming, PLAN, self.evidence)
-        self.assertIn(f"flink-block-a={ref('flink')}", smoke)
-        self.assertNotIn(f"streaming-sinks={ref('sinks')}", smoke)
-        self.assertIn("scripts.ci.streaming_verify", campaign)
-        self.assertIn(f"streaming-sinks={ref('sinks')}", campaign)
-        self.assertIn("--execute", campaign)
-        # Never the plan's in-cluster Jenkins context.
-        self.assertNotIn("in-cluster", campaign)
+    def test_the_streaming_rehearsal_is_only_the_flink_image_smoke(self) -> None:
+        smoke = unit("streaming-image-smoke", "bounded-rehearsal", {"flink-block-a": ref("flink")},
+                     lock="cicd-streaming", contract="jenkins/cd/streaming.contract.json")
+        (command,) = commands_for(smoke, PLAN, self.evidence)
+        self.assertIn("scripts.ci.bounded_cd", command)
+        self.assertIn(f"flink-block-a={ref('flink')}", command)
+        for kind in ("streaming-stateful", "streaming-verification"):
+            with self.subTest(kind), self.assertRaises(DispatchError):
+                commands_for(unit("streaming-production", kind, {}), PLAN, self.evidence)
 
-    def streaming_plan(self) -> dict:
-        streaming = unit("streaming-block-a", "streaming-verification",
-                         {"flink-block-a": ref("flink"), "streaming-sinks": ref("sinks")},
-                         lock="block-a-verification", contract="jenkins/cd/streaming.contract.json")
-        return {**PLAN, "release_branch": "release/streaming", "units": [streaming]}
+    def test_the_historical_block_a_campaign_is_not_a_release_path(self) -> None:
+        """scripts/ci/streaming_verify.py is kept byte-exact for the protected CI/CD evidence (reproduction
+        only); no release unit, dispatcher or production executor reaches it."""
+        units = json.loads((ROOT / "jenkins/catalog/release-units.json").read_text())["units"]
+        self.assertNotIn("streaming-verification", {u["kind"] for u in units.values()})
+        for module in ("release_dispatch", "production_release", "release_policy", "release_units", "streaming_release"):
+            with self.subTest(module):
+                self.assertNotIn("streaming_verify", (ROOT / f"scripts/ci/{module}.py").read_text())
+        self.assertNotIn("streaming_verify", (ROOT / "jenkins/pipeline/componentPipeline.groovy").read_text())
 
-    def test_streaming_without_an_identity_is_blocked_and_runs_nothing(self) -> None:
-        from scripts.ci.streaming_identity import StreamingIdentityError
+    def jenkins(self, plan: dict, **overrides):  # type: ignore[no-untyped-def]
+        import argparse
 
-        calls: list[list[str]] = []
+        from scripts.ci import release_dispatch, streaming_identity
 
-        def no_identity(workdir):  # type: ignore[no-untyped-def]
-            raise StreamingIdentityError("BLOCKED: no streaming identity")
+        args = argparse.Namespace(**{"production_context": "", "production_identity": streaming_identity.PRINCIPAL,
+                                     **overrides})
+        return release_dispatch._jenkins_identity(args, plan, self.evidence / "private")
 
-        report = dispatch_rehearsal(self.streaming_plan(), self.evidence, run=lambda a, e: calls.append(a) or 0,
-                                    locks=FakeLocks(), streaming_identity=no_identity)
-        self.assertEqual("FAIL", report["verdict"])
-        self.assertEqual("BLOCKED", report["units"][0]["status"])
-        self.assertEqual([], calls)
-        self.assertIn("BLOCKED", (self.evidence / "streaming-block-a" / "blocked.txt").read_text())
+    def test_jenkins_refuses_every_operator_group_before_minting_anything(self) -> None:
+        """D1 regression: Agent/LLM production stays an operator handoff even with --jenkins."""
+        for branch in ("release/coordinator", "release/agent-fleet", "release/rag", "release/prompt-registry"):
+            with self.subTest(branch):
+                refusal = self.jenkins({"release_branch": branch, "executor": "operator"})
+                self.assertIn("owner decision D1", refusal)
+        self.assertIn("D1", self.jenkins({"release_branch": "release/streaming"}))  # executor missing
+        self.assertFalse((self.evidence / "private").exists())
 
-    def test_streaming_runs_as_its_identity_and_the_token_file_is_removed(self) -> None:
-        from scripts.ci.streaming_identity import StreamingIdentity
-
-        seen: list[tuple[list[str], dict]] = []
-        holder: dict[str, Path] = {}
-
-        def identity(workdir):  # type: ignore[no-untyped-def]
-            path = workdir / "streaming-kubeconfig"
-            path.write_text("token: secret")
-            holder["path"] = path
-            return StreamingIdentity(path, "ewallet-cicd-streaming", "test")
-
-        report = dispatch_rehearsal(self.streaming_plan(), self.evidence,
-                                    run=lambda a, e: seen.append((list(a), dict(e))) or 0,
-                                    locks=FakeLocks(), streaming_identity=identity)
-        self.assertEqual("PASS", report["verdict"])
-        campaign, env = seen[1]
-        self.assertEqual("ewallet-cicd-streaming", campaign[campaign.index("--kube-context") + 1])
-        self.assertEqual(str(holder["path"]), env["KUBECONFIG"])
-        self.assertFalse(holder["path"].exists(), "the token-bearing kubeconfig is removed")
-        self.assertFalse(str(holder["path"]).startswith(str(self.evidence)), "never inside archived evidence")
+    def test_jenkins_runs_only_as_the_pinned_streaming_identity(self) -> None:
+        plan = {"release_branch": "release/streaming", "executor": "jenkins"}
+        self.assertIn("runs only as", self.jenkins(plan, production_identity="system:serviceaccount:ewallet-ci:jenkins"))
+        self.assertIn("runs only in context", self.jenkins(plan, production_context="gke-prod"))
+        # Off the controller there is no in-cluster API: refused, nothing minted.
+        saved = os.environ.pop("KUBERNETES_SERVICE_HOST", None)
+        try:
+            self.assertIn("BLOCKED", self.jenkins(plan))
+        finally:
+            if saved is not None:
+                os.environ["KUBERNETES_SERVICE_HOST"] = saved
 
     def test_registry_gate_receives_the_registry_url(self) -> None:
         gate = commands_for(unit("prompt-registry-gate", "registry-gate", {}, contract=None), PLAN, self.evidence,

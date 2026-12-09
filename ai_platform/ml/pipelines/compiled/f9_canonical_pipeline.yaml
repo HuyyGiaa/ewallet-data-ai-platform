@@ -2,6 +2,7 @@
 # Name: f9-canonical-bounded-experiment
 # Description: Feast PIT over canonical Delta, validation-only selection, winner-only test, MLflow registration with the challenger gate.
 # Inputs:
+#    ab_pair: bool [Default: False]
 #    dataset_version: str [Default: 'rehearsal-5gb-v1']
 #    experiment_name: str [Default: 'f9-fraud-canonical']
 #    features_root: str [Default: '/data/features']
@@ -45,6 +46,199 @@ components:
           artifactType:
             schemaTitle: system.Dataset
             schemaVersion: 0.0.1
+  comp-condition-2:
+    dag:
+      tasks:
+        publish-ab-pair-to-mlflow:
+          cachingOptions: {}
+          componentRef:
+            name: comp-publish-ab-pair-to-mlflow
+          inputs:
+            artifacts:
+              hist_gradient_boosting:
+                componentInputArtifact: pipelinechannel--train-hist-gradient-boosting-model
+              random_forest:
+                componentInputArtifact: pipelinechannel--train-random-forest-model
+              training_set:
+                componentInputArtifact: pipelinechannel--build-training-set-training_set
+            parameters:
+              experiment_name:
+                componentInputParameter: pipelinechannel--experiment_name
+              git_commit_sha:
+                componentInputParameter: pipelinechannel--git_commit_sha
+              mlflow_tracking_uri:
+                componentInputParameter: pipelinechannel--mlflow_tracking_uri
+              registered_model_name:
+                componentInputParameter: pipelinechannel--registered_model_name
+              runtime_image:
+                componentInputParameter: pipelinechannel--runtime_image
+          taskInfo:
+            name: publish-ab-pair-to-mlflow
+    inputDefinitions:
+      artifacts:
+        pipelinechannel--build-training-set-training_set:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        pipelinechannel--train-hist-gradient-boosting-model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        pipelinechannel--train-random-forest-model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        pipelinechannel--ab_pair:
+          parameterType: BOOLEAN
+        pipelinechannel--experiment_name:
+          parameterType: STRING
+        pipelinechannel--git_commit_sha:
+          parameterType: STRING
+        pipelinechannel--mlflow_tracking_uri:
+          parameterType: STRING
+        pipelinechannel--registered_model_name:
+          parameterType: STRING
+        pipelinechannel--runtime_image:
+          parameterType: STRING
+  comp-condition-3:
+    dag:
+      tasks:
+        publish-winner-to-mlflow:
+          cachingOptions: {}
+          componentRef:
+            name: comp-publish-winner-to-mlflow
+          inputs:
+            artifacts:
+              experiment_result:
+                componentInputArtifact: pipelinechannel--evaluate-test-winner-experiment_result
+              training_set:
+                componentInputArtifact: pipelinechannel--build-training-set-training_set
+            parameters:
+              experiment_name:
+                componentInputParameter: pipelinechannel--experiment_name
+              git_commit_sha:
+                componentInputParameter: pipelinechannel--git_commit_sha
+              mlflow_tracking_uri:
+                componentInputParameter: pipelinechannel--mlflow_tracking_uri
+              registered_model_name:
+                componentInputParameter: pipelinechannel--registered_model_name
+              runtime_image:
+                componentInputParameter: pipelinechannel--runtime_image
+          taskInfo:
+            name: publish-winner-to-mlflow
+    inputDefinitions:
+      artifacts:
+        pipelinechannel--build-training-set-training_set:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        pipelinechannel--evaluate-test-winner-experiment_result:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        pipelinechannel--ab_pair:
+          parameterType: BOOLEAN
+        pipelinechannel--experiment_name:
+          parameterType: STRING
+        pipelinechannel--git_commit_sha:
+          parameterType: STRING
+        pipelinechannel--mlflow_tracking_uri:
+          parameterType: STRING
+        pipelinechannel--registered_model_name:
+          parameterType: STRING
+        pipelinechannel--runtime_image:
+          parameterType: STRING
+  comp-condition-branches-1:
+    dag:
+      tasks:
+        condition-2:
+          componentRef:
+            name: comp-condition-2
+          inputs:
+            artifacts:
+              pipelinechannel--build-training-set-training_set:
+                componentInputArtifact: pipelinechannel--build-training-set-training_set
+              pipelinechannel--train-hist-gradient-boosting-model:
+                componentInputArtifact: pipelinechannel--train-hist-gradient-boosting-model
+              pipelinechannel--train-random-forest-model:
+                componentInputArtifact: pipelinechannel--train-random-forest-model
+            parameters:
+              pipelinechannel--ab_pair:
+                componentInputParameter: pipelinechannel--ab_pair
+              pipelinechannel--experiment_name:
+                componentInputParameter: pipelinechannel--experiment_name
+              pipelinechannel--git_commit_sha:
+                componentInputParameter: pipelinechannel--git_commit_sha
+              pipelinechannel--mlflow_tracking_uri:
+                componentInputParameter: pipelinechannel--mlflow_tracking_uri
+              pipelinechannel--registered_model_name:
+                componentInputParameter: pipelinechannel--registered_model_name
+              pipelinechannel--runtime_image:
+                componentInputParameter: pipelinechannel--runtime_image
+          taskInfo:
+            name: ab-pair
+          triggerPolicy:
+            condition: inputs.parameter_values['pipelinechannel--ab_pair'] == true
+        condition-3:
+          componentRef:
+            name: comp-condition-3
+          inputs:
+            artifacts:
+              pipelinechannel--build-training-set-training_set:
+                componentInputArtifact: pipelinechannel--build-training-set-training_set
+              pipelinechannel--evaluate-test-winner-experiment_result:
+                componentInputArtifact: pipelinechannel--evaluate-test-winner-experiment_result
+            parameters:
+              pipelinechannel--ab_pair:
+                componentInputParameter: pipelinechannel--ab_pair
+              pipelinechannel--experiment_name:
+                componentInputParameter: pipelinechannel--experiment_name
+              pipelinechannel--git_commit_sha:
+                componentInputParameter: pipelinechannel--git_commit_sha
+              pipelinechannel--mlflow_tracking_uri:
+                componentInputParameter: pipelinechannel--mlflow_tracking_uri
+              pipelinechannel--registered_model_name:
+                componentInputParameter: pipelinechannel--registered_model_name
+              pipelinechannel--runtime_image:
+                componentInputParameter: pipelinechannel--runtime_image
+          taskInfo:
+            name: winner-only
+          triggerPolicy:
+            condition: '!(inputs.parameter_values[''pipelinechannel--ab_pair''] ==
+              true)'
+    inputDefinitions:
+      artifacts:
+        pipelinechannel--build-training-set-training_set:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+        pipelinechannel--evaluate-test-winner-experiment_result:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+        pipelinechannel--train-hist-gradient-boosting-model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        pipelinechannel--train-random-forest-model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        pipelinechannel--ab_pair:
+          parameterType: BOOLEAN
+        pipelinechannel--experiment_name:
+          parameterType: STRING
+        pipelinechannel--git_commit_sha:
+          parameterType: STRING
+        pipelinechannel--mlflow_tracking_uri:
+          parameterType: STRING
+        pipelinechannel--registered_model_name:
+          parameterType: STRING
+        pipelinechannel--runtime_image:
+          parameterType: STRING
   comp-evaluate-test-winner:
     executorLabel: exec-evaluate-test-winner
     inputDefinitions:
@@ -79,6 +273,39 @@ components:
     outputDefinitions:
       artifacts:
         experiment_result:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+  comp-publish-ab-pair-to-mlflow:
+    executorLabel: exec-publish-ab-pair-to-mlflow
+    inputDefinitions:
+      artifacts:
+        hist_gradient_boosting:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        random_forest:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+        training_set:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        experiment_name:
+          parameterType: STRING
+        git_commit_sha:
+          parameterType: STRING
+        mlflow_tracking_uri:
+          parameterType: STRING
+        registered_model_name:
+          parameterType: STRING
+        runtime_image:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        evidence:
           artifactType:
             schemaTitle: system.Artifact
             schemaVersion: 0.0.1
@@ -269,7 +496,7 @@ deploymentSpec:
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         - --dummy-baseline
         - '{{$.inputs.artifacts[''dummy_baseline''].path}}'
         - --logistic-regression
@@ -287,7 +514,47 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - evaluate-winner
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
+        resources:
+          cpuLimit: 2.0
+          cpuRequest: 0.5
+          memoryLimit: 3.221225472
+          memoryRequest: 1.073741824
+          resourceCpuLimit: '2'
+          resourceCpuRequest: 500m
+          resourceMemoryLimit: 3Gi
+          resourceMemoryRequest: 1Gi
+    exec-publish-ab-pair-to-mlflow:
+      container:
+        args:
+        - --training-set
+        - '{{$.inputs.artifacts[''training_set''].path}}'
+        - --runtime-image
+        - '{{$.inputs.parameters[''runtime_image'']}}'
+        - --compiled-runtime-image
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
+        - --random-forest
+        - '{{$.inputs.artifacts[''random_forest''].path}}'
+        - --hist-gradient-boosting
+        - '{{$.inputs.artifacts[''hist_gradient_boosting''].path}}'
+        - --feast-image
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-feast-prep@sha256:03513a3b891723e01ab9099076b3c339bf05f489408449ae7acedc898b3b0c7a
+        - --mlflow-tracking-uri
+        - '{{$.inputs.parameters[''mlflow_tracking_uri'']}}'
+        - --experiment-name
+        - '{{$.inputs.parameters[''experiment_name'']}}'
+        - --registered-model-name
+        - '{{$.inputs.parameters[''registered_model_name'']}}'
+        - --git-commit-sha
+        - '{{$.inputs.parameters[''git_commit_sha'']}}'
+        - --output
+        - '{{$.outputs.artifacts[''evidence''].path}}'
+        command:
+        - python
+        - -m
+        - ai_platform.ml.pipelines.runtime
+        - publish-ab-pair
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.5
@@ -305,7 +572,7 @@ deploymentSpec:
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         - --feast-image
         - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-feast-prep@sha256:03513a3b891723e01ab9099076b3c339bf05f489408449ae7acedc898b3b0c7a
         - --mlflow-tracking-uri
@@ -325,7 +592,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - publish-mlflow
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.5
@@ -353,7 +620,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - select-winner
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         resources:
           cpuLimit: 0.5
           cpuRequest: 0.1
@@ -371,7 +638,7 @@ deploymentSpec:
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         - --candidate
         - dummy_baseline
         - --output
@@ -381,7 +648,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - train-candidate
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.5
@@ -399,7 +666,7 @@ deploymentSpec:
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         - --candidate
         - hist_gradient_boosting
         - --output
@@ -409,7 +676,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - train-candidate
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.5
@@ -427,7 +694,7 @@ deploymentSpec:
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         - --candidate
         - logistic_regression
         - --output
@@ -437,7 +704,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - train-candidate
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.5
@@ -455,7 +722,7 @@ deploymentSpec:
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         - --candidate
         - random_forest
         - --output
@@ -465,7 +732,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - train-candidate
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         resources:
           cpuLimit: 2.0
           cpuRequest: 0.5
@@ -483,7 +750,7 @@ deploymentSpec:
         - --runtime-image
         - '{{$.inputs.parameters[''runtime_image'']}}'
         - --compiled-runtime-image
-        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        - asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         - --output
         - '{{$.outputs.artifacts[''split_validation''].path}}'
         command:
@@ -491,7 +758,7 @@ deploymentSpec:
         - -m
         - ai_platform.ml.pipelines.runtime
         - verify-chronological-splits
-        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9
+        image: asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc
         resources:
           cpuLimit: 0.5
           cpuRequest: 0.1
@@ -534,6 +801,47 @@ root:
               componentInputParameter: validation_start
         taskInfo:
           name: build-training-set
+      condition-branches-1:
+        componentRef:
+          name: comp-condition-branches-1
+        dependentTasks:
+        - build-training-set
+        - evaluate-test-winner
+        - train-hist-gradient-boosting
+        - train-random-forest
+        inputs:
+          artifacts:
+            pipelinechannel--build-training-set-training_set:
+              taskOutputArtifact:
+                outputArtifactKey: training_set
+                producerTask: build-training-set
+            pipelinechannel--evaluate-test-winner-experiment_result:
+              taskOutputArtifact:
+                outputArtifactKey: experiment_result
+                producerTask: evaluate-test-winner
+            pipelinechannel--train-hist-gradient-boosting-model:
+              taskOutputArtifact:
+                outputArtifactKey: model
+                producerTask: train-hist-gradient-boosting
+            pipelinechannel--train-random-forest-model:
+              taskOutputArtifact:
+                outputArtifactKey: model
+                producerTask: train-random-forest
+          parameters:
+            pipelinechannel--ab_pair:
+              componentInputParameter: ab_pair
+            pipelinechannel--experiment_name:
+              componentInputParameter: experiment_name
+            pipelinechannel--git_commit_sha:
+              componentInputParameter: git_commit_sha
+            pipelinechannel--mlflow_tracking_uri:
+              componentInputParameter: mlflow_tracking_uri
+            pipelinechannel--registered_model_name:
+              componentInputParameter: registered_model_name
+            pipelinechannel--runtime_image:
+              componentInputParameter: runtime_image
+        taskInfo:
+          name: condition-branches-1
       evaluate-test-winner:
         cachingOptions: {}
         componentRef:
@@ -576,36 +884,6 @@ root:
               componentInputParameter: runtime_image
         taskInfo:
           name: evaluate-test-winner
-      publish-winner-to-mlflow:
-        cachingOptions: {}
-        componentRef:
-          name: comp-publish-winner-to-mlflow
-        dependentTasks:
-        - build-training-set
-        - evaluate-test-winner
-        inputs:
-          artifacts:
-            experiment_result:
-              taskOutputArtifact:
-                outputArtifactKey: experiment_result
-                producerTask: evaluate-test-winner
-            training_set:
-              taskOutputArtifact:
-                outputArtifactKey: training_set
-                producerTask: build-training-set
-          parameters:
-            experiment_name:
-              componentInputParameter: experiment_name
-            git_commit_sha:
-              componentInputParameter: git_commit_sha
-            mlflow_tracking_uri:
-              componentInputParameter: mlflow_tracking_uri
-            registered_model_name:
-              componentInputParameter: registered_model_name
-            runtime_image:
-              componentInputParameter: runtime_image
-        taskInfo:
-          name: publish-winner-to-mlflow
       select-validation-winner:
         cachingOptions: {}
         componentRef:
@@ -726,6 +1004,10 @@ root:
           name: verify-chronological-splits
   inputDefinitions:
     parameters:
+      ab_pair:
+        defaultValue: false
+        isOptional: true
+        parameterType: BOOLEAN
       dataset_version:
         defaultValue: rehearsal-5gb-v1
         isOptional: true

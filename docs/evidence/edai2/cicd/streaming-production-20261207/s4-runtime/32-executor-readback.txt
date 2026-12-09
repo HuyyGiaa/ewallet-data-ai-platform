@@ -1,0 +1,6 @@
+images: {'jobmanager': 'sha256:b48237a4e5eb', 'taskmanager': 'sha256:b48237a4e5eb', 'writer': 'sha256:bead0cfb143d'}
+baseline: None
+jobs: {'features': ('ca2d82a9', 'ewallet-feature-state', 'RUNNING', 'stable'), 'cdc-landing': ('782a1382', 'ewallet-cdc-landing', 'RUNNING', 'stable')}
+state fingerprint (release checkout == contract == running image == attested): d553c51241689bcc
+flink: 1.19.1
+READBACK_PASS

@@ -1,0 +1,72 @@
+{
+  "model_version": {
+    "name": "fraud-detector",
+    "version": "4",
+    "creation_timestamp": 1796627487737,
+    "last_updated_timestamp": 1796627487737,
+    "current_stage": "None",
+    "description": "",
+    "source": "models:/m-69b12b66036a48aebd083f22456cc9d0",
+    "run_id": "5c18ce9585414e2695459517be5d2b63",
+    "status": "READY",
+    "tags": [
+      {
+        "key": "dataset_version",
+        "value": "rehearsal-5gb-v1"
+      },
+      {
+        "key": "training_set_sha256",
+        "value": "973619697fcc139d8fedb0b6ee06f9dc4871f3d1bd61bf048aa0fcc2623c517d"
+      },
+      {
+        "key": "feature_table_versions",
+        "value": "{\"feat_account_behavior\": 8, \"feat_device_behavior\": 8, \"feat_merchant_behavior\": 8, \"feat_user_behavior\": 8}"
+      },
+      {
+        "key": "silver_transactions_version",
+        "value": "2"
+      },
+      {
+        "key": "silver_fraud_labels_version",
+        "value": "0"
+      },
+      {
+        "key": "feast_registry_sha256",
+        "value": "4e58753308d42aaa9b555ebc8ee5939febf02940937df5c00e79aa66c3395b06"
+      },
+      {
+        "key": "label_as_of",
+        "value": "2026-05-31T23:59:59+00:00"
+      },
+      {
+        "key": "sample_modulus",
+        "value": "100"
+      },
+      {
+        "key": "git_commit_sha",
+        "value": "ef0122e67d32b09d926e1df054f02f124e472c9c"
+      },
+      {
+        "key": "runtime_image",
+        "value": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc"
+      },
+      {
+        "key": "feast_image",
+        "value": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-feast-prep@sha256:03513a3b891723e01ab9099076b3c339bf05f489408449ae7acedc898b3b0c7a"
+      },
+      {
+        "key": "ab_role",
+        "value": "control"
+      },
+      {
+        "key": "model_family",
+        "value": "random_forest"
+      },
+      {
+        "key": "ab_pair_run_id",
+        "value": "a12488a933c942538ac47b1306ff8acb"
+      }
+    ],
+    "run_link": ""
+  }
+}

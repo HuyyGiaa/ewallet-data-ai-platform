@@ -226,7 +226,12 @@ uncertain, use a dedicated Redis instance.
 
 ## 3. Batch incremental materialization
 
-### 3.1 Bootstrap a new registry
+The current path is the canonical Delta source in 3.5. Sections 3.1 and 3.3–3.4
+were written for the historical Parquet-snapshot mode (FS-11); 3.5 reuses 3.2,
+the dry-run/execute pattern of 3.3 and the checks of 3.4, with the differences it
+states. Section 3.1 applies to snapshot mode only.
+
+### 3.1 Bootstrap a new registry (snapshot mode)
 
 The DAG refuses a FeatureView that has never been materialized. A new registry
 therefore needs one explicit base load. The base load is setup, not
@@ -299,7 +304,7 @@ json.dump({"mode": "dry_run", "approval": "", "data_bucket": os.environ["B"],
   "feast_redis_secret": "feast-online-redis-rehearsal", "git_sha": os.environ["APPROVED_SHA"]},
   open(sys.argv[1], "x"), indent=2)
 PY
-wait_run() { until s=$($A airflow dags state feast_incremental_materialization "$1" 2>/dev/null | tail -1 | cut -c1-7); [[ $s == success || $s == failed ]]; do sleep 20; done; echo "$1 $s"; }
+wait_run() { until s=$($A airflow dags state feast_incremental_materialization "$1" 2>/dev/null | tail -1 | cut -d, -f1); [[ $s == success || $s == failed ]]; do sleep 20; done; echo "$1 $s"; }
 
 # [DRY-RUN] eight tasks; renders Jobs and DataHub records, changes nothing
 export FS11_DRY="manual__fs11-dry-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -354,6 +359,173 @@ Above the 95 % flood-stage watermark the indices turn read-only and index writes
 are lost. Free disk, remove the read-only block, then restore the indices of only
 the affected URNs through `POST /openapi/operations/elasticSearch/restoreIndices`.
 Never run a full reindex with `clean`.
+
+### 3.5 Canonical Delta source (FS-01)
+
+`source_kind=canonical` runs the same DAG against the canonical Delta tables
+(`gs://<bucket>/lakehouse-v2/features`) instead of a Parquet snapshot. It is for
+verification stores only (`canonical-verify` DB 1, `rehearsal-online` DBs 2–7). It
+refuses DB 0, and the DAG pins `C1_EXECUTION_POLICY=verification`. The production
+DB 0 stays on the P1 path: bootstrap (7.2), then the Feature Writer.
+
+What the stages do in this mode:
+
+- `source` runs a read-only `inspect` Job. It checks the four views and 31 features,
+  and attests one Delta version per table.
+- `window` reads the state record that the materialize Job keeps in the claimed
+  database. A store without progress needs an explicit `initial_start`.
+- `materialize` refuses in two cases:
+  - a table moved past its attested version with a commit that changes rows inside
+    the window;
+  - since the recorded progress, a commit removed rows or added rows at or before
+    `materialized_end` (`HISTORICAL_CORRECTIONS_PENDING`). A DP3 correction reaches
+    Redis only through OnlineCorrections, or through a fresh verification database.
+- `datahub` registers each canonical Delta table
+  (`gs://<bucket>/lakehouse-v2/features/feat_*`) as a DataHub dataset
+  (`datasetProperties` and the contract `schemaMetadata`, with its attested Delta
+  version), and publishes four edges from each table through `materialize_window` to
+  its Feast Online FeatureView. The job metadata carries the attested Delta versions.
+  A `NEW_WINDOW` run writes 15 aspects and reads every one back. As in snapshot mode,
+  a `COMPLETED` or `NO_NEW_DATA` run is `SKIPPED`, and without `DATAHUB_GMS_URL` the
+  stage reports `DISABLED`.
+
+The streaming cutover is the P1 feature-state `T0`. Feature Writer rows lie at or
+after it and are never loaded by this DAG.
+
+```bash
+# [LOCAL] F9 Feast image with the canonical operator (Dockerfile prints F9_FEAST_IMPORT_PASS)
+docker build -f infra/kubernetes/kfp/image/Dockerfile.feast -t "$IMAGE_REPO/f9-feast-prep:fs01-${APPROVED_SHA:0:8}" .
+# [GCS-WRITE: Artifact Registry] push; the KFP pin F9_FEAST_IMAGE is not changed
+docker push "$IMAGE_REPO/f9-feast-prep:fs01-${APPROVED_SHA:0:8}"
+export CANONICAL_IMAGE="$IMAGE_REPO/f9-feast-prep@$(gcloud artifacts docker images describe \
+  "$IMAGE_REPO/f9-feast-prep:fs01-${APPROVED_SHA:0:8}" --format='value(image_summary.digest)')"
+```
+
+Pick an empty database in 2–7 and point `feast-online-redis-rehearsal` at it
+(section 2). Then write the request:
+
+```bash
+export FS01_ID="fs01-$(date -u +%Y%m%d%H%M)" B=ewallet-data-ai-platform-hg26-rehearsal-5gb-data
+export CUTOVER=2026-12-05T14:56:12.904908Z ESTIMATED_REDIS_BYTES=120000000
+# [LOCAL] request; feature_run_id and feast_snapshot_id only label the run in this mode
+python3 - "$EV/fs01-initial-dry.json" <<'PY'
+import json, os, sys
+json.dump({"mode": "dry_run", "approval": "", "data_bucket": os.environ["B"],
+  "dataset_version": "rehearsal-5gb-v1", "feature_run_id": "canonical-delta",
+  "feast_snapshot_id": "canonical-delta", "online_registry_id": os.environ["FS01_ID"],
+  "online_store_id": "rehearsal-online", "estimated_redis_bytes": int(os.environ["ESTIMATED_REDIS_BYTES"]),
+  "source_kind": "canonical", "initial_start": "2026-05-31T12:00:00Z", "target_end": "2026-05-31T18:00:00Z",
+  "streaming_cutover": os.environ["CUTOVER"], "max_window_hours": 6, "sample_size": 5,
+  "expected_manifest_sha256": "", "feast_online_image": os.environ["CANONICAL_IMAGE"],
+  "feast_redis_secret": "feast-online-redis-rehearsal", "git_sha": os.environ["APPROVED_SHA"]},
+  open(sys.argv[1], "x"), indent=2)
+PY
+```
+
+Dry-run the request as in 3.3. Then claim the database once, with the request that the
+dry run recorded:
+
+```bash
+# [REDIS-WRITE] owner marker only; expect CLAIMED (OWNED on a retry)
+CFG="$EWALLET_C1_EVIDENCE_ROOT/$FS01_DRY/01-config.json"
+export FEAST_SOURCE_KIND=canonical DATA_BUCKET=$B FEAST_ONLINE_IMAGE=$CANONICAL_IMAGE \
+  ONLINE_STORE_ID=rehearsal-online EXECUTION_POLICY=verification FEAST_REDIS_SECRET=feast-online-redis-rehearsal \
+  REDIS_CAMPAIGN_ID=$FS01_ID DATASET_VERSION=rehearsal-5gb-v1 FEATURE_RUN_ID=canonical-delta SNAPSHOT_ID=canonical-delta \
+  FEAST_OFFLINE_DATA_ROOT="gs://$B/lakehouse-v2/features" ONLINE_REGISTRY_URI="redis-state://rehearsal-online/$FS01_ID" \
+  MATERIALIZATION_REQUEST_B64="$(python3 -c 'import json,sys,base64;print(base64.b64encode(json.dumps(json.load(open(sys.argv[1]))["request"],sort_keys=True).encode()).decode())' "$CFG")"
+scripts/mlops/feast_online_job.sh "fs01-claim-$(date -u +%H%M%S)" --execute -- claim | tee "$EV/fs01-claim.json"
+```
+
+Execute the initial request with the dry run's approval token (3.3), then check it (3.4).
+For the next window, write a new request with `initial_start: ""` and a later `target_end`
+(at most `max_window_hours` after the recorded end), then dry-run it and execute it.
+
+In this mode the registry generation in `04-materialize.json` stays `null`: progress
+is the state record in the claimed database, and 3.4's generation check does not
+apply. Accept a run when the DagRun is `success`, the decision is `NEW_WINDOW` (or a
+`PARTIAL` that loads only the views that need it), readback is `PASS` with 155
+comparisons and 0 mismatches, and `08-datahub-lineage.json` reports `PASS` with 15
+aspects verified when DataHub is configured.
+
+To check DataHub beyond the readback, query the graph: the four canonical URNs must
+exist, and `searchAcrossLineage` from `materialize_window` must return four upstream
+tables. In the UI, open `materialize_window`, then Lineage, then Explorer.
+
+Expected results:
+
+| Run | Expected result |
+|---|---|
+| Initial | `NEW_WINDOW` from `initial_start`; readback `PASS` |
+| Incremental | `NEW_WINDOW` from the recorded end; readback `PASS` |
+| Same request again (new run ID, same token) | `COMPLETED`; materialize `SKIPPED` |
+| `initial_start` on a store with progress | `window` fails (`initial_start was given …`) |
+| `target_end` after the cutover | `config` fails |
+| Materialize pod killed | Attempt 1 fails. The automatic retry starts attempt 2, which reloads the same window idempotently: Feast skips rows that are not newer than the stored ones, and progress is written only after the load |
+
+Before and after the campaign, record `R 0 DBSIZE` and `R 0 INFO memory` (section 2).
+They must not change because of this campaign.
+
+#### Cleanup of a verification database (optional)
+
+Keeping the database claimed is always allowed. To remove its feature keys, use the
+existing `ops.mlops.online_parity drop` command (in the F9 image). It deletes only this
+project's keys (`*ewallet_fraud_online`), never runs `FLUSHDB`, and refuses DB 0. Do not
+use `DEL` loops, `FLUSHDB` or `FLUSHALL`.
+
+Check the identity and ownership of the database first, and stop if any check fails:
+
+```bash
+export CLEAN_DB=<verification db, 2-7> CLEAN_CAMPAIGN=<its FS01_ID>
+# [READ-ONLY] the number is a rehearsal-online database, never 0
+[[ $CLEAN_DB =~ ^[2-7]$ ]] && echo DB_IN_BINDING
+# [READ-ONLY] the owner marker names this campaign and store; record the sizes
+R "$CLEAN_DB" GET __ewallet_feature_store_campaign_owner_v1__ \
+  | python3 -c 'import json,sys,os;o=json.load(sys.stdin);assert (o["campaign_id"],o["online_store_id"])==(os.environ["CLEAN_CAMPAIGN"],"rehearsal-online"),o;print("OWNER_OK")'
+R "$CLEAN_DB" DBSIZE | tee "$EV/cleanup-db$CLEAN_DB-before.txt"; R 0 DBSIZE | tee "$EV/cleanup-db0-before.txt"
+```
+
+Continue only after `DB_IN_BINDING` and `OWNER_OK`. The Job selects the database
+explicitly with `--db`; the Secret supplies only the host and password:
+
+```bash
+# [K8S-MUTATION + REDIS-WRITE] project keys of CLEAN_DB only
+cat <<EOF | kubectl --context "$KUBE_CONTEXT" apply -f -
+apiVersion: batch/v1
+kind: Job
+metadata: {name: fs01-drop-db${CLEAN_DB}, namespace: ml-platform}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: feast-online-operator, app.kubernetes.io/component: online-drop}
+    spec:
+      serviceAccountName: feast-offline-reader
+      restartPolicy: Never
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: drop
+          image: ${CANONICAL_IMAGE}
+          command: ["python", "-m", "ops.mlops.online_parity", "--features-root", "/unused",
+                    "--registry", "/tmp/registry.db", "--db", "${CLEAN_DB}", "drop"]
+          env:
+            - {name: HOME, value: /tmp}
+            - name: EWALLET_REDIS_CONNECTION_STRING
+              valueFrom: {secretKeyRef: {name: feast-online-redis-rehearsal, key: connection_string}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {sizeLimit: 1Gi}}]
+EOF
+kubectl --context "$KUBE_CONTEXT" -n ml-platform wait --for=condition=complete job/fs01-drop-db$CLEAN_DB --timeout=900s
+kubectl --context "$KUBE_CONTEXT" -n ml-platform logs job/fs01-drop-db$CLEAN_DB | tee "$EV/cleanup-db$CLEAN_DB-drop.json"
+# [READ-ONLY] expect "status": "DROPPED", "redis_db": CLEAN_DB, keys_remaining 2; DB 0 unchanged
+R "$CLEAN_DB" DBSIZE; R 0 DBSIZE | diff - "$EV/cleanup-db0-before.txt" && echo DB0_UNCHANGED
+```
+
+The two keys that remain are the owner marker and the FS-01 state record. Do not run
+FS-01 against that database again: its state record still claims progress that the
+dropped keys held. A new campaign claims another empty database.
 
 ## 4. Streaming campaign
 

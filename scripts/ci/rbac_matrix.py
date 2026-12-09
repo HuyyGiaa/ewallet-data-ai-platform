@@ -6,6 +6,11 @@ proposed RBAC is applied (``--state before``: every production right must be abs
 after (``--state after``: rights must match the matrix exactly).
 
     python scripts/ci/rbac_matrix.py --context "$KUBE_CONTEXT" --state before
+    python scripts/ci/rbac_matrix.py --context "$KUBE_CONTEXT" --state after \
+        --matrix jenkins/cd/streaming-release-rbac-matrix.json
+
+A row may name a ``subresource`` (``exec``, ``token``) and its own ``subject``; rows with
+``"after": false`` are the denials the reviewed proposal must keep.
 """
 
 from __future__ import annotations
@@ -26,7 +31,9 @@ def command(context: str, subject: str, row: Mapping[str, Any]) -> list[str]:
 
     resource = f"{row['resource']}/{row['name']}" if row["name"] else row["resource"]
     scope = ["-n", row["namespace"]] if row["namespace"] else []
-    return ["kubectl", "--context", context, "auth", "can-i", row["verb"], resource, *scope, f"--as={subject}"]
+    sub = [f"--subresource={row['subresource']}"] if row.get("subresource") else []
+    return ["kubectl", "--context", context, "auth", "can-i", row["verb"], resource, *sub, *scope,
+            f"--as={row.get('subject', subject)}"]
 
 
 def ask_cluster(arguments: Sequence[str]) -> str:
@@ -61,8 +68,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--context", required=True)
     parser.add_argument("--state", choices=("before", "after"), required=True)
+    parser.add_argument("--matrix", type=Path, default=MATRIX)
     args = parser.parse_args(argv)
-    matrix = json.loads(MATRIX.read_text(encoding="utf-8"))
+    matrix = json.loads(args.matrix.read_text(encoding="utf-8"))
     problems = evaluate(matrix, args.context, args.state, ask_cluster)
     for problem in problems:
         print(problem)

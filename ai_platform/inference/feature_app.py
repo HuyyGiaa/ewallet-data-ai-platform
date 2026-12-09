@@ -23,6 +23,7 @@ from ai_platform.inference.config import configure_feast_redis_timeouts
 from ai_platform.inference.errors import ConfigurationError, InferenceError
 from ai_platform.inference.feast_online import FeastOnlineAdapter
 from ai_platform.inference.http_common import error_response, normalize_correlation_id
+from ai_platform.inference.observability import LATENCY_BUCKETS_SECONDS
 from ai_platform.inference.schemas import (
     EntityTimestampRequest,
     EntityTimestampResponse,
@@ -52,15 +53,19 @@ class FeatureReader(Protocol):
 class FeatureTelemetry(Protocol):
     """Record one finished lookup."""
 
-    def record(self, *, outcome: str, seconds: float) -> None:
-        """Count a lookup; ``outcome`` is ``success`` or an error code."""
+    def record(self, *, outcome: str, seconds: float | None) -> None:
+        """Count a lookup; ``outcome`` is ``success`` or an error code.
+
+        ``seconds`` is None for a request rejected before the lookup ran: it is
+        counted but adds no latency sample.
+        """
         ...
 
 
 class NoopFeatureTelemetry:
     """Discard lookup telemetry."""
 
-    def record(self, *, outcome: str, seconds: float) -> None:
+    def record(self, *, outcome: str, seconds: float | None) -> None:
         """Ignore one lookup."""
 
 
@@ -72,12 +77,17 @@ class OpenTelemetryFeatureTelemetry:
 
         meter = metrics.get_meter("ewallet.feature_api")
         self._requests = meter.create_counter("feature_api_requests_total")
-        self._latency = meter.create_histogram("feature_api_request_latency_seconds", unit="s")
+        self._latency = meter.create_histogram(
+            "feature_api_request_latency_seconds",
+            unit="s",
+            explicit_bucket_boundaries_advisory=LATENCY_BUCKETS_SECONDS,
+        )
 
-    def record(self, *, outcome: str, seconds: float) -> None:
-        """Count a lookup by its bounded outcome."""
+    def record(self, *, outcome: str, seconds: float | None) -> None:
+        """Count a lookup by its bounded outcome; time only lookups that ran."""
         self._requests.add(1, {"outcome": outcome})
-        self._latency.record(seconds, {"outcome": outcome})
+        if seconds is not None:
+            self._latency.record(seconds, {"outcome": outcome})
 
 
 @dataclass(frozen=True)
@@ -134,7 +144,7 @@ def create_feature_app(
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
         """Answer 422 with sanitized details."""
-        hooks.record(outcome="invalid_request", seconds=0.0)
+        hooks.record(outcome="invalid_request", seconds=None)
         details = tuple(
             {"location": [str(part) for part in item["loc"]], "message": item["msg"], "type": item["type"]}
             for item in exc.errors()
@@ -155,7 +165,7 @@ def create_feature_app(
     @app.exception_handler(Exception)
     async def internal_error(request: Request, exc: Exception):
         """Answer an unexpected failure without details."""
-        hooks.record(outcome="internal_error", seconds=0.0)
+        hooks.record(outcome="internal_error", seconds=None)
         return error_response(
             status_code=500, code="internal_error", message="Internal feature error",
             correlation_id=request.state.correlation_id,

@@ -1,0 +1,1 @@
+{"mode":"incremental","target":"dataproc","execute":false,"git_sha":"e05b4a7e7b365c6cd8017d13516336fa43285634","dataset_version":"rehearsal-5gb-v1","lakehouse_root":"gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse-v2","overwrite_existing":false,"allow_backfill":false,"max_lateness_days":45}

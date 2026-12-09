@@ -3,7 +3,10 @@
 Jenkins tests, builds, scans, rehearses and plans a production release, but holds no production
 identity (owner decision D1). Its production stage therefore ends with
 ``READY_FOR_OPERATOR_PROMOTION`` and archives a handoff directory; the approved operator runs the
-production transaction from that directory on a workstation.
+production transaction from that directory on a workstation. The one exception is a group whose
+executor is ``jenkins`` (``release/streaming``): Jenkins builds the same handoff, verifies it exactly as
+an operator would, and executes it as the restricted streaming release identity
+(``release_dispatch --jenkins``). The handoff records the executor and the plan must agree.
 
 ``handoff.json`` records the Jenkins job, build number, URL and tag; the exact Git SHA and release
 branch; the release units with their dependency graph, target namespaces and immutable digests; the
@@ -22,8 +25,10 @@ is covered by the separate production approval and the operator's own review of 
 ``verify`` fails closed on: a digest that is not the anchor, a missing or changed artifact, a plan
 that no longer verifies against the catalog, the release units, the checked-out SHA and the image
 manifest, any SHA mismatch along the chain (reviewed SHA = Jenkins checkout = source snapshot =
-manifest revision = plan SHA = operator HEAD), a target context or production identity other than
-the approved ones, an approver equal to the trigger, units that differ from the plan, and a
+manifest revision = plan SHA = operator HEAD; the one exception is an explicit attested baseline rollback,
+whose manifest entries name the baseline and must be exactly the reviewed contract's image pair), a target context or production identity other than
+the approved ones, an approver equal to the trigger (outside the recorded single-owner approval of
+``release/streaming``), units that differ from the plan, and a
 verification contract that differs from the operator's checkout. It also checks the artifacts'
 meaning, not only their checksums: the source snapshot metadata (``source-metadata.txt``, mandatory:
 source SHA, the release branch ref at that SHA, a well-formed bundle digest), the CI verdict (PASS for
@@ -51,7 +56,13 @@ ARTIFACTS = ("release-plan.json", "image-manifest.json", "release-request.json",
              "image-scan.json", "jenkins-build.txt", "source-metadata.txt")
 OPTIONAL_ARTIFACTS: tuple[str, ...] = ()
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-CONTRACTS = ("jenkins/cd/sandbox-candidate.contract.json", "jenkins/catalog/release-units.json")
+CONTRACTS = ("jenkins/cd/sandbox-candidate.contract.json", "jenkins/catalog/release-units.json",
+             "jenkins/cd/streaming-production.contract.json")
+REQUIRES = {
+    "operator": ["AGI_ENV whose CTX equals target_context", "PROMOTION_APPROVED=yes", "operator HEAD equals git_sha"],
+    "jenkins": ["the streaming release identity minted by Jenkins (TokenRequest) in context target_context",
+                "PROMOTION_APPROVED=yes", "Jenkins workspace HEAD equals git_sha"],
+}
 
 
 class HandoffError(ValueError):
@@ -106,14 +117,16 @@ def build(out: Path, sources: Mapping[str, Path], root: Path = ROOT) -> tuple[di
         "jenkins": {key: build_record.get(key, "") for key in ("job_name", "build_number", "build_url", "build_tag",
                                                                "git_sha", "triggered_by")},
         "git_sha": plan["git_sha"], "release_branch": plan["release_branch"], "environment": plan["environment"],
+        "executor": plan.get("executor", "operator"),
+        "intent": plan.get("intent"), "rollback_baseline": plan.get("rollback_baseline"),
         "target_context": plan["kube_context"], "production_identity": plan["production_identity"],
-        "approval": {"triggered_by": plan["triggered_by"], "production_approved_by": plan["approved_by"]},
+        "approval": {"triggered_by": plan["triggered_by"], "production_approved_by": plan["approved_by"],
+                     "mode": plan.get("approval_mode")},
         "image_manifest_sha256": plan["image_manifest_sha256"],
         "units": unit_graph(plan),
         "verification": {
             "runtime_checks": checks_for(plan["units"]),
-            "requires": ["AGI_ENV whose CTX equals target_context", "PROMOTION_APPROVED=yes",
-                         "operator HEAD equals git_sha"],
+            "requires": REQUIRES.get(plan.get("executor", "operator"), REQUIRES["operator"]),
             "contracts": {path: sha256(root / path) for path in CONTRACTS},
         },
         "source_snapshot": {"source_sha": source.get("source_sha"), "bundle_sha256": source.get("bundle_sha256")}
@@ -161,8 +174,9 @@ def ci_problems(verdict: Any, sha: str, plan: Mapping[str, Any]) -> list[str]:
         problems.append("CI_NO_TESTS: no test case was executed")
     if cases.get("failures") or cases.get("errors"):
         problems.append(f"CI_FAILED_TESTS: failures {cases.get('failures')}, errors {cases.get('errors')}")
+    # run_ci records classify_failure() for every command: "NONE" is its success value, anything else a failure.
     failed = [item.get("stage") for item in verdict.get("executed") or []
-              if item.get("exit_code") != 0 or item.get("classification")]
+              if item.get("exit_code") != 0 or item.get("classification") not in (None, "", "NONE")]
     if failed:
         problems.append(f"CI_FAILED_COMMANDS: {failed}")
     released = {c for unit in plan.get("units") or [] for c in unit.get("components") or []}
@@ -248,7 +262,10 @@ def verify(directory: Path, expected_sha256: str, *, head_sha: str, production_c
         if value != sha:
             problems.append(f"SHA_MISMATCH: {label} is {value}, the handoff is {sha}")
     for name, image in (manifest.get("images") or {}).items():
-        if image.get("revision", manifest.get("git_sha")) != sha:
+        # An attested baseline image (explicit rollback) is not built from this SHA and never claims to be:
+        # verify_release_plan below requires it to be exactly the reviewed contract's baseline image.
+        attested = plan.get("rollback_baseline") and image.get("attested_baseline") == plan.get("rollback_baseline")
+        if not attested and image.get("revision", manifest.get("git_sha")) != sha:
             problems.append(f"SHA_MISMATCH: image {name} was built from {image.get('revision')}")
     if handoff.get("target_context") != production_context or plan.get("kube_context") != production_context:
         problems.append(f"WRONG_TARGET: approved context {handoff.get('target_context')}, operator uses {production_context}")
@@ -261,10 +278,21 @@ def verify(directory: Path, expected_sha256: str, *, head_sha: str, production_c
     except IdentityError as error:
         problems.append(f"WRONG_IDENTITY: {error}")
     approval = handoff.get("approval") or {}
-    if not approval.get("production_approved_by") or approval.get("production_approved_by") == approval.get("triggered_by"):
-        problems.append("APPROVAL: the production approver must exist and differ from the triggering user")
+    from scripts.ci.release_policy import approval_mode
+
+    try:
+        mode = approval_mode(str(handoff.get("release_branch", "")), str(approval.get("production_approved_by") or ""),
+                             str(approval.get("triggered_by") or ""))
+        if approval.get("mode") != mode or plan.get("approval_mode") != mode:
+            problems.append(f"APPROVAL: the recorded approval mode is not {mode}")
+    except ReleasePolicyError as error:
+        problems.append(f"APPROVAL: {error}")
     if handoff.get("units") != unit_graph(plan):
         problems.append("UNITS_MISMATCH: the handoff unit graph (kinds, dependencies, namespaces, digests) is not the plan's")
+    if handoff.get("executor") != plan.get("executor", "operator"):
+        problems.append("UNITS_MISMATCH: the handoff executor is not the plan's")
+    if (handoff.get("intent"), handoff.get("rollback_baseline")) != (plan.get("intent"), plan.get("rollback_baseline")):
+        problems.append("UNITS_MISMATCH: the handoff release intent is not the plan's")
     if handoff.get("release_branch") != plan.get("release_branch"):
         problems.append("UNITS_MISMATCH: the handoff release branch is not the plan's")
     problems += source_problems(key_values(directory / "source-metadata.txt"), sha, plan.get("release_branch", ""))
@@ -283,7 +311,8 @@ def verify(directory: Path, expected_sha256: str, *, head_sha: str, production_c
     try:
         catalog = load_catalog(root / "jenkins/catalog/components.json")
         units = load_release_units(root / "jenkins/catalog/release-units.json")
-        verify_release_plan(catalog, units, plan, head_sha=head_sha, manifest_path=directory / "image-manifest.json")
+        verify_release_plan(catalog, units, plan, head_sha=head_sha, manifest_path=directory / "image-manifest.json",
+                            root=root)
     except (CatalogError, ReleasePolicyError, OSError, ValueError) as error:
         problems.append(f"PLAN_REFUSED: {error}")
     return handoff, problems

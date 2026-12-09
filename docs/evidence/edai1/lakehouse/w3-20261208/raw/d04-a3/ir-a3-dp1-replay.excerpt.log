@@ -1,0 +1,5 @@
+# SANITIZED EXCERPT of ir-a3-dp1-replay.log (original sha256 eb5988f5bf1c26cd…, kept in the operator's evidence archive).
+# Only gate results, stage results, dry-run/submission status and errors are kept; local paths are replaced by <repo>, <home>, <staging>.
+2026-12-04 11:42:54,920 | INFO     | stage dp1 incremental complete: {}
+{"details": {}, "mode": "incremental", "output_versions": {}, "skipped": true, "source_versions": {"bronze.accounts_cdc": null, "bronze.balance_snapshots_cdc": null, "bronze.devices_cdc": null, "bronze.fraud_labels_cdc": 0, "bronze.login_events_cdc": null, "bronze.merchant_history_cdc": null, "bronze.merchants_cdc": null, "bronze.transactions_cdc": 0, "bronze.users_cdc": null}, "stage": "dp1"}
+Dataproc batch ir-a3-dp1-replay SUCCEEDED

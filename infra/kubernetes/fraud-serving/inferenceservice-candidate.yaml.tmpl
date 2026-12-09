@@ -1,10 +1,11 @@
 # Candidate arm of the ML A/B test, beside the unchanged fraud-detector. Same model
 # name and wire contract; the Fraud API tells the versions apart by endpoint and by
 # the model_version every response must carry. CANDIDATE_IMAGE must be a digest.
+# ISVC_NAME: fraud-detector-v2 (C7) or the P4 arms fraud-detector-rf / fraud-detector-hgb.
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
 metadata:
-  name: fraud-detector-v2
+  name: ${ISVC_NAME}
   namespace: fraud-serving
   annotations:
     serving.kserve.io/deploymentMode: Standard

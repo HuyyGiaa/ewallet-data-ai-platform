@@ -1,0 +1,38 @@
+# SANITIZED EXCERPT of 06-dp2b.log (original sha256 d47b19384c355300…, kept in the operator's evidence archive).
+# Only gate results, stage results, dry-run/submission status and errors are kept; local paths are replaced by <repo>, <home>, <staging>.
+2026-12-05 14:36:59,766 | INFO     | [gate dp2-silver-incremental] PASS transactions.non_empty actual=2 expected=row_count > 0
+2026-12-05 14:36:59,766 | INFO     | [gate dp2-silver-incremental] PASS transactions.required_columns_not_null actual=0 expected=0 NULL required rows
+2026-12-05 14:36:59,766 | INFO     | [gate dp2-silver-incremental] PASS transactions.duplicate_key actual=0 expected=0 duplicate key groups
+2026-12-05 14:36:59,766 | INFO     | [gate dp2-silver-incremental] PASS transactions.channel_not_null actual=0 expected=0 NULL channel rows
+2026-12-05 14:36:59,766 | INFO     | [gate dp2-silver-incremental] PASS transactions.valid_channel actual=0 expected=0 invalid transaction channel rows
+2026-12-05 14:36:59,767 | INFO     | [gate dp2-silver-incremental] PASS transactions.valid_currency actual=0 expected=0 non-VND transaction rows
+2026-12-05 14:36:59,767 | INFO     | [gate dp2-silver-incremental] PASS transactions.merchant_id_required_for_payment actual=0 expected=0 rows missing conditionally required values
+2026-12-05 14:36:59,767 | INFO     | [gate dp2-silver-incremental] PASS transactions.counterparty_account_id_required_for_transfer actual=0 expected=0 rows missing conditionally required values
+2026-12-05 14:36:59,767 | INFO     | [gate dp2-silver-incremental] PASS transactions.valid_amount actual=0 expected=0 rows with amount <= 0
+2026-12-05 14:36:59,767 | INFO     | [gate dp2-silver-incremental] PASS transactions.valid_balance actual=0 expected=0 negative balance rows
+2026-12-05 14:36:59,767 | INFO     | [gate dp2-silver-incremental] PASS transactions.valid_type actual=0 expected=0 invalid transaction types
+2026-12-05 14:36:59,767 | INFO     | [gate dp2-silver-incremental] PASS transactions.valid_status actual=0 expected=0 invalid transaction status rows
+2026-12-05 14:45:48,935 | INFO     | [gate dp2-silver-incremental] PASS accounts.user_id_exists_in_users actual=0 expected=0 orphan keys
+2026-12-05 14:45:48,935 | INFO     | [gate dp2-silver-incremental] PASS devices.user_id_exists_in_users actual=0 expected=0 orphan keys
+2026-12-05 14:45:48,935 | INFO     | [gate dp2-silver-incremental] PASS transactions.user_id_exists_in_users actual=0 expected=0 orphan keys
+2026-12-05 14:45:48,935 | INFO     | [gate dp2-silver-incremental] PASS transactions.account_id_exists_in_accounts actual=0 expected=0 orphan keys
+2026-12-05 14:45:48,935 | INFO     | [gate dp2-silver-incremental] PASS transactions.device_id_exists_in_devices actual=0 expected=0 orphan keys
+2026-12-05 14:45:48,935 | INFO     | [gate dp2-silver-incremental] PASS transactions.merchant_id_exists_in_merchants actual=0 expected=0 orphan keys
+2026-12-05 14:45:48,935 | INFO     | [gate dp2-silver-incremental] PASS transactions.counterparty_account_id_exists_in_accounts actual=0 expected=0 orphan keys
+2026-12-05 14:45:48,935 | INFO     | [gate dp2-silver-incremental] PASS balance_snapshots.account_id_exists_in_accounts actual=0 expected=0 orphan keys
+2026-12-05 14:45:48,936 | INFO     | [gate dp2-silver-incremental] PASS login_events.user_id_exists_in_users actual=0 expected=0 orphan keys
+2026-12-05 14:45:48,936 | INFO     | [gate dp2-silver-incremental] PASS login_events.device_id_exists_in_devices actual=0 expected=0 orphan keys
+2026-12-05 14:45:48,936 | INFO     | [gate dp2-silver-incremental] PASS fraud_labels.transaction_fk actual=0 expected=0 orphan label transaction IDs
+2026-12-05 14:45:48,936 | INFO     | [gate dp2-silver-incremental] FAIL fraud_labels.complete_transaction_coverage actual=2 expected=0 transactions without labels
+2026-12-05 14:45:48,936 | INFO     | [gate dp2-silver-incremental] FAIL fraud_labels.population_matches_transactions actual=labels=18600000,transactions=18600002 expected=fraud label rows equal Silver transaction rows
+2026-12-05 14:45:48,936 | INFO     | [gate dp2-silver-incremental] PASS fraud_labels.bronze_silver_population actual=bronze=18600000,silver=18600000 expected=Bronze and Silver fraud label row counts are equal
+2026-12-05 14:45:48,936 | INFO     | [gate dp2-silver-incremental] PASS merchant_history.schema actual=ok expected=columns snapshot_id string, merchant_id string, merchant_name string, category string, snapshot_ts timestamp, history_source string
+2026-12-05 14:45:48,936 | INFO     | [gate dp2-silver-incremental] PASS merchant_history.non_empty actual=checked expected=row_count > 0
+2026-12-05 14:45:48,936 | INFO     | [gate dp2-silver-incremental] PASS merchant_history.required_columns_not_null actual=0 expected=0 null snapshot_id, merchant_id or snapshot_ts
+2026-12-05 14:45:48,936 | INFO     | [gate dp2-silver-incremental] PASS merchant_history.unique_key(snapshot_id) actual=checked expected=snapshot_id is unique
+2026-12-05 14:45:48,936 | INFO     | [gate dp2-silver-incremental] PASS merchant_history.unique_key(merchant_id,snapshot_ts) actual=0 expected=one state per merchant and snapshot time
+2026-12-05 14:45:48,936 | INFO     | [gate dp2-silver-incremental] PASS merchant_history.synthetic_provenance actual=0 expected=every row has history_source = synthetic
+2026-12-05 14:45:48,936 | INFO     | [gate dp2-silver-incremental] PASS merchant_history.latest_snapshot_equals_merchants actual=0 expected=every merchant has history and its latest snapshot equals merchants
+    raise GateError(f"{gate}: {len(failed)} of {len(results)} rules failed: {names}")
+data_platform.processing.spark.lakehouse.gates.GateError: dp2-silver-incremental: 2 of 21 rules failed: fraud_labels.complete_transaction_coverage, fraud_labels.population_matches_transactions
+ERROR: (gcloud.dataproc.batches.submit.pyspark) Batch job is FAILED. Detail: Google Cloud Dataproc Agent reports job failure. If logs are available, they can be found at:

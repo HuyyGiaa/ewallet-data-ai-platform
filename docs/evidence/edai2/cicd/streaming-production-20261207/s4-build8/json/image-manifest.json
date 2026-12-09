@@ -1,0 +1,28 @@
+{
+  "builder": "gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36",
+  "git_sha": "b42bc50b3de3f41b462ba5358b2a3d12c5617271",
+  "images": {
+    "flink-block-a": {
+      "build_id": "3eff6602-a087-44b7-88eb-ecd29f182ca6",
+      "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:b48237a4e5eb21b80424c392aed6862678a38159e7840477b43e77d0d5649d1a",
+      "dockerfile": "infra/docker/flink-benchmark/Dockerfile",
+      "registry_readback": "VERIFIED",
+      "reused": false,
+      "revision": "b42bc50b3de3f41b462ba5358b2a3d12c5617271",
+      "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/b42bc50b3de3f41b462ba5358b2a3d12c5617271/flink-block-a.tar.gz#1796612831163231",
+      "source_sha256": "17ebf30862cff4c2c6448b9a5226d8b5d4f2f229eec5db8c036cdbb242282d75",
+      "target": null
+    },
+    "streaming-sinks": {
+      "build_id": "a29eed6b-0e93-4c59-8f96-9acfa2905dcc",
+      "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:bead0cfb143df6aa5d9581707462a54fd733869887c05a95d08e5525b03dd08e",
+      "dockerfile": "infra/docker/streaming-sinks/Dockerfile",
+      "registry_readback": "VERIFIED",
+      "reused": false,
+      "revision": "b42bc50b3de3f41b462ba5358b2a3d12c5617271",
+      "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/b42bc50b3de3f41b462ba5358b2a3d12c5617271/streaming-sinks.tar.gz#1796613091986661",
+      "source_sha256": "17ebf30862cff4c2c6448b9a5226d8b5d4f2f229eec5db8c036cdbb242282d75",
+      "target": null
+    }
+  }
+}

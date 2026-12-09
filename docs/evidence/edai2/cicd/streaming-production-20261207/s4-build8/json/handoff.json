@@ -1,0 +1,90 @@
+{
+  "approval": {
+    "mode": "SINGLE_OWNER",
+    "production_approved_by": "admin",
+    "triggered_by": "admin"
+  },
+  "artifacts": {
+    "ci-verdict.json": {
+      "path": "ci-verdict.json",
+      "sha256": "385af0843ec921bf195df67ce6618c038fb173c5525d90711ccb5c4e855fc668"
+    },
+    "image-manifest.json": {
+      "path": "image-manifest.json",
+      "sha256": "e42366986f56d5c4405679eb2683d1b1caea501e3b31431ffee26b3c84ece551"
+    },
+    "image-scan.json": {
+      "path": "image-scan.json",
+      "sha256": "af96f51f0bfa6956fc385f8dc5729cdf50682d5ff7e2f730ee816b9b304af87f"
+    },
+    "jenkins-build.txt": {
+      "path": "jenkins-build.txt",
+      "sha256": "b08cc2110c83c03ee6dcc19d92c20dd1133f56df7c152bb82f28b263cf8308c7"
+    },
+    "release-plan.json": {
+      "path": "release-plan.json",
+      "sha256": "6ea9f892bb1bc5a1744adcf3d0887ae9afe779dbb0e7335d4938d5af093e5d03"
+    },
+    "release-request.json": {
+      "path": "release-request.json",
+      "sha256": "eee1bd487b71c09abd2dbba896d45ba3ce0f9c39885d9b0c2d49be5975f17880"
+    },
+    "source-metadata.txt": {
+      "path": "source-metadata.txt",
+      "sha256": "fa9ab6f86ce24862d1f3bd1d9c6fc946b9714a125ec4a05e35d431884f837b2f"
+    }
+  },
+  "environment": "gke-cpu",
+  "executor": "jenkins",
+  "git_sha": "b42bc50b3de3f41b462ba5358b2a3d12c5617271",
+  "image_manifest_sha256": "e42366986f56d5c4405679eb2683d1b1caea501e3b31431ffee26b3c84ece551",
+  "intent": "NORMAL_FORWARD_RELEASE",
+  "jenkins": {
+    "build_number": "8",
+    "build_tag": "jenkins-edai2-cd-streaming-8",
+    "build_url": "http://jenkins.ewallet-ci.svc.cluster.local:8080/job/edai2-cd-streaming/8/",
+    "git_sha": "b42bc50b3de3f41b462ba5358b2a3d12c5617271",
+    "job_name": "edai2-cd-streaming",
+    "triggered_by": "admin"
+  },
+  "production_identity": "system:serviceaccount:ewallet-ci:ewallet-cicd-streaming-release",
+  "recovery": {
+    "command": "python -m scripts.ci.production_release recovery-plan --journal <journal>",
+    "journal": "<evidence>/transaction-journal.json"
+  },
+  "release_branch": "release/streaming",
+  "rollback_baseline": null,
+  "schema": 1,
+  "source_snapshot": {
+    "bundle_sha256": "35fe00ff209d276adc0a69def58e7c9b2c5ca5c2fcb31b41c77996d904eaccbd",
+    "source_sha": "b42bc50b3de3f41b462ba5358b2a3d12c5617271"
+  },
+  "status": "READY_FOR_OPERATOR_PROMOTION",
+  "target_context": "ewallet-cicd-streaming-release",
+  "trust": "sha256 integrity bound to the digest printed on the authenticated Jenkins console; not a signature",
+  "units": [
+    {
+      "depends_on": [],
+      "images": {
+        "flink-block-a": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:b48237a4e5eb21b80424c392aed6862678a38159e7840477b43e77d0d5649d1a",
+        "streaming-sinks": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:bead0cfb143df6aa5d9581707462a54fd733869887c05a95d08e5525b03dd08e"
+      },
+      "kind": "streaming-stateful",
+      "name": "streaming-production",
+      "target_namespace": "ml-platform"
+    }
+  ],
+  "verification": {
+    "contracts": {
+      "jenkins/catalog/release-units.json": "052d674a5b4f79cbbaac8e157b3528885eb0bd41b73178108f9f053cfbda0407",
+      "jenkins/cd/sandbox-candidate.contract.json": "29423e6095e6acd36844fe0f4c01adc04faf04df389f78501ff687237929d07e",
+      "jenkins/cd/streaming-production.contract.json": "4c4bec167e710be6999fbd3440bfe55945e3ceb41f8554145cb45981313c154d"
+    },
+    "requires": [
+      "the streaming release identity minted by Jenkins (TokenRequest) in context target_context",
+      "PROMOTION_APPROVED=yes",
+      "Jenkins workspace HEAD equals git_sha"
+    ],
+    "runtime_checks": []
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "aliases": {
+    "candidate": "1",
+    "challenger": "3",
+    "production": "5"
+  },
+  "arms": {
+    "hgb": {
+      "image_ids": [
+        "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/fraud-detector-predictor@sha256:bf71e124bec498faa1bff034d1b9fadba4e273577aa332df68011b6b92afb91e"
+      ],
+      "model_version_label": "5",
+      "name": "fraud-detector-hgb",
+      "ready": "True",
+      "restarts": [
+        0
+      ],
+      "spec_image": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/fraud-detector-predictor@sha256:bf71e124bec498faa1bff034d1b9fadba4e273577aa332df68011b6b92afb91e"
+    },
+    "rf": {
+      "image_ids": [
+        "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/fraud-detector-predictor@sha256:b7d1ee555fe964dd83b434a57b975a28b095d9aebee906d31e906ff67e38400f"
+      ],
+      "model_version_label": "4",
+      "name": "fraud-detector-rf",
+      "ready": "True",
+      "restarts": [
+        0
+      ],
+      "spec_image": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/fraud-detector-predictor@sha256:b7d1ee555fe964dd83b434a57b975a28b095d9aebee906d31e906ff67e38400f"
+    }
+  },
+  "classification": "PROMOTED",
+  "deployment": {
+    "env": {
+      "EWALLET_AB_CONFIG_PATH": "/etc/ewallet/ab/experiment.json",
+      "EWALLET_FEAST_REGISTRY": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/features/registries/rehearsal-5gb-v1/online/production-v1/registry.db",
+      "EWALLET_GIT_SHA": "5801bcf77eb8a83c9e4e5cbd6e22d520fd0512ec",
+      "EWALLET_KSERVE_BASE_URL": "http://fraud-detector-predictor.fraud-serving.svc.cluster.local",
+      "EWALLET_MODEL_NAME": "fraud-detector",
+      "EWALLET_MODEL_VERSION": "1",
+      "EWALLET_REDIS_CONNECTION_STRING": null
+    },
+    "generation": 38,
+    "image": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/fraud-api@sha256:6a69e413dbdcf565f4132ab65a586f8a1e3fd3970bea510d3f920bd6dd201838",
+    "ready": 1,
+    "replicas": 1,
+    "revision": "17"
+  },
+  "router": {
+    "arms": [
+      {
+        "base_url": "http://fraud-detector-hgb-predictor.fraud-serving.svc.cluster.local",
+        "model_version": "5",
+        "name": "hgb-champion",
+        "timeout_seconds": 2.0,
+        "weight": 100
+      },
+      {
+        "base_url": "http://fraud-detector-rf-predictor.fraud-serving.svc.cluster.local",
+        "model_version": "4",
+        "name": "rf-standby",
+        "timeout_seconds": 2.0,
+        "weight": 0
+      }
+    ],
+    "experiment_id": "fraud-production",
+    "model_name": "fraud-detector",
+    "salt": "p5-production-1",
+    "unit": "user_id"
+  }
+}

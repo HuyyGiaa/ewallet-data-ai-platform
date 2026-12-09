@@ -92,7 +92,7 @@ def locked(project: str) -> dict[str, str]:
 def pins(text: str) -> dict[str, str]:
     result = {}
     for line in text.splitlines():
-        match = re.match(r"^\s*([A-Za-z0-9_.\-\[\]]+)\s*==\s*([^\s;#,]+)", line)
+        match = re.match(r"^\s*([A-Za-z0-9_.\-]+(?:\[[A-Za-z0-9_.,\-]*\])?)\s*==\s*([^\s;#,]+)", line)
         if match:
             result[norm(match.group(1))] = match.group(2)
     return result

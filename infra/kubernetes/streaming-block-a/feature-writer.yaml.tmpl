@@ -6,8 +6,13 @@
 # Replicas: exactly 1. The writer also mirrors DP3 corrections to Redis
 # (OnlineCorrections, Feast skip_dedup write), which is only race-free while one
 # Pod owns every partition of the online topic; a second replica makes it skip
-# those passes (stat correction_passes_skipped). maxSurge 0 keeps one Pod during
-# a rollout. Offline idempotency is per partition (Delta app transaction
+# those passes (stat correction_passes_skipped). Strategy Recreate: Kubernetes
+# deletes the old Pod and waits until it has terminated (SIGTERM, final flush and
+# offset commit within the grace period) before it creates the new one. A
+# RollingUpdate with maxSurge 0 does not wait: a terminating Pod no longer counts,
+# so the old and the new writer could overlap for up to the grace period. The
+# production release (scripts/ci/streaming_release.py) refuses any other strategy.
+# Offline idempotency is per partition (Delta app transaction
 # "<group>/<topic>/<partition>"), so restarts replay safely.
 # Write authority: the writer only inserts absent (entity, event_timestamp) keys
 # into the canonical tables and mirrors the stored row to Redis; DP3 owns
@@ -44,8 +49,7 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    type: RollingUpdate
-    rollingUpdate: {maxUnavailable: 1, maxSurge: 0}
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/component: feature-writer

@@ -10,8 +10,8 @@ import unittest
 
 from scripts.ci.catalog import load_catalog
 from scripts.ci.release_policy import (
-    ReleasePolicyError, ReleaseRequest, build_release_plan, manifest_sha256, required_images, select_units,
-    verify_release_plan,
+    ReleasePolicyError, ReleaseRequest, approval_mode, build_release_plan, manifest_sha256, required_images,
+    select_units, verify_release_plan,
 )
 from scripts.ci.release_units import ReleaseUnitError, load_release_units
 
@@ -90,18 +90,108 @@ class ReleasePolicyTests(unittest.TestCase):
                          [(unit["name"], unit["images"]) for unit in plan["units"]])
         self.assertEqual("ewallet-cicd", plan["units"][0]["target_namespace"])
 
-    def test_streaming_release_needs_both_images(self) -> None:
-        request = self.request(branch="release/streaming", components=("streaming",))
-        plan = self.plan(request)
-        self.assertEqual({"flink-block-a", "streaming-sinks"}, set(plan["units"][0]["images"]))
+    def streaming(self, **changes: object) -> ReleaseRequest:
+        from scripts.ci import streaming_identity
+
+        values = dict(branch="release/streaming", components=("streaming",), stage="production",
+                      triggered_by="alice", owner_approval="bob", production_identity=streaming_identity.PRINCIPAL,
+                      kube_context=streaming_identity.CONTEXT)
+        values.update(changes)
+        return self.request(**values)
+
+    def test_streaming_rehearsal_is_the_image_smoke_and_production_needs_both_images(self) -> None:
+        rehearsal = self.plan(self.request(branch="release/streaming", components=("streaming",)))
+        self.assertEqual([("streaming-image-smoke", {"flink-block-a": reference("flink-block-a")})],
+                         [(unit["name"], unit["images"]) for unit in rehearsal["units"]])
+        self.assertEqual("ewallet-cicd", rehearsal["units"][0]["target_namespace"])
+        production = self.plan(self.streaming())
+        (unit,) = production["units"]
+        self.assertEqual(("streaming-production", "streaming-stateful", "ml-platform"),
+                         (unit["name"], unit["kind"], unit["target_namespace"]))
+        self.assertEqual({"flink-block-a", "streaming-sinks"}, set(unit["images"]))
+        self.assertEqual("jenkins", production["executor"])
         data = manifest()
         del data["images"]["streaming-sinks"]
         with self.assertRaisesRegex(ReleasePolicyError, "no immutable digest for \\['streaming-sinks'\\]"):
-            self.plan(request, data)
+            self.plan(self.streaming(), data)
+
+    def test_production_identities_are_pinned_to_the_group_executor(self) -> None:
+        from scripts.ci import streaming_identity
+
+        for changes in (dict(production_identity="system:serviceaccount:ewallet-ci:jenkins"),
+                        dict(production_identity="deployer"), dict(kube_context="gke-prod")):
+            with self.subTest(changes), self.assertRaisesRegex(ReleasePolicyError, "executed by Jenkins only as"):
+                self.plan(self.streaming(**changes))
+        # D1: the streaming identity never deploys an operator-executed (Agent/LLM) group.
+        request = self.request(stage="production", triggered_by="alice", owner_approval="bob",
+                               production_identity=streaming_identity.PRINCIPAL)
+        with self.assertRaisesRegex(ReleasePolicyError, "owner decision D1"):
+            self.plan(request)
+        operator = self.plan(self.request(stage="production", triggered_by="alice", owner_approval="bob",
+                                          production_identity="deployer"))
+        self.assertEqual("operator", operator["executor"])
+
+    def test_an_attested_baseline_rollback_targets_exactly_the_contract_pair(self) -> None:
+        from scripts.ci.release_policy import NORMAL, ROLLBACK, baseline_manifest
+
+        baseline = json.loads((ROOT / "jenkins/cd/streaming-production.contract.json").read_text())["baselines"][0]
+        request = self.streaming(rollback_baseline=baseline["id"])
+        data = baseline_manifest(UNITS, request)
+        self.assertEqual({name: ref for name, ref in baseline["images"].items()},
+                         {name: image["digest_ref"] for name, image in data["images"].items()})
+        # Never presented as built from the release SHA.
+        self.assertTrue(all(image["revision"] != SHA and image["attested_baseline"] == baseline["id"]
+                            for image in data["images"].values()))
+        plan = self.plan(request, data)
+        self.assertEqual((ROLLBACK, baseline["id"], "jenkins"), (plan["intent"], plan["rollback_baseline"],
+                                                                 plan["executor"]))
+        self.assertEqual(baseline["images"], plan["units"][0]["images"])
+        self.assertEqual(NORMAL, self.plan(self.streaming())["intent"])  # forward releases are unchanged
+        # The rehearsal smoke of the same request takes the attested Flink image too.
+        rehearsal = self.plan(self.request(branch="release/streaming", components=("streaming",),
+                                           rollback_baseline=baseline["id"]), data)
+        self.assertEqual({"flink-block-a": baseline["images"]["flink-block-a"]}, rehearsal["units"][0]["images"])
+
+    def test_the_rollback_exception_cannot_be_used_for_anything_else(self) -> None:
+        from scripts.ci.release_policy import baseline_manifest
+
+        baseline = json.loads((ROOT / "jenkins/cd/streaming-production.contract.json").read_text())["baselines"][0]
+        good = baseline_manifest(UNITS, self.streaming(rollback_baseline=baseline["id"]))
+
+        def altered(name: str, ref: str) -> dict:
+            data = copy.deepcopy(good)
+            data["images"][name]["digest_ref"] = ref
+            return data
+
+        incomplete = copy.deepcopy(good)
+        del incomplete["images"]["streaming-sinks"]
+        extra = copy.deepcopy(good)
+        extra["images"]["rag-ingestion"] = {"digest_ref": reference("rag-ingestion"), "revision": SHA}
+        cases = {
+            "unknown legacy image": (self.streaming(rollback_baseline="p0-unknown"), good),
+            "altered digest": (self.streaming(rollback_baseline=baseline["id"]),
+                               altered("flink-block-a", reference("flink-block-a"))),
+            "incomplete pair": (self.streaming(rollback_baseline=baseline["id"]), incomplete),
+            "an image beside the pair": (self.streaming(rollback_baseline=baseline["id"]), extra),
+            "abbreviated or free-form id": (self.streaming(rollback_baseline="sha256:01927998"), good),
+            # The forward release may not carry attested images, nor images of another revision.
+            "ordinary forward release": (self.streaming(), good),
+            "Agent/LLM group": (self.request(stage="production", triggered_by="alice", owner_approval="bob",
+                                             production_identity="deployer", rollback_baseline=baseline["id"]), good),
+            "missing approval": (self.streaming(rollback_baseline=baseline["id"], owner_approved=False), good),
+        }
+        for label, (request, data) in cases.items():
+            message = "owner approval" if label == "missing approval" else "BLOCKED_ROLLBACK_TARGET_UNVERIFIED"
+            with self.subTest(label), self.assertRaisesRegex(ReleasePolicyError, message):
+                self.plan(request, data)
+        with self.assertRaisesRegex(ReleasePolicyError, "BLOCKED_ROLLBACK_TARGET_UNVERIFIED"):
+            baseline_manifest(UNITS, self.request(branch="release/agent-fleet", rollback_baseline=baseline["id"]))
 
     def test_required_images_drive_the_build(self) -> None:
         names = select_units(UNITS, self.request(branch="release/streaming", components=("streaming",)), CATALOG)
-        self.assertEqual(["flink-block-a", "streaming-sinks"], required_images(UNITS, names))
+        self.assertEqual(["flink-block-a"], required_images(UNITS, names))
+        # The build covers the production unit too: the sinks image is built and scanned before approval.
+        self.assertEqual(["flink-block-a", "streaming-sinks"], required_images(UNITS, names, "release/streaming"))
         names = select_units(UNITS, self.request(branch="release/prompt-management",
                                                  components=("prompt-management",)), CATALOG)
         self.assertEqual([], required_images(UNITS, names))
@@ -135,6 +225,21 @@ class ReleasePolicyTests(unittest.TestCase):
                                  (dict(production_identity=""), "deployer identity")):
             with self.subTest(message=message), self.assertRaisesRegex(ReleasePolicyError, message):
                 self.plan(self.request(**{**base, **changes}))
+
+    def test_single_owner_approval_is_streaming_only_manual_and_recorded(self) -> None:
+        # Owner decision P2-C D1: the single owner may trigger and approve release/streaming; it is recorded as
+        # SINGLE_OWNER, never as a two-person approval, and an approver is still required.
+        self.assertEqual("TWO_PERSON", self.plan(self.streaming())["approval_mode"])
+        self.assertEqual("SINGLE_OWNER", self.plan(self.streaming(owner_approval="alice"))["approval_mode"])
+        for changes, message in ((dict(owner_approval="", owner_approved=False), "owner approval"),
+                                 (dict(triggered_by=""), "triggered")):
+            with self.subTest(message=message), self.assertRaisesRegex(ReleasePolicyError, message):
+                self.plan(self.streaming(**changes))
+        # Agent/LLM groups keep a distinct approver.
+        for branch in ("release/coordinator", "release/agent-fleet", "release/mcp-agents", "release/rag-pipeline"):
+            with self.subTest(branch=branch), self.assertRaisesRegex(ReleasePolicyError, "someone other"):
+                approval_mode(branch, "alice", "alice")
+        self.assertNotIn("approval_mode", self.plan(self.request(branch="release/streaming", components=("streaming",))))
 
     def test_production_fleet_release_runs_the_candidate_before_the_patch_promotion(self) -> None:
         request = self.request(branch="release/agent-fleet", stage="production", triggered_by="alice",
@@ -209,6 +314,32 @@ class VerifyPlanTests(unittest.TestCase):
         with self.assertRaisesRegex(ReleasePolicyError, "changed after the plan"):
             self.verify(self.plan)
 
+    def test_a_rollback_plan_verifies_only_with_its_intent_and_baseline(self) -> None:
+        from scripts.ci import streaming_identity
+        from scripts.ci.release_policy import NORMAL, baseline_manifest
+
+        baseline = json.loads((ROOT / "jenkins/cd/streaming-production.contract.json").read_text())["baselines"][0]
+        request = ReleaseRequest(True, True, "bob", "release/streaming", SHA, SHA, "gke-cpu", streaming_identity.CONTEXT,
+                                 ("streaming",), str(self.manifest_path), "evidence", stage="production",
+                                 triggered_by="alice", production_identity=streaming_identity.PRINCIPAL,
+                                 rollback_baseline=baseline["id"])
+        self.manifest_path.write_text(json.dumps(baseline_manifest(UNITS, request)))
+        plan = build_release_plan(CATALOG, UNITS, request, json.loads(self.manifest_path.read_text()),
+                                  manifest_sha256(self.manifest_path))
+        self.verify(plan)
+        normal = copy.deepcopy(plan)
+        normal["intent"] = NORMAL
+        dropped = copy.deepcopy(plan)
+        del dropped["rollback_baseline"]
+        normal_without = copy.deepcopy(dropped)
+        normal_without["intent"] = NORMAL  # a forward plan over attested images: the manifest is refused
+        other = copy.deepcopy(plan)
+        other["rollback_baseline"] = "p0-unknown"
+        for label, tampered in (("intent", normal), ("dropped", dropped), ("forward", normal_without),
+                                ("other baseline", other)):
+            with self.subTest(label), self.assertRaises(ReleasePolicyError):
+                self.verify(tampered)
+
 
 class ReleaseUnitCatalogTests(unittest.TestCase):
     def load(self, mutate) -> None:  # type: ignore[no-untyped-def]
@@ -282,7 +413,7 @@ class ReleaseUnitCatalogTests(unittest.TestCase):
         for unit in UNITS.units.values():
             if unit.kind == "agent-staging":   # V2-P3A: the isolated staging namespace, never production
                 self.assertEqual("ewallet-agents-staging", unit.target_namespace, unit.name)
-            elif unit.stage == "rehearsal" and unit.kind not in {"streaming-verification", "registry-gate"}:
+            elif unit.stage == "rehearsal" and unit.kind != "registry-gate":
                 self.assertEqual("ewallet-cicd", unit.target_namespace, unit.name)
 
 

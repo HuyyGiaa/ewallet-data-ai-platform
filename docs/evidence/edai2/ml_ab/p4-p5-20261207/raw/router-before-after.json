@@ -1,0 +1,46 @@
+{
+  "before": {
+    "arms": [
+      {
+        "base_url": "http://fraud-detector-rf-predictor.fraud-serving.svc.cluster.local",
+        "model_version": "4",
+        "name": "rf-control",
+        "timeout_seconds": 2.0,
+        "weight": 100
+      },
+      {
+        "base_url": "http://fraud-detector-hgb-predictor.fraud-serving.svc.cluster.local",
+        "model_version": "5",
+        "name": "hgb-candidate",
+        "timeout_seconds": 2.0,
+        "weight": 0
+      }
+    ],
+    "experiment_id": "ml-ab-rf-hgb",
+    "model_name": "fraud-detector",
+    "salt": "p4-rf-hgb-1",
+    "unit": "user_id"
+  },
+  "final": {
+    "arms": [
+      {
+        "base_url": "http://fraud-detector-hgb-predictor.fraud-serving.svc.cluster.local",
+        "model_version": "5",
+        "name": "hgb-champion",
+        "timeout_seconds": 2.0,
+        "weight": 100
+      },
+      {
+        "base_url": "http://fraud-detector-rf-predictor.fraud-serving.svc.cluster.local",
+        "model_version": "4",
+        "name": "rf-standby",
+        "timeout_seconds": 2.0,
+        "weight": 0
+      }
+    ],
+    "experiment_id": "fraud-production",
+    "model_name": "fraud-detector",
+    "salt": "p5-production-1",
+    "unit": "user_id"
+  }
+}

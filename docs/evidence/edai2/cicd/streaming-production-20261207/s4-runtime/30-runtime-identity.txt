@@ -1,0 +1,33 @@
+2026-12-07T03:24:37Z
+== running pod imageIDs
+feature-writer-79db9d7975-t8fgm Running asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:bead0cfb143df6aa5d9581707462a54fd733869887c05a95d08e5525b03dd08e restarts=0
+feature-writer-79db9d7975-t8fgm                1/1   Running   0             7m26s
+streaming-flink-jobmanager-0                   1/1   Running   0             5m9s
+streaming-flink-taskmanager-77bffcfff8-c6fhm   1/1   Running   0             5m13s
+== compat jar in JM and TM
+## pod/streaming-flink-jobmanager-0
+8499054aa4e490ae94703b2be653af954db5193e277673f17886bd2e57d16c90  /opt/delta-flink-jars/scala-collection-compat_2.12-2.4.3.jar
+Version: 1.19.1, Commit ID: 5edb5a9
+## deploy/streaming-flink-taskmanager
+8499054aa4e490ae94703b2be653af954db5193e277673f17886bd2e57d16c90  /opt/delta-flink-jars/scala-collection-compat_2.12-2.4.3.jar
+Version: 1.19.1, Commit ID: 5edb5a9
+== receipt
+{"images": {"flink": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:b48237a4e5eb21b80424c392aed6862678a38159e7840477b43e77d0d5649d1a", "writer": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:bead0cfb143df6aa5d9581707462a54fd733869887c05a95d08e5525b03dd08e"}, "previous": {"flink": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:c1f94ce066a9837c114dbcc0bfd06017d912eeb6b8f8806286a7e87902a7ed44", "writer": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:725beaf24e86071ccb16c33d748033de7ebaaaf53882189e10e20d3898ab1102"}, "previous_baseline": null, "release_sha": "b42bc50b3de3f41b462ba5358b2a3d12c5617271"}
+== lease
+No resources found in ewallet-cicd namespace.
+== missing-class errors in JM/TM logs since release
+pod/streaming-flink-jobmanager-0 NoClassDefFound=1
+deploy/streaming-flink-taskmanager NoClassDefFound=0
+streaming-flink-jobmanager-0 asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:b48237a4e5eb21b80424c392aed6862678a38159e7840477b43e77d0d5649d1a restarts=0
+streaming-flink-taskmanager-77bffcfff8-c6fhm asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:b48237a4e5eb21b80424c392aed6862678a38159e7840477b43e77d0d5649d1a restarts=0
+== JM NoClassDef context
+176-2026-12-07 03:19:54,274 INFO  org.apache.pekko.remote.Remoting                             [] - Remoting started; listening on addresses :[pekko.tcp://flink@10.216.4.9:6123]
+177-2026-12-07 03:19:54,582 INFO  org.apache.flink.runtime.rpc.pekko.PekkoRpcServiceUtils      [] - Actor system started at pekko.tcp://flink@10.216.4.9:6123
+178-2026-12-07 03:19:54,659 INFO  org.apache.flink.runtime.security.token.DefaultDelegationTokenManager [] - Loading delegation token providers
+179:2026-12-07 03:19:54,663 INFO  org.apache.flink.runtime.security.token.hadoop.HadoopFSDelegationTokenProvider [] - Hadoop FS is not available (not packaged with this application): NoClassDefFoundError : "org/apache/hadoop/conf/Configuration".
+180-2026-12-07 03:19:54,664 INFO  org.apache.flink.runtime.security.token.DefaultDelegationTokenManager [] - Delegation token provider hadoopfs loaded and initialized
+181-2026-12-07 03:19:54,666 INFO  org.apache.flink.runtime.security.token.DefaultDelegationTokenManager [] - Delegation token provider hbase loaded and initialized
+182-2026-12-07 03:19:54,666 INFO  org.apache.flink.core.plugin.DefaultPluginManager            [] - Plugin loader with ID found, reusing it: metrics-slf4j
+183-2026-12-07 03:19:54,666 INFO  org.apache.flink.core.plugin.DefaultPluginManager            [] - Plugin loader with ID found, reusing it: metrics-graphite
+184-2026-12-07 03:19:54,666 INFO  org.apache.flink.core.plugin.DefaultPluginManager            [] - Plugin loader with ID found, reusing it: metrics-influx
+185-2026-12-07 03:19:54,667 INFO  org.apache.flink.core.plugin.DefaultPluginManager            [] - Plugin loader with ID found, reusing it: metrics-datadog

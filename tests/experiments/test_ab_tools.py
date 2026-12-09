@@ -92,3 +92,41 @@ def test_verification_keeps_rejection_counts():
     usable, statuses = verify([{"id": 1}, {"id": 2}], lambda e: (200, {}) if e["id"] == 1 else (424, {}))
     assert usable == [{"id": 1}]
     assert statuses == {"200": 1, "424": 1}
+
+
+def test_concurrent_prepare_keeps_input_order_and_outcomes():
+    from ops.experiments.fraud_entities import prepare
+
+    stamp = "2026-05-31T23:00:00Z"
+    full = {"user_behavior": stamp, "account_behavior": stamp, "device_behavior": stamp, "merchant_behavior": None}
+    entities = [{"user_id": f"u{i}", "merchant_id": None} for i in range(20)]
+    reader = lambda e: None if e["user_id"] == "u3" else ({**full, "user_behavior": None} if e["user_id"] == "u5" else full)
+    serial, serial_outcomes = prepare(entities, reader)
+    parallel, parallel_outcomes = prepare(entities, reader, workers=8)
+    assert parallel == serial and parallel_outcomes == serial_outcomes
+    assert parallel_outcomes == {"fitted": 18, "missing_view": 1, "preflight_failed": 1}
+    assert parallel[0]["event_timestamp"] == "2026-05-31T23:00:01Z"
+
+
+def test_oracle_value_equality_treats_null_only_as_null():
+    from ops.experiments.serving_oracle import same_value
+
+    assert same_value(None, None) and same_value(3, 3.0) and same_value(0.1 + 0.2, 0.3)
+    assert not same_value(None, 0) and not same_value(0, None) and not same_value(1.0, 1.001)
+
+
+def test_concurrent_traffic_keeps_order_users_and_stickiness():
+    entities = [{"user_id": f"u{i}", "transaction_id": f"t{i}"} for i in range(12)]
+
+    def send(payload):
+        arm = "b" if payload["user_id"] in ("u1", "u7") else "a"
+        return 200, {"experiment": {"assigned_arm": arm, "served_arm": arm, "fallback": False},
+                     "model_version": "1" if arm == "a" else "2", "fraud_probability": 0.1}
+
+    serial = run_traffic(send, entities, 3)
+    parallel = run_traffic(send, entities, 3, workers=4)
+    assert [(r["user_id"], r["served_arm"]) for r in parallel] == [(r["user_id"], r["served_arm"]) for r in serial]
+    summary = summarise(parallel, {"a": 90, "b": 10})
+    assert summary["total_requests"] == 36 and summary["unique_users"] == 12
+    assert summary["arms"]["b"]["requests"] == 6 and summary["arms"]["b"]["users"] == 2
+    assert summary["non_sticky_users"] == 0

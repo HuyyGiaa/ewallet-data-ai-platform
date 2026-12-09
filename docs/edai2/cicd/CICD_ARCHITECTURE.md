@@ -5,6 +5,14 @@ This document describes how EDAI-2 tests, builds, scans and releases its compone
 - the reasons behind the main design choices;
 - the boundary between what was exercised on the `ewallet-dev` GKE cluster and what exists only in source.
 
+It covers two stages of evidence that must not be confused.
+
+**Rehearsal acceptance (2026-11-20/21).** These builds ended in rehearsals and changed no production workload. They included the historical Block A streaming campaign of Streaming Build #3 (§9.5).
+
+**Streaming production releases (2026-12-06/07).** For `release/streaming` only, Jenkins also executes a stateful production release of the official streaming workloads (§10.2). It did so twice:
+- R1, Jenkins #7, the first deployment;
+- S4, Jenkins #8, a dependency hotfix.
+
 [CICD_OPERATIONS.md](CICD_OPERATIONS.md) explains how to run and troubleshoot the system. [CICD_RELEASE_EVIDENCE.md](CICD_RELEASE_EVIDENCE.md) reports the real executions.
 
 ## Contents
@@ -30,7 +38,9 @@ CI/CD V2 was rebuilt around one constraint: **a release must be traceable from a
 - **Release units** say what is deployed, how, and in which order ([release_units.py](../../../scripts/ci/release_units.py)). Changing a file can never deploy anything by itself.
 - **Jenkins does not use GitHub as its source.** Every job checks out a Git bundle baked into an image, so a release needs a deliberate snapshot rebuild and controller rollout (§3.2).
 - **Every gate fails closed.** A missing registry permission, a scanner error, an empty test run or a stale plan stops the release. None of them is skipped.
-- **Jenkins holds no production identity.** Its CD jobs end in rehearsals. Most run in dedicated namespaces (`ewallet-cicd` and the two Agent staging namespaces). The streaming campaign runs in the shared `ml-platform` namespace under a separate identity whose rights are broader than its task (§11.2). A production promotion is designed as an operator-run transaction on a verified Jenkins handoff (§10).
+- **Jenkins holds no general production identity.** Rehearsals run in dedicated namespaces (`ewallet-cicd` and the two Agent staging namespaces). The historical streaming campaign ran in the shared `ml-platform` namespace under a separate identity whose rights were broader than its task (§11.2). An Agent production promotion is an operator-run transaction on a verified Jenkins handoff (§10.1).
+- **One narrow, owner-approved exception.** For `release/streaming`, Jenkins runs the same production transaction itself, as a ServiceAccount that can patch three named workloads and exec into one named Pod. The exception covers nothing else (§10.2).
+- **Stateful workloads are released without losing state.** A Flink release stops each job with a savepoint, changes only the container image, and restores from exactly that savepoint. A change that would make the state unreadable is refused before anything is touched (§10.2).
 
 ## 2. System overview
 
@@ -51,18 +61,29 @@ flowchart LR
     scan --> disp["release_dispatch.py<br/>typed executors + Lease locks"]
     disp --> r1["ewallet-cicd<br/>bounded / RAG rehearsals"]
     disp --> r2["ewallet-agents-staging<br/>ewallet-sandbox-staging"]
-    disp --> r3["Block A campaign verify-cicd-*<br/>in namespace ml-platform"]
     disp --> r4["agentregistry<br/>read-only gate"]
+    disp --> pg{{"input: Production approval<br/>(SINGLE_OWNER on release/streaming)"}}
+    pg --> ho["release_handoff.py<br/>handoff sha256"]
+    ho --> sx["release_dispatch.py --jenkins<br/>identity ewallet-cicd-streaming-release"]
+    sx --> sr["streaming_release.py<br/>stop with savepoint, patch image, restore"]
+    sr --> prod["ml-platform (production)<br/>Flink JM StatefulSet + TM, feature-writer"]
+    ho -.->|"Agent groups"| op["operator: production_release.py<br/>(implemented, not executed)"]
     pipe -.->|archiveArtifacts| ev[("Jenkins archive<br/>evidence/ci/BUILD_TAG")]
 ```
 
-*Figure 1. CI/CD V2 components. Every arrow corresponds to code. The production path in §10 is not shown, because no build executed it.*
+*Figure 1. CI/CD V2 components. Every solid arrow corresponds to code that ran on the cluster:*
+- *the rehearsal paths in November;*
+- *the streaming production path in builds #7 and #8.*
+
+*The dashed operator path for the Agent groups is implemented but has never run. The historical Block A campaign target of Build #3 is described in §9.5. No current release unit uses it.*
 
 The controller runs on GKE in namespace `ewallet-ci`. Release workloads land in four kinds of targets:
 - the CD namespace `ewallet-cicd`;
 - the two Agent staging namespaces;
-- a per-build streaming campaign whose workloads run in the existing `ml-platform` namespace, under their own identity;
-- the Prompt Registry, which is only read.
+- the Prompt Registry, which is only read;
+- for `release/streaming` only, the production streaming workloads in `ml-platform`, released by Jenkins as `ewallet-cicd-streaming-release` (§10.2).
+
+Until the P2 change, a fifth target existed: a per-build Block A campaign in `ml-platform`. It ran once successfully, as Build #3, and was then replaced (§9.5).
 
 ## 3. Jenkins runtime and the immutable source snapshot
 
@@ -75,11 +96,11 @@ The controller is rendered from a single template, [jenkins.yaml](../../../infra
 
 The rendered Deployment has these properties:
 - **Single replica, `Recreate` strategy.** It uses one executor (`numExecutors: 1`) and the 32 GiB PVC `jenkins-home` for build history.
-- **Hardened pods.** Non-root user 1000, `readOnlyRootFilesystem`, all capabilities dropped, `RuntimeDefault` seccomp ([jenkins.yaml L164-L243](../../../infra/kubernetes/jenkins/jenkins.yaml#L164-L243)).
-- **No default service-account token.** `automountServiceAccountToken: false`. The controller receives a projected, one-hour token instead ([L259-L262](../../../infra/kubernetes/jenkins/jenkins.yaml#L259-L262)), used only for its namespace-scoped Roles.
-- **Restricted network.** A default-deny NetworkPolicy plus an allow-list: DNS, outbound HTTPS (TCP 443) to any address, and the GKE metadata endpoints for Workload Identity ([L282-L334](../../../infra/kubernetes/jenkins/jenkins.yaml#L282-L334)).
+- **Hardened pods.** Non-root user 1000, `readOnlyRootFilesystem`, all capabilities dropped, `RuntimeDefault` seccomp ([jenkins.yaml L163-L242](../../../infra/kubernetes/jenkins/jenkins.yaml#L163-L242)).
+- **No default service-account token.** `automountServiceAccountToken: false`. The controller receives a projected, one-hour token instead ([L258-L261](../../../infra/kubernetes/jenkins/jenkins.yaml#L258-L261)), used only for its namespace-scoped Roles.
+- **Restricted network.** A default-deny NetworkPolicy plus an allow-list: DNS, outbound HTTPS (TCP 443) to any address, and the GKE metadata endpoints for Workload Identity ([L281-L333](../../../infra/kubernetes/jenkins/jenkins.yaml#L281-L333)).
 
-Configuration as Code seeds the jobs with Job DSL ([L78-L140](../../../infra/kubernetes/jenkins/jenkins.yaml#L78-L140)). Each pipeline job is defined as follows:
+Configuration as Code seeds the jobs with Job DSL ([L78-L139](../../../infra/kubernetes/jenkins/jenkins.yaml#L78-L139)). Each pipeline job is defined as follows:
 - `cpsScm` checks out `/opt/ewallet-source/repository.bundle`, not a network remote.
 - `disableConcurrentBuilds()` is set, and log rotation keeps 10 builds.
 - A fixed parameter set applies. Release jobs have no default SHA and `DEPLOY_APPROVED=false`.
@@ -95,7 +116,7 @@ Each Jenkinsfile is three lines: it loads [componentPipeline.groovy](../../../je
 
 ### 3.2 Why a Git bundle instead of a Git remote
 
-The jobs' SCM is a local Git bundle, so pipeline execution does not fetch source from GitHub and the configured SCM needs no GitHub credential. This is a source-of-truth decision, not network isolation: the controller's NetworkPolicy allows outbound HTTPS to any address ([jenkins.yaml L321-L325](../../../infra/kubernetes/jenkins/jenkins.yaml#L321-L325)), so the configuration does not block GitHub at the network level.
+The jobs' SCM is a local Git bundle, so pipeline execution does not fetch source from GitHub and the configured SCM needs no GitHub credential. This is a source-of-truth decision, not network isolation: the controller's NetworkPolicy allows outbound HTTPS to any address ([jenkins.yaml L320-L324](../../../infra/kubernetes/jenkins/jenkins.yaml#L320-L324)), so the configuration does not block GitHub at the network level.
 
 [source_snapshot.py](../../../scripts/ci/source_snapshot.py) builds the bundle in a throw-away bare clone ([`build`, L82](../../../scripts/ci/source_snapshot.py#L82)). The bundle contains:
 - `release/<group>` for every group in [release-units.json](../../../jenkins/catalog/release-units.json), at the reviewed SHA;
@@ -105,7 +126,7 @@ The jobs' SCM is a local Git bundle, so pipeline execution does not fetch source
 
 The output is the bundle plus a `source-metadata.txt` that records every ref and the bundle's sha256. [`verify`](../../../scripts/ci/source_snapshot.py#L112) re-reads the bundle with git alone.
 
-The bundle is copied into a `busybox`-based image ([Dockerfile](../../../infra/docker/jenkins-source-snapshot/Dockerfile)). The controller's init container refuses to start Jenkins unless the bundle's sha256 equals the recorded value ([jenkins.yaml L174-L184](../../../infra/kubernetes/jenkins/jenkins.yaml#L174-L184)).
+The bundle is copied into a `busybox`-based image ([Dockerfile](../../../infra/docker/jenkins-source-snapshot/Dockerfile)). The controller's init container refuses to start Jenkins unless the bundle's sha256 equals the recorded value ([jenkins.yaml L173-L183](../../../infra/kubernetes/jenkins/jenkins.yaml#L173-L183)).
 
 As a result, a branch pushed to GitHub changes nothing for the Jenkins jobs. A new release SHA requires:
 - a new bundle;
@@ -134,20 +155,24 @@ flowchart TD
     I --> J["Rehearse release units"]
     J --> P{"PROMOTE_TO_PRODUCTION?"}
     P -- no --> Q["archive evidence"]
-    P -- yes --> R{{"Production approval<br/>(approver != trigger)"}}
-    R --> S["Prepare operator handoff<br/>READY_FOR_OPERATOR_PROMOTION"]
-    S --> Q
+    P -- yes --> R{{"Production approval<br/>(approver != trigger;<br/>SINGLE_OWNER on release/streaming)"}}
+    R --> S["Prepare production handoff<br/>(plan + handoff sha256)"]
+    S --> T{"group executor?"}
+    T -- operator --> U["READY_FOR_OPERATOR_PROMOTION"]
+    T -- "jenkins (release/streaming)" --> V["Execute streaming production release<br/>RELEASE_COMPLETE or failure state"]
+    U --> Q
+    V --> Q
 ```
 
-*Figure 2. Stage order and gates of the shared pipeline ([L45-L241](../../../jenkins/pipeline/componentPipeline.groovy#L45-L241)).*
+*Figure 2. Stage order and gates of the shared pipeline ([L45-L277](../../../jenkins/pipeline/componentPipeline.groovy#L45-L277)). For an attested baseline rollback, `ROLLBACK_BASELINE` replaces the Cloud Build stage with `Attested baseline images` ([L137-L168](../../../jenkins/pipeline/componentPipeline.groovy#L137-L168)); that path has not been run.*
 
 Five properties matter for the rest of this document:
 
 - **A release refuses anything but a CI PASS** ([L112-L115](../../../jenkins/pipeline/componentPipeline.groovy#L112-L115)). `NOT_APPLICABLE` means no test ran, so it is refused too.
 - **The approval is a Jenkins `input` step** with `submitterParameter`. The approver's id flows into the release request ([L116-L123](../../../jenkins/pipeline/componentPipeline.groovy#L116-L123)).
 - **Release-branch verification** compares `refs/remotes/origin/release/<group>` inside the bundle with `EXPECTED_GIT_SHA` ([L125-L134](../../../jenkins/pipeline/componentPipeline.groovy#L125-L134)).
-- **Evidence is always archived.** The `finally` block records JUnit and archives `evidence/ci/<BUILD_TAG>/**` with fingerprints, even on failure ([L244-L248](../../../jenkins/pipeline/componentPipeline.groovy#L244-L248)). Empty JUnit is tolerated only when CI decided nothing needed testing.
-- **The whole pipeline runs under a 90-minute timeout**, which includes the time an approval waits.
+- **Evidence is always archived.** The `finally` block records JUnit and archives `evidence/ci/<BUILD_TAG>/**` with fingerprints, even on failure ([L279-L283](../../../jenkins/pipeline/componentPipeline.groovy#L279-L283)). Empty JUnit is tolerated only when CI decided nothing needed testing.
+- **The whole pipeline runs under a 90-minute timeout**, which includes the time an approval waits. Builds #7 and #8 each took under an hour, with component CI the largest part (33–38 min).
 
 ## 5. Continuous integration
 
@@ -251,52 +276,55 @@ The images released in this campaign carry these exceptions, **all expiring on 2
 
 A `PASS` for these two images therefore means **no unexcepted fixable HIGH or CRITICAL finding**, not "no known vulnerabilities". The other released images (`mcp-tools`, `g3-byo-coordinator`, `streaming-sinks`) passed with no excepted findings.
 
+The gate also blocked a real release. P1 had added a delta-flink jar set for the CDC landing job, and in Streaming Build #5 it produced 45 HIGH or CRITICAL findings in `flink-block-a`. The release stopped before any rehearsal. The dependencies were upgraded (`65c13c10`) rather than excepted. The production `flink-block-a` images of R1 and S4 pass with the same nine reviewed exceptions as the table above, and with no other finding ([CICD_RELEASE_EVIDENCE.md §11](CICD_RELEASE_EVIDENCE.md#11-failure-history)).
+
 ## 8. Release orchestration
 
 ### 8.1 Request, plan, verification
 
 After the gate, three steps turn the approved scope into an executable plan:
 
-1. [release_request.py](../../../scripts/ci/release_request.py#L20-L44) writes the request. It contains the components from the scope (restricted to the job profile), the approver, the triggering user, the branch, the SHA, the environment and the context. The stage is `rehearsal` unless the production gate set it.
-2. [release_policy.py](../../../scripts/ci/release_policy.py) runs twice. Its `images` mode lists the images the selected units need, which is all Cloud Build is allowed to build. Its `build` mode creates the plan ([L144-L173](../../../scripts/ci/release_policy.py#L144-L173)). The plan:
-   - selects the group's units from `release/<group>` ([`select_units`](../../../scripts/ci/release_policy.py#L119-L138)); an unknown branch is an error;
+1. [release_request.py](../../../scripts/ci/release_request.py#L21-L48) writes the request. It contains the components from the scope (restricted to the job profile), the approver, the triggering user, the branch, the SHA, the environment and the context. The stage is `rehearsal` unless the production gate set it.
+2. [release_policy.py](../../../scripts/ci/release_policy.py) runs twice. Its `images` mode lists the images the selected units need, which is all Cloud Build is allowed to build. Its `build` mode creates the plan ([L252-L291](../../../scripts/ci/release_policy.py#L252-L291)). The plan:
+   - selects the group's units from `release/<group>` ([`select_units`](../../../scripts/ci/release_policy.py#L224-L244)); an unknown branch is an error;
    - requires at least one changed component of the group;
    - pins every image by digest and requires it to be built from the release SHA;
    - records the manifest's sha256;
    - orders units by `depends_on`.
-3. [release_dispatch.py](../../../scripts/ci/release_dispatch.py) re-verifies the plan against the catalog, the units, the checked-out SHA and the manifest bytes ([`verify_release_plan`](../../../scripts/ci/release_policy.py#L175-L237)) before running anything.
+3. [release_dispatch.py](../../../scripts/ci/release_dispatch.py) re-verifies the plan against the catalog, the units, the checked-out SHA and the manifest bytes ([`verify_release_plan`](../../../scripts/ci/release_policy.py#L292-L371)) before running anything.
 
 ### 8.2 Typed executors and locks
 
-The executor is chosen from the unit's `kind`, never from a path in the plan ([`commands_for`, L60-L86](../../../scripts/ci/release_dispatch.py#L60-L86)). An edited plan therefore cannot reach an arbitrary script.
+The executor is chosen from the unit's `kind`, never from a path in the plan ([`commands_for`, L62-L78](../../../scripts/ci/release_dispatch.py#L62-L78)). An edited plan therefore cannot reach an arbitrary script.
 
-[`dispatch_rehearsal`](../../../scripts/ci/release_dispatch.py#L99-L156) runs the units in order under their locks and stops at the first failure. Units that did not run are listed in `not_run`. The release verdict always states `stage`, `production_changed` and the locks held.
+[`dispatch_rehearsal`](../../../scripts/ci/release_dispatch.py#L84-L122) runs the units in order under their locks and stops at the first failure. Units that did not run are listed in `not_run`. The release verdict always states `stage`, `production_changed` and the locks held.
 
 Locks are Kubernetes Leases in `ewallet-cicd` ([release_lock.py](../../../scripts/ci/release_lock.py)):
 - created with POST, so an existing lock returns 409 and is never overwritten;
 - deleted only at the exact resourceVersion the holder created;
 - acquired in sorted order, so two releases with overlapping locks cannot deadlock ([`hold`, L216](../../../scripts/ci/release_lock.py#L216)).
 
-The real builds held `prompt-registry`, `cicd-agent-platform`, `cicd-rag-pipeline`, `agent-staging` and `block-a-verification`.
+The rehearsal builds held `prompt-registry`, `cicd-agent-platform`, `cicd-rag-pipeline`, `agent-staging` and `block-a-verification`. The streaming production releases held `cicd-streaming` for the image smoke and `streaming-production` for the stateful release.
 
 ### 8.3 Release units
 
-[release-units.json](../../../jenkins/catalog/release-units.json) defines 11 units in 7 groups. Status uses the evidence levels of this report: *runtime observed* means a real Jenkins build on `ewallet-dev` executed the unit.
+[release-units.json](../../../jenkins/catalog/release-units.json) defines 12 units in 7 groups. Status uses the evidence levels of this report: *runtime observed* means a real Jenkins build on `ewallet-dev` executed the unit.
 
 | Kind | Units | Stage | Executor | Status |
 |---|---|---|---|---|
 | `registry-gate` | `prompt-registry-gate` | rehearsal | [registry_gate.py](../../../scripts/ci/registry_gate.py) | Runtime observed |
-| `bounded-rehearsal` | `mcp-servers`, `agent-fleet`, `coordinator` | rehearsal | [bounded_cd.py](../../../scripts/ci/bounded_cd.py) | Runtime observed |
+| `bounded-rehearsal` | `mcp-servers`, `agent-fleet`, `coordinator`, `streaming-image-smoke` | rehearsal | [bounded_cd.py](../../../scripts/ci/bounded_cd.py) | Runtime observed (`streaming-image-smoke` in streaming #7 and #8) |
 | `rag-rehearsal` | `rag-pipeline` | rehearsal | [rag_pipeline.sh](../../../scripts/ci/deploy/rag_pipeline.sh) | Runtime observed |
 | `agent-staging` | `agent-staging` | rehearsal | [agent_staging.py](../../../scripts/ci/agent_staging.py) | Runtime observed |
-| `streaming-verification` | `streaming-block-a` | rehearsal | [bounded_cd.py](../../../scripts/ci/bounded_cd.py) (image smoke) + [streaming_verify.py](../../../scripts/ci/streaming_verify.py) | Runtime observed |
+| `streaming-stateful` | `streaming-production` | production (executed by Jenkins) | [streaming_release.py](../../../scripts/ci/streaming_release.py) inside [production_release.py](../../../scripts/ci/production_release.py) | Runtime observed: streaming #7 (R1) and #8 (S4), both `RELEASE_COMPLETE` |
 | `sandbox-candidate` | `agent-fleet-candidate` | production | [sandbox_candidate.py](../../../scripts/ci/sandbox_candidate.py) | Implemented, not executed |
 | `helm-image-promotion` | `mcp-servers-production`, `coordinator-production` | production | [promote.py](../../../scripts/ci/promote.py) | Implemented, not executed |
 | `fleet-image-promotion` | `agent-fleet-production` | production | [fleet_promote.py](../../../scripts/ci/fleet_promote.py) | Implemented, not executed |
+| *(removed)* `streaming-verification` | *(removed)* `streaming-block-a` | rehearsal | [streaming_verify.py](../../../scripts/ci/streaming_verify.py) | Historical: runtime observed in Streaming Build #3 only (§9.5) |
 
 ## 9. Rehearsal mechanisms
 
-The five rehearsal kinds prove different things. Their limits are part of the design.
+The rehearsal kinds prove different things. Their limits are part of the design. §9.5 is kept as a historical description: its kind no longer exists in the catalog.
 
 ### 9.1 `registry-gate`: Prompt Management
 
@@ -364,7 +392,13 @@ Nothing falls back to production. Two staging dependencies are operator-applied 
 
 ### 9.5 `streaming-verification`: Block A on GKE
 
-This kind runs two commands ([release_dispatch.py L76-L84](../../../scripts/ci/release_dispatch.py#L76-L84)):
+**Historical.** This kind was the streaming rehearsal of the November campaign, and Streaming Build #3 (`e73e85a3`) is its only successful run. The P2 change replaced it in [release-units.json](../../../jenkins/catalog/release-units.json) with two units:
+- `streaming-image-smoke`, a bounded rehearsal in `ewallet-cicd`;
+- `streaming-production`, the stateful production release (§10.2).
+
+`streaming_verify.py` and `block_a_cloud.sh` remain in the repository, but no release unit invokes them. The description below records how Build #3 worked. It does not describe the current production streaming workloads.
+
+This kind ran two commands, dispatched by `release_dispatch.py` as it was at `e73e85a3` (that branch was removed by the P2 change):
 
 1. **Image smoke** in `ewallet-cicd` ([streaming.contract.json](../../../jenkins/cd/streaming.contract.json)). It runs Block A's event semantics on a deterministic scenario and builds the real Flink job far enough to prove that watermarks follow event time. It does not start a Flink cluster.
 2. **A full campaign.** [streaming_verify.py](../../../scripts/ci/streaming_verify.py) drives the reviewed Block A operator [block_a_cloud.sh](../../../scripts/streaming/block_a_cloud.sh) in a fixed order ([`plan_steps`, L128](../../../scripts/ci/streaming_verify.py#L128)): render, preflight, registry apply, deploy, run, collect, cleanup.
@@ -401,24 +435,130 @@ Cleanup deletes, in `ml-platform`, only the Jobs, Deployments, Services and Conf
 
 ## 10. The production boundary
 
-Jenkins holds no production identity (owner decision D1). With `PROMOTE_TO_PRODUCTION=true`, a second `input` must be approved by someone other than the triggering user ([componentPipeline.groovy L197-L208](../../../jenkins/pipeline/componentPipeline.groovy#L197-L208)). Jenkins then:
-1. builds a production plan;
-2. archives a handoff directory ([release_handoff.py](../../../scripts/ci/release_handoff.py#L71-L129)) that binds the plan, manifest, CI and scan verdicts, build record and source metadata to a sha256 printed on the console;
-3. ends with `READY_FOR_OPERATOR_PROMOTION`.
+With `PROMOTE_TO_PRODUCTION=true`, a passing rehearsal is followed by a second Jenkins `input`, the production approval ([componentPipeline.groovy L205-L219](../../../jenkins/pipeline/componentPipeline.groovy#L205-L219)). Who may answer it depends on the group:
+- **Agent groups:** someone other than the user who triggered the build.
+- **`release/streaming`:** by owner decision, the triggering owner may answer it too. [release_policy.py](../../../scripts/ci/release_policy.py#L191-L201) then records the approval mode as `SINGLE_OWNER`, never as two-person. The prompt itself reads `SINGLE-OWNER approval (not two-person)`.
 
-The operator verifies the handoff ([`verify`](../../../scripts/ci/release_handoff.py#L209)) and runs [production_release.py](../../../scripts/ci/production_release.py#L261) with their own identity. The transaction:
-- runs `sandbox-candidate` (create, verify, always delete), then `helm-image-promotion`, then `fleet-image-promotion`;
+Jenkins then builds a production plan and archives a handoff directory ([release_handoff.py `build`](../../../scripts/ci/release_handoff.py#L82)). The handoff binds these records to one sha256, which is printed on the console:
+- the plan and the manifest;
+- the CI and scan verdicts;
+- the build record and the source metadata.
+
+What happens next depends on the group's `executor` in [release-units.json](../../../jenkins/catalog/release-units.json):
+
+| Executor | Groups | Who runs the production transaction | Runtime status |
+|---|---|---|---|
+| `operator` (default) | Agent groups | The operator, with their own identity, after verifying the handoff (§10.1) | Implemented, not executed |
+| `jenkins` | `release/streaming` only | Jenkins, as the restricted identity `ewallet-cicd-streaming-release` (§10.2) | Executed by streaming #7 (R1) and #8 (S4) |
+
+Both paths run the same transaction, [production_release.py](../../../scripts/ci/production_release.py#L310). The transaction:
 - takes a lock checkpoint and writes a durable journal entry before each mutation;
+- verifies the runtime;
+- ends in one of these states: `RELEASE_COMPLETE`, `FAILED_NOTHING_CHANGED`, `FAILED_ROLLED_BACK`, `ROLLBACK_FAILED` or `RECOVERY_REQUIRED` ([L33-L42](../../../scripts/ci/production_release.py#L33-L42)).
+
+### 10.1 Operator promotion (Agent groups)
+
+Jenkins ends with `READY_FOR_OPERATOR_PROMOTION`. The operator verifies the handoff ([`verify`](../../../scripts/ci/release_handoff.py#L223)) and runs the transaction with their own identity. For the Agent units the transaction:
+- runs `sandbox-candidate` (create, verify, always delete), then `helm-image-promotion`, then `fleet-image-promotion`;
 - uses `helm upgrade --atomic`, with a [release_state.py](../../../scripts/ci/release_state.py) check that the change touches only image identity;
 - applies a guarded JSON patch for the non-Helm SandboxAgents;
-- verifies the runtime;
 - rolls back in reverse order on failure.
 
-**None of this ran in the evaluated builds.** All six successful CD builds set `PROMOTE_TO_PRODUCTION=false`, and every release verdict reports `production_changed: false`. The production transaction, its rollback and its recovery plan are implemented and unit-tested only. They are not runtime-verified.
+**None of this has run.** The evaluated Agent CD builds all set `PROMOTE_TO_PRODUCTION=false`, and every verdict reports `production_changed: false`. The Agent production transaction, its rollback and its recovery plan are implemented and unit-tested only.
 
-This section describes the **release-path** boundary: the only designed route to production is the operator workflow above. It is not a complete **permission** boundary. The streaming identity holds namespace-wide `pods/exec` in `ml-platform`, where production-serving workloads also run (§11.2). Its RBAC therefore does not by itself prevent every possible production change.
+### 10.2 The Jenkins-executed streaming release
 
-`production_changed: false` is what the evaluated rehearsals recorded about their own actions. It is not an independent proof that no production change was possible.
+**Why Jenkins executes it.** The streaming release has to stop and resubmit Flink jobs through the Flink CLI inside the JobManager, because the REST port admits no network peer (§11.3). It must also read Kafka offsets before and after. A manual operator run would repeat these steps by hand at every release. The owner therefore allowed one exception to D1: Jenkins may run the streaming transaction, but only as a dedicated identity that can do nothing else.
+
+**The identity.**
+- [streaming_identity.py](../../../scripts/ci/streaming_identity.py#L53-L73) runs only on the controller. It requests a one-hour token for `ewallet-ci/ewallet-cicd-streaming-release` and writes a private kubeconfig (mode 0600) outside the archived evidence.
+- The dispatcher's `--jenkins` mode ([release_dispatch.py L141-L163](../../../scripts/ci/release_dispatch.py#L141-L163)) refuses three things: any group whose executor is not `jenkins`, any other context, and any other principal. Before acting, it verifies the handoff the same way an operator would.
+- The Role grants are listed in [streaming-release.proposed.yaml](../../../infra/kubernetes/jenkins/rbac/streaming-release.proposed.yaml). Every grant uses exact `resourceNames`:
+  - `get`/`patch` on `statefulset/streaming-flink-jobmanager`;
+  - `get`/`patch` on `deployment/streaming-flink-taskmanager` and `deployment/feature-writer`;
+  - `get` on Pod `streaming-flink-jobmanager-0`;
+  - `pods/exec` into that one Pod;
+  - Leases in `ewallet-cicd`.
+- Nothing else is granted: no Secrets, no ConfigMaps, no Pod creation, no other namespace.
+
+Exec can be limited to one Pod only because the JobManager is a one-replica StatefulSet with the stable Pod name `-0` ([streaming-jobmanager-statefulset.proposed.yaml](../../../infra/kubernetes/streaming-block-a/streaming-jobmanager-statefulset.proposed.yaml)). With a Deployment, the Pod name is random and only a namespace-wide grant would work. Before any mutation, the executor asks the API server whether the identity could exec into another Pod, list Pods, read Secrets or create Jobs. If any answer is yes, it refuses to run ([`DENIED_PROBES`, L132-L134](../../../scripts/ci/streaming_release.py#L132-L134)).
+
+The two RBAC files still carry their original "proposal" header. They were applied with owner approval before R1. Both production builds logged `production identity verified: system:serviceaccount:ewallet-ci:ewallet-cicd-streaming-release` ([CICD_RELEASE_EVIDENCE.md Figure 29](CICD_RELEASE_EVIDENCE.md#93-r1-the-first-production-release-jenkins-7)).
+
+**Release classes: only image-only changes run.** Flink restores keyed state only if operator ids, state descriptors and serialization are unchanged. [state_contract.py](../../../data_platform/streaming/flink/state_contract.py#L39-L48) therefore reduces the state-relevant facts of nine source files to one fingerprint ([`fingerprint`, L179](../../../data_platform/streaming/flink/state_contract.py#L179)). The facts are:
+- uids, descriptors and topology functions;
+- key functions and consumer groups;
+- landing transaction ids and the Flink version.
+
+The executor computes the fingerprint for the running image (from its own files, read in the JobManager) and for the release checkout ([`_check_state`, L412](../../../scripts/ci/streaming_release.py#L412)). It then classifies the release ([L12-L22](../../../scripts/ci/streaming_release.py#L12-L22)):
+
+| Class | Change | Executor behaviour |
+|---|---|---|
+| C1 image-only | Same fingerprint and Flink version (`d553c512…`, 1.19.1 for R1 and S4) | Runs |
+| C2 state change | uid, descriptor, layout, topology, groups or writer idempotency ids | `BLOCKED_STATE_INCOMPATIBLE` before any mutation; a separate owner campaign |
+| C3 bootstrap or cutover | Start from empty state, offset reset, `--allowNonRestoredState` | Never |
+| C4 runtime configuration | ConfigMaps, resources, replicas | Not a release. Only the container image is patched, with a JSON patch that tests the object uid and the current image. |
+
+The executor accepts the running runtime only if one of two conditions holds:
+- its images match the last release receipt;
+- it is an *attested baseline*: a runtime not built by Jenkins, whose Cloud Build record and source archive the contract ties to both digests and the fingerprint ([streaming-production.contract.json](../../../jenkins/cd/streaming-production.contract.json)).
+
+Anything else is `BLOCKED_STATE_COMPATIBILITY_UNVERIFIED`.
+
+**The sequence** ([`run`, L919](../../../scripts/ci/streaming_release.py#L919); [`release_flink`, L746](../../../scripts/ci/streaming_release.py#L746)):
+
+```mermaid
+sequenceDiagram
+    participant X as streaming_release.py
+    participant K as Kubernetes API (ml-platform)
+    participant JM as JobManager Pod -0 (Flink CLI, Kafka admin)
+    X->>K: readback: images, receipt, RBAC denial probes
+    X->>JM: job identity, state fingerprint, committed offsets
+    Note over X: BLOCKED here changes nothing
+    X->>K: patch feature-writer image, wait for one member, backlog drained
+    X->>JM: stop feature job, then landing job, with savepoint (drain=false)
+    X->>JM: record output-topic boundary
+    X->>K: patch JobManager StatefulSet and TaskManager image (uid and image tested)
+    X->>K: wait for rollout and free TaskManager slots
+    X->>JM: submit feature job, then landing job, from exactly those savepoints
+    X->>JM: verify RUNNING, restored path, a checkpoint after restore, offsets >= pre-release
+    X->>K: verify running JobManager imageID = release digest
+    X->>K: write receipt annotation ewallet.io/streaming-release
+```
+
+*Figure 4. One streaming release. Each call goes through the restricted identity. The exit code of a command is never taken as proof: every step is confirmed by reading state back.*
+
+The design choices behind the sequence:
+- **No drain.** The jobs are stopped with `drain=false`. Draining would advance the watermark to +∞ and fire every pending event-time window, emitting premature feature snapshots.
+- **Only fresh savepoints.** The executor restores only from savepoints it has just taken, never an older one.
+- **Writer first.** The Feature Writer is released first because it holds no local state.
+- **The receipt.** It is written only after verification. It records the release SHA, the running and previous image pairs, and the baseline the previous runtime was attested as. The next release and any explicit rollback check their starting point against it.
+
+**Failure handling.** Flink state and the Delta and Redis writes are not one transaction, so the executor decides from what has already happened ([L59-L83](../../../scripts/ci/streaming_release.py#L59-L83)):
+
+| Failure point | Outcome |
+|---|---|
+| Before any mutation | `FAILED_NOTHING_CHANGED` |
+| Feature job stopped, landing stop failed | Restore the feature job; `ROLLED_BACK` |
+| New image failed before any external output (output topics still at the boundary, no landing checkpoint after the restore), including a rollout that never became ready | Previous images and the release savepoints; `ROLLED_BACK`, verified |
+| New image already produced output, or output cannot be measured | `RECOVERY_REQUIRED`, no further mutation |
+| Lock or identity cannot be proven | `RECOVERY_REQUIRED` |
+| A rollback step fails, or the JobManager Pod is not replaced | `ROLLBACK_FAILED` |
+
+`RECOVERY_REQUIRED` is deliberately not automated. `python -m scripts.ci.production_release recovery-plan --journal <file>` turns the journal into an owner procedure ([L246-L263](../../../scripts/ci/production_release.py#L246-L263)). The procedure:
+- lists the savepoints, image patches, submitted jobs and output boundary;
+- forbids restoring a pre-release savepoint over output the new image already wrote;
+- forbids `--allowNonRestoredState`, offset resets and bootstrap.
+
+**Explicit rollback** to an attested baseline is a separate release intent, `ATTESTED_BASELINE_ROLLBACK` (`ROLLBACK_BASELINE` parameter). The executor allows it only when the receipt names that baseline as the verified previous deployment. Neither the rollback nor a redeployment has been executed. After R1 and S4, the receipt's `previous_baseline` is `null`, so no attested baseline is currently a valid rollback target.
+
+### 10.3 What the boundary does and does not prove
+
+The boundary described here is a **release-path** boundary. For the Agent groups, the only designed route to production is the operator workflow. For streaming, it is the restricted Jenkins identity.
+
+It is not a complete **permission** boundary for the historical streaming rehearsal identity. `ewallet-cicd-streaming` still holds namespace-wide `pods/exec` in `ml-platform`, where production-serving workloads run (§11.2). No current release unit uses that identity.
+
+`production_changed: false` in the rehearsal verdicts is what those runs recorded about their own actions, not an independent proof that no change was possible. `production_changed: true` in the streaming verdicts of #7 and #8 was independently confirmed by reading back the running Pod image IDs ([CICD_RELEASE_EVIDENCE.md §9.6](CICD_RELEASE_EVIDENCE.md#96-production-runtime-after-s4)).
 
 ## 11. Identities, isolation and least privilege
 
@@ -428,14 +568,17 @@ This section describes the **release-path** boundary: the only designed route to
 |---|---|---|
 | `ewallet-ci/jenkins` (KSA) → `ewallet-jenkins` (GSA) | Controller, CI, Cloud Build submission, registry reads, rehearsals | Jobs, Deployments, ConfigMaps, pods and Leases in `ewallet-cicd`, with no Secret verbs; get/list/watch on pods and services in `ewallet-prompts` ([batch-b-isolated.yaml](../../../infra/kubernetes/jenkins/rbac/batch-b-isolated.yaml)); the Agent staging Roles in the two staging namespaces plus kagent port-forward ([agent-staging-cd.proposed.yaml](../../../infra/kubernetes/jenkins/rbac/agent-staging-cd.proposed.yaml)) |
 | `ewallet-cloudbuild` (GSA) | Builds and Trivy scans | Push to the approved Artifact Registry repository |
-| `ewallet-ci/ewallet-cicd-streaming` (KSA) | The streaming campaign only | Defined in [streaming-cd-identity.proposed.yaml](../../../infra/kubernetes/jenkins/rbac/streaming-cd-identity.proposed.yaml); see §11.2 |
+| `ewallet-ci/ewallet-cicd-streaming` (KSA) | The historical Block A campaign (Build #3); no current release unit | Defined in [streaming-cd-identity.proposed.yaml](../../../infra/kubernetes/jenkins/rbac/streaming-cd-identity.proposed.yaml); see §11.2 |
+| `ewallet-ci/ewallet-cicd-streaming-release` (KSA) | The streaming production release (`release/streaming`, builds #7 and #8) | Named workloads and one exec Pod in `ml-platform`, Leases in `ewallet-cicd` ([streaming-release.proposed.yaml](../../../infra/kubernetes/jenkins/rbac/streaming-release.proposed.yaml)); see §10.2 |
 | KSA `training` → GSA `ewallet-training` | Streaming sink writes to GCS | Two conditional bucket bindings (§11.2, B3) |
 
-Jenkins obtains the streaming identity by requesting a one-hour TokenRequest token for that one ServiceAccount ([streaming_identity.py](../../../scripts/ci/streaming_identity.py#L57)). The kubeconfig is written outside the archived evidence and removed after the unit. Without the identity, the unit is `BLOCKED`; it never falls back to the Jenkins identity.
+For Build #3, Jenkins obtained the historical campaign identity by requesting a one-hour TokenRequest token for that one ServiceAccount. The kubeconfig was written outside the archived evidence and removed after the unit. Without the identity, the unit was `BLOCKED`; it never fell back to the Jenkins identity. On the P2 branch, [streaming_identity.py](../../../scripts/ci/streaming_identity.py) applies the same pattern, but mints only `ewallet-cicd-streaming-release` (§10.2).
 
-The `.proposed.yaml` RBAC files for Agent staging and streaming were applied with owner approval before their runs. Their header comments still describe them as proposals.
+The `.proposed.yaml` RBAC files for Agent staging, the streaming campaign and the streaming release were applied with owner approval before their runs. The same applies to the JobManager StatefulSet. Their header comments still describe them as proposals.
 
 ### 11.2 Streaming prerequisites B1–B4
+
+These prerequisites belong to the historical Block A campaign of Build #3 (§9.5). The production release identity does not use them (§10.2).
 
 | | Prerequisite | Classification |
 |---|---|---|
@@ -468,11 +611,19 @@ Two hardening options exist, and neither is implemented:
 
 ## 12. Limitations
 
-- **Production promotion is not runtime-verified.** This covers the handoff, the transaction, `helm --atomic` promotion, the fleet patch, reverse rollback and journal recovery (§10).
+- **Agent production promotion is not runtime-verified.** This covers the operator handoff path, `helm --atomic` promotion, the fleet patch, reverse rollback and journal recovery (§10.1).
+- **The streaming production path is verified on its forward path only.** Builds #7 and #8 completed it (§10.2). These parts have not run:
+  - attested baseline rollback and redeployment (R2/R3);
+  - the `ROLLED_BACK` branches;
+  - `RECOVERY_REQUIRED` handling.
+
+  The `-sec1` baseline lacks the jar that S4 added, so it is not a safe rollback target for that defect.
+- **Single-owner production approval on `release/streaming`.** The gate is a recorded manual decision, not a two-person control.
 - **Rehearsals are bounded by design.** Bounded rehearsals check start-up, authentication and protocol behaviour, not business answers. The RAG rehearsal does not run the production Airflow DAG.
 - **Prompt runtime consumption is not proven.** The registry gate proves registry consistency only.
-- **Streaming verifies one small, deterministic campaign.** It ran with parallelism 1 and pod-local `file://` checkpoints, with no savepoint. Stateful upgrade of a long-running job, failover recovery and throughput were not tested.
+- **The historical streaming rehearsal verified one small, deterministic campaign.** It ran with parallelism 1 and pod-local `file://` checkpoints, with no savepoint. The production releases later exercised a stateful upgrade of the long-running jobs, with GCS savepoints. Failover recovery and throughput remain untested.
 - **Trivy exceptions expire on 2026-12-20** (§7). After that date the `rag-ingestion` and `flink-block-a` scans fail until the dependencies are upgraded or the exceptions are re-reviewed.
 - **Residual privileges remain.** The streaming SA holds namespace-wide `pods/exec` in `ml-platform`, alongside production-serving workloads (§11.2). The Agent staging Role's `get` on Secrets allows reading values in the two staging namespaces; those namespaces hold only staging credentials.
 - **Snapshot rebuilds are manual.** Every new release SHA needs a snapshot rebuild and a controller rollout, and an owner runs them ([CICD_OPERATIONS.md §2](CICD_OPERATIONS.md#2-preparing-a-release)).
+- **On-demand cluster.** `ewallet-dev` runs in owner-approved awake windows and sleeps at zero nodes in between. The streaming jobs are stopped with savepoints before each sleep and resumed manually after a wake. Neither Jenkins nor the streaming workloads are claimed to be available 24/7.
 - **Jenkins logic is validated in two layers.** Groovy is checked by parse and text-contract tests. CPS behaviour and Job DSL resolution are confirmed only by the real controller runs.

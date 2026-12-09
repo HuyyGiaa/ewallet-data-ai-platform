@@ -20,7 +20,9 @@ data:
   {{- if dig "mlPlatform" "podDiscovery" "enabled" false .Values.observabilityStack }}
   serving-keda.json: {{ .Files.Get "dashboards/serving-keda.json" | quote }}
   {{- end }}
-  {{- if .Values.modelExperiments.enabled }}
+  {{- /* The ML panels read the Fraud API router series, which exist whenever the ML
+  platform is scraped; the LLM/agent panels read the model-experiment series. */}}
+  {{- if or .Values.modelExperiments.enabled (dig "mlPlatform" "experimentApi" "enabled" false .Values.observabilityStack) }}
   ab-experiments.json: {{ .Files.Get "dashboards/ab-experiments.json" | quote }}
   {{- end }}
 {{- end }}

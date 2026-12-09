@@ -9,12 +9,18 @@ therefore reads each entity's stored view times through the value-free preflight
 ``event_timestamp`` just after the newest one. An entity whose views lie more than ten
 minutes apart cannot pass and is dropped; freshness itself is never relaxed. ``verify``
 then asks the deployed API once per entity. Every count is kept as evidence.
+
+Redis DB 0 holds the latest row per entity only, and only for the entities the last
+materialized window touched, so test-split entities are mostly absent (P3/P4 GKE,
+2026-12-07: 9 of 14,721 fitted). ``build-window`` draws each user's latest transaction
+inside that window from canonical Silver instead (needs the feast_prep env for DuckDB).
 """
 
 from __future__ import annotations
 
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -90,13 +96,20 @@ def fit_timestamp(
 
 
 def prepare(
-    entities: Iterable[Mapping[str, Any]], read_views: Callable[[Mapping[str, Any]], Mapping[str, str | None] | None]
+    entities: Iterable[Mapping[str, Any]],
+    read_views: Callable[[Mapping[str, Any]], Mapping[str, str | None] | None],
+    workers: int = 1,
 ) -> tuple[list[dict[str, Any]], Counter]:
-    """Fit every entity that the online store can serve inside the freshness policy."""
+    """Fit every entity that the online store can serve inside the freshness policy.
+
+    ``workers`` > 1 reads view times concurrently; the output keeps the input order.
+    """
+    entities = list(entities)
+    with ThreadPoolExecutor(max(1, workers)) as pool:
+        views_list = list(pool.map(read_views, entities))
     fitted: list[dict[str, Any]] = []
     outcomes: Counter = Counter()
-    for entity in entities:
-        views = read_views(entity)
+    for entity, views in zip(entities, views_list):
         if views is None:
             outcomes["preflight_failed"] += 1
             continue
@@ -105,6 +118,22 @@ def prepare(
         if row is not None:
             fitted.append(row)
     return fitted, outcomes
+
+
+def window_rows(transactions: Path, start: str, end: str) -> list[dict[str, Any]]:
+    """Each user's latest Silver transaction with ``start <= timestamp < end`` (read-only)."""
+    import duckdb
+
+    connection = duckdb.connect()
+    connection.sql("LOAD delta")
+    frame = connection.execute(
+        """select * exclude (rn) from (
+             select *, row_number() over (partition by user_id order by timestamp desc, transaction_id) rn
+             from delta_scan(?) where timestamp < cast(? as timestamptz))
+           where rn = 1 and timestamp >= cast(? as timestamptz) order by user_id""",
+        [str(transactions), end, start],
+    ).df()
+    return frame.astype(object).where(frame.notna(), None).to_dict("records")
 
 
 def views_reader(url: str) -> Callable[[Mapping[str, Any]], Mapping[str, str | None] | None]:
@@ -136,10 +165,17 @@ def main() -> int:
     build.add_argument("--limit", type=int, default=500)
     build.add_argument("--event-timestamp", default=DEFAULT_EVENT_TIMESTAMP)
     build.add_argument("--out", type=Path, required=True)
+    window = sub.add_parser("build-window")
+    window.add_argument("--transactions", type=Path, required=True, help="canonical silver/transactions Delta")
+    window.add_argument("--start", required=True)
+    window.add_argument("--end", required=True)
+    window.add_argument("--event-timestamp", default=DEFAULT_EVENT_TIMESTAMP)
+    window.add_argument("--out", type=Path, required=True)
     fit = sub.add_parser("prepare")
     fit.add_argument("--entities", type=Path, required=True)
     fit.add_argument("--feature-api", required=True, help="base URL of the Feature API")
     fit.add_argument("--out", type=Path, required=True)
+    fit.add_argument("--workers", type=int, default=1)
     check = sub.add_parser("verify")
     check.add_argument("--entities", type=Path, required=True)
     check.add_argument("--url", required=True)
@@ -154,9 +190,15 @@ def main() -> int:
         write_jsonl(args.out, rows)
         print(json.dumps({"entities": len(rows), "types": Counter(row["type"] for row in rows)}))
         return 0
+    if args.command == "build-window":
+        rows = entity_rows(window_rows(args.transactions, args.start, args.end), args.event_timestamp)
+        write_jsonl(args.out, rows)
+        print(json.dumps({"entities": len(rows), "types": Counter(row["type"] for row in rows)}))
+        return 0
     entities = [json.loads(line) for line in args.entities.read_text(encoding="utf-8").splitlines() if line.strip()]
     if args.command == "prepare":
-        rows, outcomes = prepare(entities, views_reader(f"{args.feature_api}/internal/v1/entity-timestamps"))
+        rows, outcomes = prepare(entities, views_reader(f"{args.feature_api}/internal/v1/entity-timestamps"),
+                                 args.workers)
         write_jsonl(args.out, rows)
         manifest = {"source_sha256": hashlib.sha256(args.entities.read_bytes()).hexdigest(),
                     "checked": len(entities), "usable": len(rows), "outcomes": outcomes}

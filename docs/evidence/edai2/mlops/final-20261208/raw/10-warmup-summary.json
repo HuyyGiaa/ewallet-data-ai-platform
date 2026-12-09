@@ -1,0 +1,38 @@
+{
+  "total_requests": 20,
+  "unique_users": 20,
+  "failed_requests": 0,
+  "fallbacks": 0,
+  "non_sticky_users": 0,
+  "version_leaks": 0,
+  "assignment_check": {
+    "total": 20,
+    "observed_percent": {
+      "hgb-champion": 100.0,
+      "rf-standby": 0.0
+    },
+    "chi_square": 0.0,
+    "critical_value": 10.828,
+    "within_tolerance": true
+  },
+  "arms": {
+    "hgb-champion": {
+      "requests": 20,
+      "users": 20,
+      "model_versions": [
+        "5"
+      ],
+      "p50_seconds": 0.056182,
+      "p95_seconds": 0.069209,
+      "mean_score": 0.17387
+    },
+    "rf-standby": {
+      "requests": 0,
+      "users": 0,
+      "model_versions": [],
+      "p50_seconds": null,
+      "p95_seconds": null,
+      "mean_score": null
+    }
+  }
+}

@@ -1,0 +1,25 @@
+[19:50:08] cluster up on p2c-remediation/flink-block-a:compat (free slots 4, flink 1.19.1)
+[19:50:11] topics ready
+job=ccdbb8620088eaddfeab5d575d8daaf7
+commit 1 -> latest version 1 | exceptions: 0  | checkpoint files: 0
+commit 2 -> latest version 2 | exceptions: 0  | checkpoint files: 0
+commit 3 -> latest version 3 | exceptions: 0  | checkpoint files: 0
+commit 4 -> latest version 4 | exceptions: 0  | checkpoint files: 0
+commit 5 -> latest version 5 | exceptions: 0  | checkpoint files: 0
+commit 6 -> latest version 6 | exceptions: 0  | checkpoint files: 0
+commit 7 -> latest version 7 | exceptions: 0  | checkpoint files: 0
+commit 8 -> latest version 8 | exceptions: 0  | checkpoint files: 0
+commit 9 -> latest version 9 | exceptions: 0  | checkpoint files: 0
+commit 10 -> latest version 10 | exceptions: 0  | checkpoint files: 2
+commit 11 -> latest version 11 | exceptions: 0  | checkpoint files: 2
+commit 12 -> latest version 12 | exceptions: 0  | checkpoint files: 2
+commit 13 -> latest version 13 | exceptions: 0  | checkpoint files: 2
+commit 14 -> latest version 14 | exceptions: 0  | checkpoint files: 2
+commit 15 -> latest version 15 | exceptions: 0  | checkpoint files: 2
+commit 16 -> latest version 16 | exceptions: 0  | checkpoint files: 2
+commit 17 -> latest version 17 | exceptions: 0  | checkpoint files: 2
+commit 18 -> latest version 18 | exceptions: 0  | checkpoint files: 2
+commit 19 -> latest version 19 | exceptions: 0  | checkpoint files: 2
+commit 20 -> latest version 20 | exceptions: 0  | checkpoint files: 3
+commit 21 -> latest version 21 | exceptions: 0  | checkpoint files: 3
+{"commits": 22, "last_version": 21, "files": 21, "rows": 21, "distinct_tx": 21, "txn_tail": [["094804f2-37b", 19], ["094804f2-37b", 20], ["094804f2-37b", 21]], "operations": ["CREATE TABLE", "STREAMING UPDATE"]}

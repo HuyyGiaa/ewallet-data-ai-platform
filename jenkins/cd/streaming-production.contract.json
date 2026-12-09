@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "namespace": "ml-platform",
+  "state_fingerprint": "d553c51241689bccbdda5deaff324115895a54705c767f35d390f71b92d335f8",
+  "kafka": {
+    "bootstrap": "streaming-redpanda-0.streaming-redpanda.ml-platform.svc.cluster.local:29092",
+    "output_topics": ["ewallet.features.online.v1", "ewallet.transactions.retry.v1", "ewallet.transactions.dlq.v1",
+                      "ewallet.transactions.accepted.v1", "ewallet.transactions.late.v1"]
+  },
+  "flink": {
+    "image": "flink-block-a",
+    "jobmanager": {"kind": "StatefulSet", "name": "streaming-flink-jobmanager", "container": "jobmanager",
+                   "pod": "streaming-flink-jobmanager-0"},
+    "taskmanager": {"kind": "Deployment", "name": "streaming-flink-taskmanager", "container": "taskmanager"},
+    "python": "/opt/venv/bin/python",
+    "flink": "/opt/flink/bin/flink",
+    "source_root": "/opt/ewallet",
+    "client_jvm_args": "-Xmx256m -XX:MaxMetaspaceSize=192m",
+    "min_slots": 4,
+    "jobs": [
+      {"key": "features", "name": "ewallet-feature-state", "operators": ["transaction-dedup", "managed-31-feature-state"],
+       "savepoint_subdir": "features", "group": "ewallet-block-a-flink-v1",
+       "source_topics": ["ewallet.transactions.raw.v1", "ewallet.transactions.retry.v1"],
+       "submit": ["-D", "pipeline.name=ewallet-feature-state",
+                  "-py", "/opt/ewallet/data_platform/streaming/flink/job.py", "--mode", "NORMAL_STREAMING",
+                  "--profile-config", "/opt/ewallet/configs/streaming/flink-optimized-shared.yaml",
+                  "--bootstrap-servers", "{bootstrap}", "--checkpoint-storage", "{checkpoints_dir}/features",
+                  "--savepoint-path", "{savepoint}", "--cdc-barrier-lsn", "26658704"]},
+      {"key": "cdc-landing", "name": "ewallet-cdc-landing", "operators": [],
+       "savepoint_subdir": "cdc-landing", "group": "ewallet-cdc-landing-v1",
+       "source_topics": ["ewallet.transactions.raw.v1"],
+       "submit": ["-s", "{savepoint}", "-py", "/opt/ewallet/data_platform/streaming/flink/cdc_landing_job.py",
+                  "--bootstrap-servers", "{bootstrap}",
+                  "--landing-path", "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse-v2/bronze/transactions_cdc",
+                  "--starting-offsets", "earliest-offset", "--checkpoint-storage", "{checkpoints_dir}/cdc-landing"]}
+    ]
+  },
+  "writer": {
+    "image": "streaming-sinks",
+    "kind": "Deployment", "name": "feature-writer", "container": "feature-writer",
+    "group": "ewallet-feature-writer-v1", "topic": "ewallet.features.online.v1",
+    "required_env": {"EWALLET_EXECUTION_POLICY": "production", "EWALLET_ONLINE_STORE_ID": "canonical-online",
+                     "EWALLET_REDIS_SECRET_NAME": "feast-online-redis", "EWALLET_DATASET_VERSION": "rehearsal-5gb-v1"}
+  },
+  "baselines": [
+    {"id": "p1-s1-d0125447de8a",
+     "description": "P1 runtime (not built by Jenkins): Cloud Build 2e2af619 of source archive s1; attested by `python -m scripts.ci.streaming_release attest-baseline` from ~/ewallet-evidence/p1/final-20261205T185428Z/00-source (archive SHA-256 = Cloud Build sourceProvenance SHA-256; digests = build results = deployed images). The legacy feature-job name is Flink's default for its statement set (P1 12-live/03-jobs.txt).",
+     "build": "2e2af619-a359-448d-a283-d5224d7f9ae0",
+     "source_sha256": "d0125447de8a748ed857a7ac7908c3c254062b4a6ddf489e98384c596f9e09e0",
+     "images": {"flink-block-a": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:01927998c26ca90a8ec551e699489d8ef3447a10f407445cee2203cd2e971969",
+                "streaming-sinks": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:dcdebbf63d010e3a206bfa61823078377af48d5094b5ea4e50a5fde2917457e9"},
+     "state_fingerprint": "d553c51241689bccbdda5deaff324115895a54705c767f35d390f71b92d335f8",
+     "flink_version": "1.19.1",
+     "legacy_job_names": {"features": "insert-into_default_catalog.default_database.bootstrap_control_log,default_catalog.default_database.accepted_sink,default_catalog.default_database.late_sink,default_catalog.default_database.dlq_invalid_sink,default_catalog.default_database.feature_online_sink,default_catalog.default_database.feature_retry_sink,default_catalog.default_database.feature_dlq_sink"}},
+    {"id": "p1-s1-d0125447de8a-sec1",
+     "description": "P1-patched (security remediation of P1, not built by Jenkins): Cloud Build dd3bb2e4 of source archive s1 with only infra/docker/flink-benchmark/Dockerfile replaced by its 65c13c10 version (archive d921e935...; the historical P1 archive d0125447... is unchanged); attested by `python -m scripts.ci.streaming_release attest-baseline` from ~/ewallet-evidence/p2/p2c-20261206/g0-sec (archive SHA-256 = Cloud Build sourceProvenance SHA-256; digests = build results). No legacy job names: the feature job runs under the contract name (P2-C c2/16-resume-verify.txt).",
+     "build": "dd3bb2e4-2d1d-4b9f-8189-b91daa75335d",
+     "source_sha256": "d921e9351607a48d4c1cf90d0202019e3c75e82405682118dadb7aeecc519a2e",
+     "images": {"flink-block-a": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:2ed1ae995c83812d21611f5a7147d3989c1bef593e72380e9a513324c8829d50",
+                "streaming-sinks": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:c45cd7f55fd11a44d21fdc0ccc369e2809c4d982aaa3d95c87714a27321f6925"},
+     "state_fingerprint": "d553c51241689bccbdda5deaff324115895a54705c767f35d390f71b92d335f8",
+     "flink_version": "1.19.1",
+     "legacy_job_names": {}}
+  ],
+  "timeouts": {"stop": 600, "rollout": 600, "restore": 600, "checkpoint": 300, "writer_settle": 90,
+               "writer_drain": 600, "poll": 5}
+}

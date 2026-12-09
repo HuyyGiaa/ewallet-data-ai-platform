@@ -39,9 +39,10 @@ class PathScopeTests(unittest.TestCase):
         scope = detect_scope(CATALOG, ["ai_platform/features/feast/schema.py"])
         self.assertEqual(
             set(scope.components),
-            {"feast", "ml-training", "mlflow", "fraud-serving", "fraud-api", "rag-pipeline", "mcp-agents", "agents"},
+            # The Feature Writer maps every feature view through FEATURE_SPECS.
+            {"feast", "ml-training", "mlflow", "fraud-serving", "fraud-api", "rag-pipeline", "mcp-agents", "agents",
+             "streaming"},
         )
-        self.assertNotIn("streaming", scope.components)
 
     def test_shared_path_selects_every_active_component(self) -> None:
         scope = detect_scope(CATALOG, ["scripts/ci/catalog.py"])

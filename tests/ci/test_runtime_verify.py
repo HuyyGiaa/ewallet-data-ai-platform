@@ -80,5 +80,10 @@ def test_unknown_checks_are_refused_and_every_declared_check_is_known() -> None:
         if unit["kind"] == "sandbox-candidate":
             # Enforced by the candidate executor itself, before any promotion.
             assert declared <= set(CANDIDATE_CHECKS), unit
+        elif unit["kind"] == "streaming-stateful":
+            # Enforced by the streaming executor's readback and verification, not by runtime_verify.
+            from scripts.ci.streaming_release import CHECKS as STREAMING_CHECKS
+
+            assert declared and declared <= set(STREAMING_CHECKS), unit
         elif unit["stage"] == "production":
             assert declared <= set(CHECKS), unit

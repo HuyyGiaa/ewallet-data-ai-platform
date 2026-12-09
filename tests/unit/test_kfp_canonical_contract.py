@@ -21,7 +21,7 @@ TEST_FEAST_IMAGE = (
 CANONICAL_GENERATED_IMAGE = (
     "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/"
     "ewallet-platform/f9-kfp-runtime@sha256:"
-    "2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9"
+    "45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc"
 )
 CANONICAL_FEAST_IMAGE = (
     "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/"
@@ -82,10 +82,16 @@ class KfpCanonicalCompileTest(unittest.TestCase):
                 "train-hist-gradient-boosting",
                 "select-validation-winner",
                 "evaluate-test-winner",
-                "publish-winner-to-mlflow",
+                "condition-branches-1",
             },
             task_names,
         )
+        branches = document["components"]["comp-condition-branches-1"]["dag"]["tasks"]
+        self.assertEqual({"publish-winner-to-mlflow"},
+                         set(document["components"]["comp-condition-3"]["dag"]["tasks"]))
+        self.assertEqual("!(inputs.parameter_values['pipelinechannel--ab_pair'] == true)",
+                         branches["condition-3"]["triggerPolicy"]["condition"])
+        self.assertEqual(False, parameters["ab_pair"]["defaultValue"])
         self.assertEqual(
             (
                 "dummy_baseline",
@@ -97,6 +103,31 @@ class KfpCanonicalCompileTest(unittest.TestCase):
         )
         self.assertNotIn(":latest", TEST_IMAGE)
         self.assertEqual("2.17.3", self.pipeline_module.KFP_VERSION)
+
+    def test_ab_pair_mode_registers_rf_and_hgb_from_the_same_training_set(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            output = Path(temporary_directory) / "pipeline.yaml"
+            compiler.Compiler().compile(
+                pipeline_func=self.pipeline_module.f9_canonical_pipeline,
+                package_path=str(output),
+            )
+            document = next(yaml.safe_load_all(output.read_text(encoding="utf-8")))
+        branch = document["components"]["comp-condition-branches-1"]["dag"]["tasks"]["condition-2"]
+        self.assertEqual("inputs.parameter_values['pipelinechannel--ab_pair'] == true",
+                         branch["triggerPolicy"]["condition"])
+        task = document["components"]["comp-condition-2"]["dag"]["tasks"]["publish-ab-pair-to-mlflow"]
+        self.assertIn("evaluate-test-winner",  # KFP lifts the dependency onto the branch group
+                      document["root"]["dag"]["tasks"]["condition-branches-1"]["dependentTasks"])
+        sources = {name: value["componentInputArtifact"] for name, value in task["inputs"]["artifacts"].items()}
+        self.assertEqual({"training_set": "pipelinechannel--build-training-set-training_set",
+                          "random_forest": "pipelinechannel--train-random-forest-model",
+                          "hist_gradient_boosting": "pipelinechannel--train-hist-gradient-boosting-model"},
+                         sources)
+        container = document["deploymentSpec"]["executors"]["exec-publish-ab-pair-to-mlflow"]["container"]
+        self.assertEqual(["python", "-m", "ai_platform.ml.pipelines.runtime", "publish-ab-pair"],
+                         container["command"])
+        self.assertEqual(TEST_IMAGE, container["image"])
+        self.assertEqual("3Gi", container["resources"]["resourceMemoryLimit"])
 
     def test_compiled_components_have_bounded_resources_and_pinned_image(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -197,7 +228,7 @@ class KfpCanonicalCompileTest(unittest.TestCase):
         status = (root / "README.md").read_text(encoding="utf-8")
         self.assertIn("USER_GENERATED", status)
         self.assertIn(
-            "172c31d575774490a66f6c73b6b6e9b4f32b7b5dd0e61aa15ac42858fda3de05",
+            "740381213240b22636f6d83071d6307d18ce2ba5a34d93d10110eaa464172eae",
             status,
         )
 
@@ -221,8 +252,12 @@ class RetrainingTriggerIdempotencyTest(unittest.TestCase):
             def list_runs(self, experiment_id, page_size, filter):
                 return SimpleNamespace(runs=list(self.runs))
 
+            def get_run(self, run_id):
+                return next(run for run in self.runs if run.run_id == run_id)
+
             def create_run_from_pipeline_package(self, package, arguments, run_name, **kwargs):
-                run = SimpleNamespace(run_id=f"r{len(self.runs) + 1}", display_name=run_name)
+                run = SimpleNamespace(run_id=f"r{len(self.runs) + 1}", display_name=run_name,
+                                      runtime_config=SimpleNamespace(parameters=dict(arguments)))
                 self.runs.append(run)
                 return run
 

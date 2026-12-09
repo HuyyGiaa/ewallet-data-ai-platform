@@ -15,8 +15,8 @@
     {
       "id": 1,
       "type": "timeseries",
-      "title": "ML: requests by served arm",
-      "telemetryStatus": "runtime-pending",
+      "title": "ML: requests by served arm and model version",
+      "description": "Rate of routed predictions of the selected experiment, by the arm and model version that actually answered (from the predictor response). Per-pod scrape jobs only, so no request is counted twice.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -36,7 +36,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (served_arm, model_version) (rate(fraud_ab_requests_total[5m]))",
+          "expr": "sum by (served_arm, model_version) (rate(fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"}[$__rate_interval]))",
           "legendFormat": "{{served_arm}} v{{model_version}}"
         }
       ]
@@ -44,8 +44,8 @@
     {
       "id": 2,
       "type": "timeseries",
-      "title": "ML: p95 model latency",
-      "telemetryStatus": "runtime-pending",
+      "title": "ML: p95 model latency by served arm",
+      "description": "p95 of the Fraud API -> KServe call per served arm, from second-based histogram buckets (0.005 ... 30 s).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -65,16 +65,169 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, served_arm) (rate(fraud_ab_model_latency_seconds_bucket[5m])))",
-          "legendFormat": "{{served_arm}}"
+          "expr": "histogram_quantile(0.95, sum by (le, served_arm, model_version) (rate(fraud_ab_model_latency_seconds_bucket{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"}[$__rate_interval])))",
+          "legendFormat": "{{served_arm}} v{{model_version}}"
         }
       ]
     },
     {
       "id": 3,
+      "type": "table",
+      "title": "ML: requests in time range by assigned and served arm",
+      "description": "Requests in the selected range: counter value at the end minus its value at the range start (0 for a series created inside the range), summed over pods. Exact for any window without a container restart, also on long-lived production pods; set the range to one stage window (requests before it, e.g. a warm-up, are excluded).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (assigned_arm, served_arm, model_version, fallback, outcome) (fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"} - (fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"} offset $__range or fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"} * 0))",
+          "instant": true,
+          "format": "table",
+          "legendFormat": ""
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "ML: fallbacks in range",
+      "description": "Requests assigned to the candidate but served by the control. 0 when the counter never appeared; panel 3 shows that the experiment was scraped.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 15
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",fallback=\"true\"} - (fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",fallback=\"true\"} offset $__range or fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",fallback=\"true\"} * 0)) or vector(0)"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "ML: failed requests in range",
+      "description": "Requests that returned an error (the control failed, with or without a fallback).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 6,
+        "y": 15
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",outcome=\"error\"} - (fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",outcome=\"error\"} offset $__range or fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",outcome=\"error\"} * 0)) or vector(0)"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "ML: candidate failures in range",
+      "description": "Candidate errors, timeouts or version mismatches that the control then covered.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 12,
+        "y": 15
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"} - (fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"} offset $__range or fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"} * 0)) or vector(0)"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "ML: candidate response errors in range",
+      "description": "Candidate answers rejected as malformed (model_response_error), which includes a model version other than the one pinned for the arm. The per-request version check is in the traffic log.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 18,
+        "y": 15
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",error_code=\"model_response_error\"} - (fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",error_code=\"model_response_error\"} offset $__range or fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",error_code=\"model_response_error\"} * 0)) or vector(0)"
+        }
+      ]
+    },
+    {
+      "id": 8,
       "type": "timeseries",
-      "title": "ML: candidate failures and fallbacks",
-      "telemetryStatus": "runtime-pending",
+      "title": "ML: fallbacks, errors and candidate failures",
+      "description": "Empty while nothing failed: these series exist only after the first failure.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -83,7 +236,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 8
+        "y": 20
       },
       "fieldConfig": {
         "defaults": {
@@ -94,16 +247,26 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (arm, error_code) (rate(fraud_ab_candidate_failures_total[5m]))",
-          "legendFormat": "{{arm}} {{error_code}}"
+          "expr": "sum by (assigned_arm, served_arm) (rate(fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",fallback=\"true\"}[$__rate_interval]))",
+          "legendFormat": "fallback {{assigned_arm}} -> {{served_arm}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (served_arm) (rate(fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",outcome=\"error\"}[$__rate_interval]))",
+          "legendFormat": "error {{served_arm}}"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (arm, error_code) (rate(fraud_ab_candidate_failures_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"}[$__rate_interval]))",
+          "legendFormat": "candidate failure {{arm}} {{error_code}}"
         }
       ]
     },
     {
-      "id": 4,
+      "id": 9,
       "type": "timeseries",
-      "title": "ML: positive prediction rate",
-      "telemetryStatus": "runtime-pending",
+      "title": "ML: KServe predictor p95 by InferenceService",
+      "description": "Model execution time inside each predictor (KServe request_predict_seconds). A predictor serves every router that calls it, so this is per InferenceService, not per experiment.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -112,7 +275,36 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 8
+        "y": 20
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, isvc) (rate(request_predict_seconds_bucket{job=~\"kserve-fraud-detector-.+\"}[$__rate_interval])))",
+          "legendFormat": "{{isvc}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "ML: positive prediction rate by served arm",
+      "description": "Share of fraud_prediction=1. Operational signal only: synthetic online traffic has no labels, so this is not model quality.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 28
       },
       "fieldConfig": {
         "defaults": {
@@ -123,13 +315,13 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (served_arm) (rate(fraud_ab_positive_predictions_total[5m])) / sum by (served_arm) (rate(fraud_ab_requests_total{outcome=\"success\"}[5m]))",
+          "expr": "sum by (served_arm) (rate(fraud_ab_positive_predictions_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\"}[$__rate_interval])) / sum by (served_arm) (rate(fraud_ab_requests_total{experiment=\"$experiment\",job=~\"fraud-api-pods|fraud-api-exp-pods\",outcome=\"success\"}[$__rate_interval]))",
           "legendFormat": "{{served_arm}}"
         }
       ]
     },
     {
-      "id": 5,
+      "id": 11,
       "type": "timeseries",
       "title": "Agent: intakes by variant and outcome",
       "telemetryStatus": "runtime-pending",
@@ -141,7 +333,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 16
+        "y": 36
       },
       "fieldConfig": {
         "defaults": {
@@ -158,7 +350,7 @@
       ]
     },
     {
-      "id": 6,
+      "id": 12,
       "type": "timeseries",
       "title": "Agent: LLM tokens by variant",
       "telemetryStatus": "runtime-pending",
@@ -170,7 +362,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 16
+        "y": 36
       },
       "fieldConfig": {
         "defaults": {
@@ -187,7 +379,7 @@
       ]
     },
     {
-      "id": 7,
+      "id": 13,
       "type": "timeseries",
       "title": "Agent: p95 intake latency",
       "telemetryStatus": "runtime-pending",
@@ -199,7 +391,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 24
+        "y": 44
       },
       "fieldConfig": {
         "defaults": {
@@ -216,7 +408,7 @@
       ]
     },
     {
-      "id": 8,
+      "id": 14,
       "type": "timeseries",
       "title": "LLM: requests by served model",
       "telemetryStatus": "runtime-pending",
@@ -228,7 +420,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 24
+        "y": 44
       },
       "fieldConfig": {
         "defaults": {
@@ -245,7 +437,7 @@
       ]
     },
     {
-      "id": 9,
+      "id": 15,
       "type": "timeseries",
       "title": "LLM: p95 end-to-end latency by model",
       "telemetryStatus": "runtime-pending",
@@ -257,7 +449,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 32
+        "y": 52
       },
       "fieldConfig": {
         "defaults": {
@@ -274,7 +466,7 @@
       ]
     },
     {
-      "id": 10,
+      "id": 16,
       "type": "timeseries",
       "title": "LLM: p95 time to first token by model",
       "telemetryStatus": "runtime-pending",
@@ -286,7 +478,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 32
+        "y": 52
       },
       "fieldConfig": {
         "defaults": {
@@ -302,5 +494,27 @@
         }
       ]
     }
-  ]
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "experiment",
+        "label": "Experiment",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(fraud_ab_requests_total, experiment)",
+          "refId": "experiment"
+        },
+        "definition": "label_values(fraud_ab_requests_total, experiment)",
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  }
 }

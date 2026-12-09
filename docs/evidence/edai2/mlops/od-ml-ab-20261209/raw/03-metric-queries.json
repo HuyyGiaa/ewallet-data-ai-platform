@@ -1,0 +1,205 @@
+{
+  "OD1_backend_client_p95_by_job_backend_operation": {
+    "promql": "histogram_quantile(0.95, sum by (le,job,backend,operation) (increase(backend_client_latency_seconds_bucket{job=~\"fraud-api-pods|feature-api-pods\",operation=~\"get_features|infer\"}[4m])))",
+    "at": "2026-12-08T19:02:30Z",
+    "result": [
+      {
+        "metric": {
+          "backend": "feast-online",
+          "job": "fraud-api-pods",
+          "operation": "get_features"
+        },
+        "value": "0.009589473684210526"
+      },
+      {
+        "metric": {
+          "backend": "kserve",
+          "job": "fraud-api-pods",
+          "operation": "infer"
+        },
+        "value": "0.04887803234501348"
+      },
+      {
+        "metric": {
+          "backend": "feast-online",
+          "job": "feature-api-pods",
+          "operation": "get_features"
+        },
+        "value": "0.009565239625682877"
+      }
+    ]
+  },
+  "OD1_backend_client_mean_by_job_backend_operation": {
+    "promql": "sum by (job,backend,operation) (increase(backend_client_latency_seconds_sum{job=~\"fraud-api-pods|feature-api-pods\",operation=~\"get_features|infer\"}[4m])) / sum by (job,backend,operation) (increase(backend_client_latency_seconds_count{job=~\"fraud-api-pods|feature-api-pods\",operation=~\"get_features|infer\"}[4m]))",
+    "at": "2026-12-08T19:02:30Z",
+    "result": [
+      {
+        "metric": {
+          "backend": "feast-online",
+          "job": "fraud-api-pods",
+          "operation": "get_features"
+        },
+        "value": "0.005219804768815813"
+      },
+      {
+        "metric": {
+          "backend": "kserve",
+          "job": "fraud-api-pods",
+          "operation": "infer"
+        },
+        "value": "0.03072573811259486"
+      },
+      {
+        "metric": {
+          "backend": "feast-online",
+          "job": "feature-api-pods",
+          "operation": "get_features"
+        },
+        "value": "0.0051068258750058245"
+      }
+    ]
+  },
+  "OD1_share_of_samples_in_le_5_or_more": {
+    "promql": "sum by (job,backend,operation)(increase(backend_client_latency_seconds_bucket{job=~\"fraud-api-pods|feature-api-pods\",operation=~\"get_features|infer\",le=\"+Inf\"}[4m])) - sum by (job,backend,operation)(increase(backend_client_latency_seconds_bucket{job=~\"fraud-api-pods|feature-api-pods\",operation=~\"get_features|infer\",le=\"2.5\"}[4m]))",
+    "at": "2026-12-08T19:02:30Z",
+    "result": [
+      {
+        "metric": {
+          "backend": "feast-online",
+          "job": "fraud-api-pods",
+          "operation": "get_features"
+        },
+        "value": "0"
+      },
+      {
+        "metric": {
+          "backend": "kserve",
+          "job": "fraud-api-pods",
+          "operation": "infer"
+        },
+        "value": "0"
+      },
+      {
+        "metric": {
+          "backend": "feast-online",
+          "job": "feature-api-pods",
+          "operation": "get_features"
+        },
+        "value": "0"
+      }
+    ]
+  },
+  "OD3_feature_api_requests_by_outcome": {
+    "promql": "feature_api_requests_total{job=\"feature-api-pods\"}",
+    "at": "2026-12-08T19:02:30Z",
+    "result": [
+      {
+        "metric": {
+          "__name__": "feature_api_requests_total",
+          "instance": "10.216.4.10:8080",
+          "job": "feature-api-pods",
+          "outcome": "invalid_request"
+        },
+        "value": "5"
+      },
+      {
+        "metric": {
+          "__name__": "feature_api_requests_total",
+          "instance": "10.216.4.10:8080",
+          "job": "feature-api-pods",
+          "outcome": "success"
+        },
+        "value": "200"
+      }
+    ]
+  },
+  "OD3_feature_api_latency_samples_by_outcome": {
+    "promql": "feature_api_request_latency_seconds_count{job=\"feature-api-pods\"}",
+    "at": "2026-12-08T19:02:30Z",
+    "result": [
+      {
+        "metric": {
+          "__name__": "feature_api_request_latency_seconds_count",
+          "instance": "10.216.4.10:8080",
+          "job": "feature-api-pods",
+          "outcome": "success"
+        },
+        "value": "200"
+      }
+    ]
+  },
+  "OD3_feature_api_lookup_p95": {
+    "promql": "histogram_quantile(0.95, sum by (le) (increase(feature_api_request_latency_seconds_bucket{job=\"feature-api-pods\"}[4m])))",
+    "at": "2026-12-08T19:02:30Z",
+    "result": [
+      {
+        "metric": {},
+        "value": "0.009592391304347825"
+      }
+    ]
+  },
+  "OD1_feast_freshness_p50_seconds": {
+    "promql": "histogram_quantile(0.5, sum by (le) (increase(feast_feature_freshness_seconds_bucket{job=\"fraud-api-pods\"}[4m])))",
+    "at": "2026-12-08T19:02:30Z",
+    "result": [
+      {
+        "metric": {},
+        "value": "0.5095890410958904"
+      }
+    ]
+  },
+  "UI01_fraud_api_error_count_by_code": {
+    "promql": "fraud_inference_errors_total{job=\"fraud-api-pods\"}",
+    "at": "2026-12-08T19:02:30Z",
+    "result": [
+      {
+        "metric": {
+          "__name__": "fraud_inference_errors_total",
+          "error_code": "invalid_request",
+          "instance": "10.216.4.9:8080",
+          "job": "fraud-api-pods"
+        },
+        "value": "5"
+      }
+    ]
+  },
+  "UI01_fraud_api_requests_by_outcome": {
+    "promql": "fraud_inference_requests_total{job=\"fraud-api-pods\"}",
+    "at": "2026-12-08T19:02:30Z",
+    "result": [
+      {
+        "metric": {
+          "__name__": "fraud_inference_requests_total",
+          "instance": "10.216.4.9:8080",
+          "job": "fraud-api-pods",
+          "outcome": "success"
+        },
+        "value": "500"
+      }
+    ]
+  },
+  "OD5_kserve_predictor_requests_by_isvc": {
+    "promql": "sum by (isvc) (request_predict_seconds_count{job=~\"kserve-fraud-detector-.+\"})",
+    "at": "2026-12-08T19:02:30Z",
+    "result": [
+      {
+        "metric": {
+          "isvc": "fraud-detector-hgb"
+        },
+        "value": "500"
+      }
+    ]
+  },
+  "OD5_kserve_predictor_p95_by_isvc": {
+    "promql": "histogram_quantile(0.95, sum by (le,isvc) (increase(request_predict_seconds_bucket{job=~\"kserve-fraud-detector-.+\"}[4m])))",
+    "at": "2026-12-08T19:02:30Z",
+    "result": [
+      {
+        "metric": {
+          "isvc": "fraud-detector-hgb"
+        },
+        "value": "0.038157894736842085"
+      }
+    ]
+  }
+}

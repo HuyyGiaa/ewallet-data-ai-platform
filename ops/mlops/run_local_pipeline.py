@@ -54,6 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sample-modulus", type=int, default=100)
     parser.add_argument("--validation-start", default="")
     parser.add_argument("--test-start", default="")
+    parser.add_argument("--ab-pair", action="store_true", help="register RF control and HGB candidate (P4)")
     args = parser.parse_args(argv)
     if os.environ.get("F9_MOUNT_CANONICAL_DATA") != "false":
         raise SystemExit("set F9_MOUNT_CANONICAL_DATA=false: local runs use host paths, not GKE PVCs")
@@ -85,6 +86,7 @@ def main(argv: list[str] | None = None) -> int:
         sample_modulus=args.sample_modulus,
         validation_start=args.validation_start,
         test_start=args.test_start,
+        ab_pair=args.ab_pair,
     )
     print(json.dumps({"status": "SUCCEEDED", "outputs": str(run)}, default=str))
     return 0

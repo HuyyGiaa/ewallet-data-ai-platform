@@ -5,7 +5,8 @@ This guide explains how to operate CI/CD V2 on the `ewallet-dev` GKE cluster:
 - running a release job and inspecting its results;
 - the failures seen during acceptance and how they were fixed;
 - recovery;
-- the guarded sleep and wake of the cluster.
+- the guarded sleep and wake of the cluster;
+- the stateful production release of the streaming workloads, as run for R1 (Jenkins #7) and S4 (Jenkins #8) (§9).
 
 The design behind each step is in [CICD_ARCHITECTURE.md](CICD_ARCHITECTURE.md). The results of the real runs are in [CICD_RELEASE_EVIDENCE.md](CICD_RELEASE_EVIDENCE.md).
 
@@ -27,7 +28,7 @@ AR=asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform
 6. [Troubleshooting the verified failures](#6-troubleshooting-the-verified-failures)
 7. [Failure handling and recovery](#7-failure-handling-and-recovery)
 8. [GKE lifecycle: guarded sleep and wake](#8-gke-lifecycle-guarded-sleep-and-wake)
-9. [Streaming production release (rubric row 36)](#9-streaming-production-release-rubric-row-36)
+9. [Streaming production release](#9-streaming-production-release)
 
 ## 1. Operating model
 
@@ -45,7 +46,7 @@ The controller pod is recreated on every rollout, so the port-forward has to be 
 
 ## 2. Preparing a release
 
-Jenkins reads only the Git bundle in its snapshot image ([CICD_ARCHITECTURE.md §3.2](CICD_ARCHITECTURE.md#32-why-a-git-bundle-instead-of-a-git-remote)). Every code change Jenkins must use therefore follows the sequence below. It was run for each release SHA in the acceptance campaign, the last time for `e73e85a3` at 07:56–08:01Z on 2026-11-21.
+Jenkins reads only the Git bundle in its snapshot image ([CICD_ARCHITECTURE.md §3.2](CICD_ARCHITECTURE.md#32-why-a-git-bundle-instead-of-a-git-remote)). Every code change Jenkins must use therefore follows the sequence below. It was run for each release SHA in the acceptance campaign, the last time for `e73e85a3` at 07:56–08:01Z on 2026-11-21. The streaming production releases followed the same sequence, but built the snapshot image with Cloud Build instead of a local Docker daemon (§9.2).
 
 **The commands are a historical, verified example from that campaign, not defaults.** The base SHA `98b71e30…`, the branch `feature/edai2-cicd-v2` and the snapshot directories belong to that campaign. A future release must choose and validate its own source revision, base revision (an ancestor used for change detection), release branch, and the snapshot metadata produced in step 2.
 
@@ -183,7 +184,9 @@ kubectl --context $CTX -n ewallet-cicd get deploy,cronjob,jobs
 
 **Agent staging** removes everything it created. Only the operator-applied dependencies `feast-staging-redis` and `fraud-detector-predictor` remain in `ewallet-agents-staging`.
 
-### 4.4 Streaming campaign
+### 4.4 Streaming campaign (historical Build #3)
+
+This subsection and §5 describe the Block A rehearsal unit of Build #3, which no current release unit uses. Production streaming releases are inspected as described in §9.5.
 
 Workloads appear in `ml-platform`, labelled `app.kubernetes.io/part-of=ewallet-block-a`. They exist only while the campaign runs, about ten minutes in Build #3:
 - Deployments `block-a-redpanda`, `block-a-flink-jobmanager` and `block-a-flink-taskmanager`;
@@ -209,6 +212,8 @@ The verdict files are archived under `release/streaming-block-a/<campaign identi
 The fs-apply Job carries `ttlSecondsAfterFinished=86400` and does not have the Block A labels. Kubernetes removes it after 24 hours; it is not left behind by the cleanup.
 
 ## 5. Streaming campaign prerequisites
+
+These prerequisites belong to the historical Block A campaign of Build #3. A production streaming release does not need them (§9).
 
 The streaming unit needs B1–B4 in place ([CICD_ARCHITECTURE.md §11.2](CICD_ARCHITECTURE.md#112-streaming-prerequisites-b1b4)). All four checks below are read-only:
 
@@ -301,11 +306,13 @@ Two things stay by design, and are never deleted to "clean up" a run: the campai
 
 **Retrying.** A retry with the same SHA reuses images whose labels match. A retry after a code fix needs a new release SHA, a new snapshot and a controller rollout (§2).
 
-**Rollback.** The rehearsal executors implement their own restore, as above. None of the six successful builds needed it, and this report has no evidence of a restore being exercised. The production transaction implements reverse rollback, a durable journal and `python -m scripts.ci.production_release recovery-plan --journal <file>`. None of these production paths has been exercised on the cluster. Treat them as untested procedures.
+**Rollback.** The rehearsal executors implement their own restore, as above. None of the six successful builds needed it, and this report has no evidence of a restore being exercised. The production transaction implements reverse rollback, a durable journal and `python -m scripts.ci.production_release recovery-plan --journal <file>`. The streaming production releases (§9) completed without needing any of these paths. No rollback or recovery path has been exercised on the cluster, so treat them as untested procedures. §9.6 gives the streaming-specific rules.
 
 **Controller rollback.** Re-apply the previously applied manifest, which each snapshot directory keeps as `apply.yaml`, then repeat the post-rollout checks of §2. Every rollout in this campaign moved forward, so this procedure was not exercised.
 
 ## 8. GKE lifecycle: guarded sleep and wake
+
+The streaming production jobs need a savepoint before any sleep. §9.7 describes the sleep and wake used around the streaming releases.
 
 The cluster is operated as an on-demand lab by [cloud_lab.py](../../../ops/gcp/cloud_lab.py):
 - **Read-only:** `status`, `plan-sleep`, `plan-wake`, `verify` and `cost-status`. `record-manifest` writes local files only.
@@ -386,47 +393,233 @@ After the wake, complete these steps before running CD again:
 2. Reopen the Jenkins port-forward.
 3. Re-check B1–B4 (§5).
 
-## 9. Streaming production release (rubric row 36)
+## 9. Streaming production release
 
-Target flow: `Git → Jenkins TEST → Cloud Build → Artifact Registry → Jenkins DEPLOY → GKE`,
-for Flink, the single dual-sink Feature Writer, canonical Delta Offline and Feast Redis
-Online. Rows 33–35 are out of scope. The RAG, MCP and Coordinator pipelines are not changed for this row.
+This section is the procedure that was actually run for the two production releases of `release/streaming`:
+- **R1:** `edai2-cd-streaming` #7, source `b78ff5a8`, 2026-12-06;
+- **S4:** `edai2-cd-streaming` #8, source `b42bc50b`, 2026-12-07.
 
-### 9.1 Status
+The mechanism is described in [CICD_ARCHITECTURE.md §10.2](CICD_ARCHITECTURE.md#102-the-jenkins-executed-streaming-release), and the results in [CICD_RELEASE_EVIDENCE.md §9](CICD_RELEASE_EVIDENCE.md#9-streaming-production-releases-r1-and-s4). Values below are those of S4. A future release substitutes its own SHA, snapshot digest and job ids, and validates each one.
 
-| Part | State | Basis |
+Streaming Build #3 (§4.4, §5) was a rehearsal campaign and never deployed the production workloads. Its prerequisites B1–B4 are not needed for a production release.
+
+### 9.1 R1 and S4
+
+| | R1 (Jenkins #7) | S4 (Jenkins #8) |
 |---|---|---|
-| Jenkins TEST, Cloud Build, Artifact Registry, digest readback, Trivy | `ACCEPTED` (rehearsal) | Streaming Build #3, `e73e85a3` ([evidence §8](CICD_RELEASE_EVIDENCE.md#8-streaming-3-block-a-on-gke)) |
-| Bounded Block A campaign on GKE with parity | `ACCEPTED` (rehearsal) | Same build: 182 comparisons, 0 mismatches |
-| Production deploy unit | `IMPLEMENTATION_PENDING` | `jenkins/catalog/release-units.json` maps `release/streaming` to `"production": []` |
-| Feature Writer image and deployment | Deployed on GKE DB 0 by the P1 final campaign (2026-12-06), not by CI | `infra/kubernetes/streaming-block-a/feature-writer.yaml.tmpl` was applied with `streaming-sinks@sha256:dcdebbf6…` (snapshot `d0125447…`); the bootstrap feeder Job (`feature-bootstrap-job.yaml.tmpl`, 8 Gi) used `streaming-sinks@sha256:578b8bc9…` (snapshot `40d9276f…`); `flink-block-a@sha256:01927998…`, `f9-feast-prep@sha256:161720ad…`; profiles `flink-optimized-shared.yaml` (live, p2) and `flink-optimized.yaml` (bootstrap, p4). It checks the Online Store binding and capacity at start (template now sets the campaign and capacity variables). It runs from the existing `streaming-sinks` image with exactly 1 replica (it also mirrors DP3 corrections to Redis). CI runs only its unit tests |
-| Durable Flink checkpoints and consumer recovery on GKE | `ACCEPTED` on GKE by the P1 campaign (HA restore, savepoint resume); CI does not deploy it | Build #3 kept its checkpoint on the pod filesystem. P1 adds `streaming-runtime.yaml.tmpl` (GCS checkpoints and savepoints, Kubernetes HA, durable Redpanda) and `cdc-source.yaml.tmpl`. The `flink-benchmark` image now carries the delta-flink jar set for the CDC landing job. P2 interface: [C runbook §0.6](../../runbooks/edai2/C_DATA_PLATFORM_RUNBOOK.md#06-p1-streaming-runtime-on-gke-deployed_on_official_gke_workloads-production_deployment_sleeping). P2 must build these three images (`flink-block-a`, `streaming-sinks`, `f9-feast-prep`) from the reviewed commit and pin their digests in the rendered manifests. A `flink-block-a` built from this commit carries the bootstrap watermark fix (`LOCAL_PASS`, not on GKE); rolling it out restores the feature job from its savepoint and does not repair the affected window state (C runbook §0.6, known limitation). Deploy and rollback of the feature job are stop-with-savepoint → resubmit with `--savepoint-path`, never a new bootstrap |
-| Verified rollback | `IMPLEMENTATION_PENDING` | Procedure written (C runbook §0.6: previous digest; Flink only from a state-compatible savepoint), not executed |
+| Purpose | First Jenkins deployment of the P2 release path. It replaced the owner-deployed P1 security-patched runtime (`-sec1`). | Dependency hotfix for the CDC landing job |
+| Source change | The P2 release mechanism, CVE remediation of the delta-flink jar set, and pipeline fixes | One jar in [the Flink Dockerfile](../../../infra/docker/flink-benchmark/Dockerfile#L49-L50) (`scala-collection-compat_2.12` 2.4.3, pinned SHA-256) |
+| Release class | C1, fingerprint `d553c512…` | C1, same fingerprint |
+| Previous runtime in the receipt | `-sec1` images, `previous_baseline: p1-s1-d0125447de8a-sec1` | R1 images, `previous_baseline: null` |
 
-Build #3 evidence proves a rehearsal only (`production_changed: false`). Never cite it as a production deployment.
+**Why S4 was needed.** Delta Standalone writes a log checkpoint every ten commits, and that checkpoint needs `scala.jdk.CollectionConverters`. The jar that provides it was missing from the image. After R1, the first production run of the landing table to version 10 failed right after the commit, with `NoClassDefFoundError`. The commit itself was not duplicated. The failure would have recurred at every tenth version. S4 adds only the missing jar. Its source change touches no file of the state contract, so it is an image-only release.
 
-### 9.2 Prerequisites that have expired since Build #3
+### 9.2 Source snapshot and controller rollout
 
-- The B3 GCS bindings for `ewallet-cicd-streaming` expired on 2026-11-27 (§5). A new run needs a new, owner-approved grant.
-- Redis DB 10 is owned by `verify-cicd-e73e85a3ecac-3`. Use another empty database, or get an owner decision.
-- The Trivy exceptions for `flink-block-a` expire on 2026-12-20.
-- The controller snapshot must be rebuilt for the new release SHA (§2).
+The sequence of §2 applies. For S4 it ran at 02:14–02:27Z:
 
-### 9.3 Evidence to capture once the production unit exists
+1. **Source identity** (read-only). The release SHA must be pushed; S4 was on `feature/edai2-p2b-streaming-cicd`. The bundle is built from the SHA, not from the working tree. The base is the merge base with `main` (`65948d82…`). `source_snapshot.py build` and `verify` then produce and check the bundle (`35fe00ff…`), and `source-metadata.txt` must show every `release/*` ref at the release SHA.
+2. **⚠ Snapshot image through Cloud Build.** The build context holds only the [snapshot Dockerfile](../../../infra/docker/jenkins-source-snapshot/Dockerfile), `repository.bundle` and `source-metadata.txt`. Check first that the tag does not exist, because Artifact Registry tags are immutable.
 
-Each step reuses §2–§4. All steps are `OWNER_APPROVAL_REQUIRED`; the cluster steps are `GCP_COST` and `K8S_MUTATION`.
+   ```bash
+   gcloud builds submit build-context --config cloudbuild.snapshot.yaml --project ewallet-data-ai-platform-hg26
+   # cloudbuild.snapshot.yaml: one docker build step tagging $AR/jenkins-source-snapshot:<sha>, images: [that tag]
+   ```
 
-| Evidence | Where | Suggested name | PASS |
-|---|---|---|---|
-| Stage View with every stage green | Jenkins job page | `STREAMING36_01_Stage_View.png` | all stages SUCCESS |
-| Source SHA | `source-metadata.txt`, `release-request.json` | `STREAMING36_02_Source_SHA.png` | equals `EXPECTED_GIT_SHA` |
-| Focused test result | Build → Test Result | `STREAMING36_03_Tests.png` | 0 failures |
-| Image digests | `image-manifest.json` and `gcloud artifacts docker images describe` (§4.2) | `STREAMING36_04_Digests.png` | Artifact Registry digest equals `digest_ref` |
-| Production deployment result | `release/release-verdict.json` | `STREAMING36_05_Release_Verdict.png` | `production_changed: true`, verdict PASS |
-| GKE workload readback | `kubectl get deploy,pods -o wide` with image IDs | `STREAMING36_06_GKE_Readback.png` | running image IDs equal the digests |
-| Checkpoint and consumer recovery | Flink UI Checkpoints after a restart; consumer-group lag | `STREAMING36_07_Recovery.png` | restored from a checkpoint, lag returns to 0 |
-| Offline and Online updates | new Delta version under `lakehouse-v2/features`; Redis readback | `STREAMING36_08_Feature_Updates.png` | the same keys and values in both stores |
-| Verified rollback | previous digests running again, then readback | `STREAMING36_09_Rollback.png` | previous image IDs, parity still PASS |
+   The build returns the digest (S4: `sha256:cb1d07a8…`, build `ccd569dc…`). Before the rollout, compare the image's `/snapshot` files with the build context, for example with `docker run --rm $AR/jenkins-source-snapshot@<digest> 'sha256sum /snapshot/*'`. Both hashes must match.
+3. **Render, diff, server dry-run** (read-only), as in §2 steps 4–5. The diff must touch only the `jenkins` Deployment:
+   - the `ewallet.io/source-sha` annotation;
+   - the four SHA variables;
+   - the snapshot image digest.
 
-Store the archived build evidence under `docs/evidence/edai2/cicd/<campaign>/streaming-<build>/`,
-next to the unchanged `cicd-v2-20261121/` set.
+   For S4 that was 14 changed lines. The controller image is unchanged.
+4. **⚠ Apply while Jenkins is idle**, then read back as in §2 step 6. Expect:
+   - `source_sha` equal to the release SHA;
+   - the bundle sha256;
+   - `refs/heads/release/streaming` at the release SHA;
+   - `SEVERE: 0`.
+
+   Reopen the port-forward, because the controller Pod has changed.
+
+### 9.3 Preflight (read-only)
+
+Run these checks before triggering the build. Any unexpected answer stops the release.
+
+```bash
+# Flink: exactly one RUNNING job per contract name, no other job
+kubectl --context $CTX -n ml-platform exec streaming-flink-jobmanager-0 -- /opt/flink/bin/flink list -r
+# Running images and the last release receipt (must name the running images)
+kubectl --context $CTX -n ml-platform get pods -o custom-columns='POD:.metadata.name,IMAGE:.status.containerStatuses[0].imageID' \
+  | grep -E 'streaming-flink|feature-writer'
+kubectl --context $CTX -n ml-platform get statefulset streaming-flink-jobmanager \
+  -o jsonpath='{.metadata.annotations.ewallet\.io/streaming-release}'
+# No release lock held, Jenkins idle
+kubectl --context $CTX -n ewallet-cicd get leases
+```
+
+Also confirm the following:
+- the Feature Writer is one `Recreate` replica;
+- every consumer group has lag 0 (the commands in §9.5);
+- no CDC test traffic is planned during the release window.
+
+The executor repeats every one of these checks itself before any mutation ([`readback`](../../../scripts/ci/streaming_release.py#L449)). The manual preflight exists so that a refusal is found before 40 minutes of CI.
+
+### 9.4 Build parameters and approvals
+
+Trigger `edai2-cd-streaming` with **Build with Parameters**. Both releases used the same values, except for the SHA:
+
+| Parameter | Value | Why |
+|---|---|---|
+| `EXPECTED_GIT_SHA` | `b42bc50b3de3f41b462ba5358b2a3d12c5617271` (R1: `b78ff5a8…`) | Checkout and `release/streaming` must equal it |
+| `TARGET_BRANCH` | `65948d8223bddd1b2699bf708d6ffb9de77fa596` | Immutable base for change detection |
+| `RELEASE_BRANCH` | `release/streaming` | The only group whose executor is `jenkins` |
+| `DEPLOY_APPROVED` / `PROMOTE_TO_PRODUCTION` | `true` / `true` | Enter the release gate, then the production gate |
+| `ENVIRONMENT` / `KUBE_CONTEXT` | `gke-cpu` / `in-cluster` | Rehearsal target |
+| `IMAGE_MANIFEST` / `REGISTRY_LOOKUP` | empty / `required` | Fresh Cloud Build with digest readback |
+| `PRODUCTION_KUBE_CONTEXT` | `ewallet-cicd-streaming-release` | Context of the minted identity |
+| `PRODUCTION_IDENTITY` | `system:serviceaccount:ewallet-ci:ewallet-cicd-streaming-release` | Verified by `SelfSubjectReview` before the executor runs |
+| `ROLLBACK_BASELINE` | **empty** | A normal forward release. A non-empty value requests an attested baseline rollback (§9.6). |
+| `INTENTIONAL_GATE_FAILURE` | `false` | |
+
+The build pauses twice. **The owner answers both prompts in the Jenkins UI.** No script, token or API call answers them.
+1. **Controlled release gate**, after Component CI (about 35 min). Check that the SHA and branch in the prompt are the expected ones.
+2. **Production approval**, after the rehearsal. The prompt reads `SINGLE-OWNER approval (not two-person): Promote <sha> (release/streaming) to PRODUCTION with <identity>?`. Check the SHA and the identity, and check that the prompt does not say `ROLLBACK`.
+
+The console records `Approved by <user>` for each gate. The production approver is written into `production-plan.json` and the handoff.
+
+The stateful release then runs in the stage `Execute streaming production release` (about 6 minutes). Its outcome appears on the console as `RELEASE_STATUS <state>` and in the build description.
+
+### 9.5 Verifying the deployed runtime
+
+Do not rely on the build result alone. Read the executor's verdict, then check production independently. Every command is read-only.
+
+**1. The executor verdict** (`evidence/ci/<BUILD_TAG>/production-release/<execution>/release-verdict.json`). It must show:
+- `verdict: RELEASE_COMPLETE`;
+- `production_changed: true`;
+- `recovery_required: false`;
+- under `units.streaming[0]`, the `savepoints` it took and the `restored` paths of the new jobs. They must be the same paths.
+
+**2. The image that actually runs.** The Pod `imageID` is authoritative; the Deployment spec is not.
+
+```bash
+kubectl --context $CTX -n ml-platform get pods \
+  -o custom-columns='POD:.metadata.name,IMAGE:.status.containerStatuses[0].imageID,RESTARTS:.status.containerStatuses[0].restartCount' \
+  | grep -E 'streaming-flink|feature-writer'      # JobManager and TaskManager: flink-block-a@<release digest>; writer: streaming-sinks@<release digest>
+kubectl --context $CTX -n ml-platform get statefulset streaming-flink-jobmanager \
+  -o jsonpath='{.metadata.annotations.ewallet\.io/streaming-release}'      # release_sha, images, previous
+```
+
+**3. A content check for a dependency fix.** For S4, the jar and its checksum were read inside both Flink containers:
+
+```bash
+kubectl --context $CTX -n ml-platform exec streaming-flink-jobmanager-0 -- \
+  sha256sum /opt/delta-flink-jars/scala-collection-compat_2.12-2.4.3.jar     # 8499054a…
+kubectl --context $CTX -n ml-platform exec deploy/streaming-flink-taskmanager -- \
+  sha256sum /opt/delta-flink-jars/scala-collection-compat_2.12-2.4.3.jar
+```
+
+**4. Checkpoint continuity.** Open the Flink UI through `kubectl port-forward pod/streaming-flink-jobmanager-0 18081:8081`. Each job's **Checkpoints → Overview** must show the following:
+- `Latest Restore` of type `Savepoint`, with exactly the path from the verdict;
+- new completed checkpoints after it;
+- no exceptions.
+
+One failed checkpoint right after a restore is a normal start-up decline. A rising failure count is not.
+
+**5. Offset continuity.** Committed offsets must be at or beyond their pre-release values on every partition, with lag 0 once the jobs have caught up. A value below the pre-release one means a reset or replay, and the release must be treated as failed.
+
+```bash
+kubectl --context $CTX -n ml-platform exec streaming-redpanda-0 -- rpk group describe ewallet-block-a-flink-v1
+kubectl --context $CTX -n ml-platform exec streaming-redpanda-0 -- rpk group describe ewallet-cdc-landing-v1
+kubectl --context $CTX -n ml-platform exec streaming-redpanda-0 -- rpk group describe ewallet-feature-writer-v1   # Stable, 1 member
+```
+
+For S4 the offsets were identical before and after the release, because no new data arrived during it.
+
+**6. Data integrity, when the release window saw data.** Replay the landing table's `_delta_log` and check these properties:
+- one Flink transaction identity per version;
+- no duplicate `(transaction_id, _cdc_op, _cdc_version)` triple;
+- no duplicate Kafka `(partition, offset)` pair;
+- a highest landed offset per partition equal to the committed offset minus one.
+
+Read a known entity back through Delta Offline and the Feature API. [CICD_RELEASE_EVIDENCE.md §9.7](CICD_RELEASE_EVIDENCE.md#97-data-integrity) shows these checks for S4. They make no exactly-once claim beyond the observed records.
+
+### 9.6 Failure handling and recovery boundaries
+
+The executor's possible outcomes are listed in [CICD_ARCHITECTURE.md §10.2](CICD_ARCHITECTURE.md#102-the-jenkins-executed-streaming-release). The operator responds as follows:
+
+| State | Meaning | Operator action |
+|---|---|---|
+| `BLOCKED_*`, `FAILED_NOTHING_CHANGED` | Refused before any mutation | Read the code, fix the cause, release again. Production is unchanged. |
+| `FAILED_ROLLED_BACK` | The new image failed before writing output. The previous images were restored from the release savepoints and verified. | Inspect, fix, release again. Do not restore anything by hand. |
+| `RECOVERY_REQUIRED` | The new image may already have written Delta or Redis, or lock or identity ownership is unproven | Stop. Follow the recovery plan below. |
+| `ROLLBACK_FAILED` | A rollback step failed, or the JobManager Pod was not replaced | Stop. Follow the recovery plan. The JobManager procedure is `streaming-recovery.jobmanager`. |
+
+```bash
+python -m scripts.ci.production_release recovery-plan \
+  --journal evidence/ci/<BUILD_TAG>/production-release/<execution>/transaction-journal.json
+```
+
+The plan lists the savepoints taken, the image patches attempted, the jobs submitted and the output-topic boundary. Its rules are fixed ([production_release.py L246-L263](../../../scripts/ci/production_release.py#L246-L263)):
+- first prove that no other release holds the lock and that the credentials are the approved identity;
+- read the JobManager and the output topics before acting;
+- **never restore a pre-release (stale) savepoint over output the new image has already written**;
+- never use `--allowNonRestoredState`, never reset Kafka offsets, never bootstrap.
+
+The owner then decides between two options:
+- continue on the new image from its latest savepoint;
+- roll back after reconciling the Delta and Redis rows past the boundary.
+
+**Rollback targets.** An explicit rollback is a separate Jenkins release with `ROLLBACK_BASELINE=<id>` and its own production approval. The executor accepts it only if the receipt names that attested baseline as the verified previous deployment. Two consequences follow:
+- **`p1-s1-d0125447de8a-sec1` is not a default rollback target.** Its image lacks the jar S4 added, so a rollback would bring back the version 10 Delta checkpoint failure at the next tenth version. After S4 the receipt's `previous_baseline` is `null` anyway, so the executor would refuse it.
+- **A rollback from S4 is a forward release.** It would mean deploying the R1 images, which also lack the jar. That needs an owner decision, and a new release (or a new attested baseline) that carries the fix.
+
+Rollback and redeployment acceptance (R2/R3) has not been executed. These procedures are implemented and unit-tested, not runtime-verified.
+
+### 9.7 GKE sleep and wake with stateful streaming jobs
+
+Between awake windows the cluster sleeps at zero nodes. The streaming jobs must not lose state across the sleep, so they are stopped with a savepoint first. The plain resize was used after both releases. It differs from the guarded procedure of §8.1, which scales the Agent PodDisruptionBudget workloads. Every step is ⚠ and needs owner approval each time.
+
+**Sleep** (S4: 03:37–03:43Z on 2026-12-07):
+1. **Preflight** (read-only). Check all of the following:
+   - Jenkins is idle and the queue is empty;
+   - no Cloud Build is running and no Lease is held;
+   - lag is 0;
+   - `python3 ops/gcp/cloud_lab.py plan-sleep` reports `SAFE_TO_SLEEP`.
+2. **Stop both jobs with a savepoint, without drain**, feature job first. Record both savepoint paths and check that each `_metadata` exists.
+
+   ```bash
+   SP=gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/streaming-state/flink/savepoints
+   kubectl --context $CTX -n ml-platform exec streaming-flink-jobmanager-0 -- /opt/flink/bin/flink stop --savepointPath $SP/features <feature-job-id>
+   kubectl --context $CTX -n ml-platform exec streaming-flink-jobmanager-0 -- /opt/flink/bin/flink stop --savepointPath $SP/cdc-landing <landing-job-id>
+   ```
+
+3. Record the committed offsets, the landing Delta version and the Redis `DBSIZE`. Run `plan-sleep` again.
+4. Resize the node pool to zero:
+
+   ```bash
+   gcloud container clusters resize ewallet-dev --node-pool cpu-pool --num-nodes 0 \
+     --zone asia-southeast1-b --project ewallet-data-ai-platform-hg26 --quiet
+   ```
+
+   Then verify that the managed instance group is 0/0, that no VM is left, and that every PVC is `Bound`.
+
+The following survive the sleep:
+- Kafka (Redpanda PVC), the CDC PostgreSQL and its replication slot, and Redis (AOF on a PVC);
+- the Jenkins home;
+- the Flink savepoints and checkpoints, Delta tables and features in GCS;
+- the HA ConfigMap and the release receipt in the control plane.
+
+**Wake and resume:**
+1. Resize to 5 nodes and wait for these workloads to be Ready: the JobManager, the TaskManager, the writer, Redpanda, the CDC PostgreSQL and Redis.
+2. Read-only checks:
+   - offsets equal the values recorded at sleep;
+   - the landing version and the Redis `DBSIZE` are unchanged;
+   - no job is running;
+   - the TaskManager slots are free.
+3. Resume both jobs, feature job first, from **the savepoints of this sleep only**. Use the exact submit arguments of [streaming-production.contract.json](../../../jenkins/cd/streaming-production.contract.json):
+   - the feature job keeps `--savepoint-path <sp>` and `--cdc-barrier-lsn 26658704`;
+   - the landing job keeps `-s <sp>`;
+   - nothing else changes.
+4. Verify as in §9.5 steps 2, 4 and 5. Then reopen the Jenkins port-forward.
+
+The resume is a manual owner step; the release executor never starts jobs that are not running. The receipt records images, not job ids, so a manually resumed runtime remains a valid starting point for the next release. The S4 release itself started from such a resume.

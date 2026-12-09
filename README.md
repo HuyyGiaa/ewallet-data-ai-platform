@@ -124,20 +124,21 @@ logic, and runtime claims are tied to preserved reports and evidence.
 |---|---:|---|
 | Source dataset `rehearsal-5gb-v1` | **5,000,608,241 bytes** across 186 shards | 18.6 M logical transactions; immutable manifest pinned by every DagRun; [generator report](docs/edai1/data_generator/DATA_GENERATION_AND_SIMULATION.md) |
 | Duplicate simulation | **2.00%** added rows | 372,000 controlled duplicates, all removed in Silver (18,972,000 → 18,600,000); [generator report](docs/edai1/data_generator/DATA_GENERATION_AND_SIMULATION.md) |
-| Flink acceptance p95 | **10,896 → 7,256 ms** | 100 events/s for 120 s, baseline vs optimised profile; [streaming report](docs/edai1/streaming/FLINK_STREAMING.md) |
+| Flink R2 benchmark (local) | **33.86 → 96.87 events/s completed; p95 553,484 → 14,531 ms** | 30,000 transactions at 100 events/s on one workstation, baseline vs optimized profile (parallelism 4); outputs record-identical and independently recomputed; [streaming report](docs/edai1/streaming/FLINK_STREAMING.md) |
 | Docker image (5GB verifier) | **396.9 → 44.2 MB** content (−88.87 %) | 95.8 % from the slim base, 4.2 % from multi-stage packaging; same 45-check fingerprint; [Docker report](docs/edai1/docker/DOCKER_OPTIMIZATION.md) |
 | Delta partition pruning (5GB) | **7 of 151 files, 3.0–3.3× faster** | Compaction was a no-op and Z-order was not adopted (no I/O reduction); isolated Dataproc clones; [storage report](docs/edai1/storage/STORAGE_OPTIMIZATION.md) |
 | PostgreSQL index (5GB) | **174.073 → 0.108 ms** median | Covering B-tree on 3.8 M real Gold rows, +17 % WAL; [storage report](docs/edai1/storage/STORAGE_OPTIMIZATION.md) |
 | DataHub governance (5GB) | **141/141 records read back, 263/263 assertions PASS** | 44 datasets, 3 DataFlows, 8 DataJobs, 34 lineage aspects; 260 executed Spark rules give 263 outcomes; local DataHub; [DataHub report](docs/edai1/datahub/DATAHUB_GOVERNANCE.md) |
 | Feature Store consistency (5GB) | **0 mismatches** | Airflow incremental window, 8/8 tasks, read back from Redis (155 comparisons); streaming Offline↔Online on GKE (203 comparisons, 26/26 point-in-time); [Feature Store](docs/edai2/mlops/FEATURE_STORE.md) |
-| Kubeflow training | **Successful six-stage pipeline** | Run `dc29f5cc-cc9e-49ae-b861-eacddd6269b5`; [ML pipeline report](docs/edai2/mlops/ML_PIPELINE_SERVING.md) |
-| KServe inference | **HTTP 200 fraud predictions** | Baked model version 1 in a digest-pinned image; [ML pipeline report](docs/edai2/mlops/ML_PIPELINE_SERVING.md) |
+| Kubeflow training (F9) | **RF v4 and HGB v5 from one run** | Run `90d5ecb6-770c-49e2-8a64-cc3562b80222` on the canonical 5GB training set; test PR-AUC 0.8179 / 0.8198; [ML pipeline report](docs/edai2/mlops/ML_PIPELINE_SERVING.md) |
+| Production fraud scoring | **600/600 HTTP 200, HGB v5** | HGB v5 promoted to production on 2026-12-07 (router 100 %, MLflow `production=5`); 2026-12-08 acceptance through the unchanged route, p95 0.074 s; [ML pipeline report](docs/edai2/mlops/ML_PIPELINE_SERVING.md) |
+| Isolated RF/HGB A/B (GKE) | **CANARY 90/10 and AB 50/50 ADVANCE; 0 failures, 0 fallbacks** | Experiment `ml-ab-rf-hgb-iso-20261209` beside production, 1,852 users × 6 synthetic requests per stage; Prometheus counts equal the request log; no promotion, production unchanged; [A/B report](docs/edai2/mlops/ML_AB_DESIGN.md) |
 | Serving autoscaling (KEDA) | **1 → 2 → 1 replicas, 0 failures** | Feature API and Fraud API, 20-user Locust runs on GKE; no throughput or latency gain shown; [KEDA report](docs/edai2/mlops/SERVING_AUTOSCALING_KEDA.md) |
 | LLM CPU thread binding (EXP-V1) | **+54.5 % output tokens/s at c=4** | `OBSERVED_IMPROVEMENT`; one baseline/optimized pair; [benchmark report](docs/edai2/llm/BENCHMARK_RESULTS.md) |
 | llm-d EPP routing (EXP-V2) | **−47.5 % p95 at c=2, +101.9 % at c=4** | `OBSERVED_MIXED`; benchmark arm only, not deployed; [benchmark report](docs/edai2/llm/BENCHMARK_RESULTS.md) |
 | Agent Platform load (G5) | **100/100 tasks; Coordinator and WorkerPool 2 → 3 → 2** | Owner replay `replay-20261118T161231Z` on GKE; the added worker ran Sandbox actors; [Agent evidence](docs/edai2/agents/AGENT_PLATFORM_EVIDENCE.md) |
 | Agent sessions (G6) | **24/24 turns** on 2 shared workers | Same replay; Registry 3 Agents, 2 MCP servers, 3 Prompts; [Agent evidence](docs/edai2/agents/AGENT_PLATFORM_EVIDENCE.md) |
-| CI/CD V2 release campaign | **6 successful CD executions, 6 of 7 release groups** | Every verdict `stage: rehearsal`, `production_changed: false`; streaming rehearsal 182 comparisons, 0 mismatches; [release evidence](docs/edai2/cicd/CICD_RELEASE_EVIDENCE.md) |
+| CI/CD V2 release campaign | **6 successful CD executions, 6 of 7 release groups** | Every verdict `stage: rehearsal`, `production_changed: false`; streaming rehearsal 182 comparisons, 0 mismatches. Later, 2 streaming production releases (Jenkins #7 R1, #8 S4, `production_changed: true`); [release evidence](docs/edai2/cicd/CICD_RELEASE_EVIDENCE.md) |
 | External gateway acceptance (G3-B) | **4 routes over HTTPS, cleanup COMPLETE** | Supervised campaign `g3b-owner-evidence-20261124T083106Z`; DNS back offline, GKE back to 0 nodes; [gateway evidence](docs/edai2/gateway/EXTERNAL_GATEWAY_EVIDENCE.md) |
 | Point-in-time validation (5GB) | **0 mismatches** | Feast historical retrieval vs an independent oracle (155 comparisons, 0 ambiguous); streaming Offline verification 26/26; an earlier direct-Gold run on the 100 GB snapshot matched 310/310; [PIT report](docs/edai1/novel_ideas/02_PIT_LEAKAGE_PREVENTION.md) |
 
@@ -197,6 +198,7 @@ Related documentation:
 [Flink Streaming](docs/edai1/streaming/FLINK_STREAMING.md) ·
 [Feature Store](docs/edai2/mlops/FEATURE_STORE.md) ·
 [ML Pipeline and Serving](docs/edai2/mlops/ML_PIPELINE_SERVING.md) ·
+[ML A/B Testing](docs/edai2/mlops/ML_AB_DESIGN.md) ·
 [CI/CD Architecture](docs/edai2/cicd/CICD_ARCHITECTURE.md) ·
 [Observability](docs/edai2/observability/OBSERVABILITY.md)
 
@@ -283,9 +285,10 @@ Three pieces of work have distinct evidence and responsibilities:
   immutable GCS history, and Feast PushSource updates. Its Offline↔Online consistency was verified
   in a dedicated GKE campaign (see the [Feature Store](docs/edai2/mlops/FEATURE_STORE.md) report),
   and separately in the CI/CD streaming rehearsal.
-- The **Flink local benchmark** compares baseline and optimised profiles on a local Flink +
-  Redpanda stack: identical output at 100 events/s with lower latency for the parallel profile;
-  at 500 events/s neither profile keeps up. See the [Flink report](docs/edai1/streaming/FLINK_STREAMING.md).
+- The **Flink R2 local benchmark** (2026-12-08) compares baseline and optimized profiles on a
+  single-workstation Flink + Redpanda stack: record-identical, independently recomputed outputs;
+  at 100 events/s the baseline fell behind (33.86 events/s completed) while the optimized profile
+  kept up (96.87 events/s). It is not production evidence. See the [Flink report](docs/edai1/streaming/FLINK_STREAMING.md).
 - **P1 production lifecycle (2026-12-06):** `P1_LIFECYCLE_ACCEPTED_WITH_KNOWN_LIMITATIONS`
   (technical verdict `P1_PARTIAL`, not `P1_GCP_PASS`). CDC → Flink → Feature Writer → Delta and
   Redis DB 0 → Feature API, DP1–DP3 incremental with DP3 corrections, and Flink recovery ran on
@@ -334,10 +337,15 @@ and inference inputs:
 
 The Feature Store's batch and streaming paths are verified on GKE with the
 5GB dataset; see the [Feature Store](docs/edai2/mlops/FEATURE_STORE.md) report.
-The training and serving campaign includes one successful Kubeflow run, MLflow
-model registration, a ready KServe InferenceService, and successful fraud
-prediction responses. The complete run identities and evidence are in the
-[ML pipeline report](docs/edai2/mlops/ML_PIPELINE_SERVING.md) and the
+The Kubeflow run F9 trained RF v4 and HGB v5 on the canonical training set and
+registered both in MLflow. An RF/HGB A/B experiment advanced through 90/10 and
+50/50, and HGB v5 was promoted to production (router 100 %, alias
+`production=5`); on 2026-12-08 the stages were repeated on an isolated
+experiment API without changing production. Model quality comes from the
+offline labelled test only; the synthetic online traffic shows routing, health
+and latency. Details are in the
+[ML pipeline report](docs/edai2/mlops/ML_PIPELINE_SERVING.md), the
+[A/B report](docs/edai2/mlops/ML_AB_DESIGN.md) and the
 [KEDA report](docs/edai2/mlops/SERVING_AUTOSCALING_KEDA.md).
 
 ---
@@ -440,9 +448,11 @@ effect.
   streaming consistency rehearsal. Production promotion is an operator step.
 
 The published campaign records six successful CD executions covering six of
-the seven release groups. **Every release verdict is a rehearsal with
-`production_changed: false`.** The production promotion and rollback paths
-exist in source but are not runtime-verified. The streaming rehearsal
+the seven release groups. **Every verdict of that campaign is a rehearsal with
+`production_changed: false`.** Afterwards, the streaming group was released to
+production twice by Jenkins (R1 #7 and S4 #8, `production_changed: true`); the
+production paths of the other groups exist in source but are not
+runtime-verified. The streaming rehearsal
 compared 182 online feature values with a replay of history and found 0
 mismatches; it is a separate campaign from the Feature Store's own streaming
 verification. See the [CI/CD architecture](docs/edai2/cicd/CICD_ARCHITECTURE.md),
@@ -636,7 +646,7 @@ All technical reports live under [`docs/`](docs). Each one explains a component'
 |---|---|
 | Overview | [EDAI-2 index](docs/edai2/README.md) |
 | Feature store | [Feature Store](docs/edai2/mlops/FEATURE_STORE.md), [runbook](docs/runbooks/edai2/FEATURE_STORE_RUNBOOK.md) |
-| Training, registry, serving | [ML Pipeline and Serving](docs/edai2/mlops/ML_PIPELINE_SERVING.md) |
+| Training, registry, serving | [ML Pipeline and Serving](docs/edai2/mlops/ML_PIPELINE_SERVING.md), [ML A/B Testing and Promotion](docs/edai2/mlops/ML_AB_DESIGN.md) |
 | Serving autoscaling | [Serving Autoscaling with KEDA](docs/edai2/mlops/SERVING_AUTOSCALING_KEDA.md) |
 | LLM serving, gateway, ModelConfig, benchmarks | [LLM Inference Platform](docs/edai2/llm/LLM_PLATFORM.md), [LLM Benchmark Results](docs/edai2/llm/BENCHMARK_RESULTS.md) |
 | Agents, MCP tools, registry, gateways | [Agent Platform architecture](docs/edai2/agents/AGENT_PLATFORM_ARCHITECTURE.md), [operations](docs/edai2/agents/AGENT_PLATFORM_OPERATIONS.md), [evidence](docs/edai2/agents/AGENT_PLATFORM_EVIDENCE.md) |

@@ -5,9 +5,10 @@ locked KFP 2.17.3 compiler environment and is committed as the immutable Gate 2
 input. Deployment tooling validates its checksum and runtime image before any
 mutation.
 
-- Runtime image: `asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:2844db158f6ef35a7a0f0b41441253ecf07ae3e877291a1b01eb0b794d0756e9`
+- Runtime image: `asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-kfp-runtime@sha256:45467ae0266e2bd2be74977e1f2826ec5b87552609976d310ce214170038defc`
 - Feast preparation image (step 1): `asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/f9-feast-prep@sha256:03513a3b891723e01ab9099076b3c339bf05f489408449ae7acedc898b3b0c7a`
-- SHA-256: `172c31d575774490a66f6c73b6b6e9b4f32b7b5dd0e61aa15ac42858fda3de05`
+- Runtime image source: commit `ef0122e67d32b09d926e1df054f02f124e472c9c` (P3/P4, adds `publish-ab-pair` and the `ab_pair` parameter). The Feast image is reused from `11c141b1`: its prep code path produces byte-identical training sets (P3/P4 evidence `feast-equivalence/`).
+- SHA-256: `740381213240b22636f6d83071d6307d18ce2ba5a34d93d10110eaa464172eae`
 
 The reproducible generation command is:
 

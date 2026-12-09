@@ -1,0 +1,1 @@
+{"decision": "HOLD", "next_stage": "CANARY", "promotion": "NOT_PERFORMED", "reasons": ["CANDIDATE_SAMPLE_BELOW_FLOOR"], "stage": "CANARY"}

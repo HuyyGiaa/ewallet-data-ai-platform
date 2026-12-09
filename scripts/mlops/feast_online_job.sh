@@ -9,6 +9,12 @@
 # cluster context, waits for completion and prints the evidence JSON line.
 # Optional: FEAST_WINDOW_ID labels the Job so a retry can find it, and
 # FEAST_REDIS_SECRET selects a Secret other than feast-online-redis.
+#
+# FEAST_SOURCE_KIND=canonical (FS-01) runs ops/mlops/canonical_materialization.py
+# in the Feast 0.68 image instead: KSA feast-offline-reader reads the canonical
+# Delta tables through a read-only GCS FUSE mount of lakehouse-v2/features in
+# DATA_BUCKET. It needs MATERIALIZATION_REQUEST_B64 (and ATTESTED_VERSIONS_B64 for
+# materialize/parity) and is refused for anything but a verification store.
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 RUN_ID="${1:?run id, e.g. feast-mat-261031}"
@@ -70,6 +76,21 @@ if [[ "${ONLINE_STORE_ID}" != canonical-online ]]; then
   [[ "${ESTIMATED_REDIS_BYTES}" =~ ^[1-9][0-9]*$ ]] \
     || die "ESTIMATED_REDIS_BYTES must be a positive integer"
 fi
+SOURCE_KIND="${FEAST_SOURCE_KIND:-snapshot}"
+case "${SOURCE_KIND}" in
+  snapshot) ;;
+  canonical)
+    [[ "${EXECUTION_POLICY}" == verification && "${ONLINE_STORE_ID}" != canonical-online ]] \
+      || die "canonical materialization runs only against a verification Online Store"
+    require_env MATERIALIZATION_REQUEST_B64
+    require_env DATA_BUCKET
+    [[ "${MATERIALIZATION_REQUEST_B64}" =~ ^[A-Za-z0-9+/]+=*$ ]] || die "invalid MATERIALIZATION_REQUEST_B64"
+    [[ -z "${ATTESTED_VERSIONS_B64:-}" || "${ATTESTED_VERSIONS_B64}" =~ ^[A-Za-z0-9+/]+=*$ ]] \
+      || die "invalid ATTESTED_VERSIONS_B64"
+    [[ "${DATA_BUCKET}" =~ ^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$ ]] || die "invalid DATA_BUCKET"
+    ;;
+  *) die "unsupported FEAST_SOURCE_KIND: ${SOURCE_KIND}" ;;
+esac
 WINDOW_LABEL=""
 if [[ -n "${FEAST_WINDOW_ID:-}" ]]; then
   [[ "${FEAST_WINDOW_ID}" =~ ^[0-9a-f]{12}$ ]] || die "invalid window id: ${FEAST_WINDOW_ID}"
@@ -81,6 +102,90 @@ for argument in "$@"; do
   args_yaml+="            - \"${argument}\""$'\n'
 done
 
+if [[ "${SOURCE_KIND}" == canonical ]]; then
+manifest="$(cat <<EOF
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ${RUN_ID}
+  namespace: ml-platform
+  labels:
+    app.kubernetes.io/name: feast-online-operator
+    app.kubernetes.io/component: canonical-materialization
+    app.kubernetes.io/part-of: ewallet-mlops${WINDOW_LABEL}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 3600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: feast-online-operator
+        app.kubernetes.io/component: canonical-materialization
+      annotations:
+        gke-gcsfuse/volumes: "true"
+    spec:
+      serviceAccountName: feast-offline-reader
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: operator
+          image: ${FEAST_ONLINE_IMAGE}
+          command: ["python", "-m", "ops.mlops.canonical_materialization"]
+          args:
+${args_yaml}          env:
+            - name: EWALLET_MATERIALIZATION_REQUEST_B64
+              value: "${MATERIALIZATION_REQUEST_B64}"
+            - name: EWALLET_ATTESTED_VERSIONS_B64
+              value: "${ATTESTED_VERSIONS_B64:-}"
+            - name: EWALLET_CANONICAL_FEATURES_ROOT
+              value: /data/features
+            - name: EWALLET_REDIS_SECRET_NAME
+              value: "${REDIS_SECRET}"
+            - name: EWALLET_RUN_ID
+              value: "${RUN_ID}"
+            - name: EWALLET_GIT_SHA
+              value: "${GIT_SHA}"
+            - name: HOME
+              value: /tmp
+            - name: EWALLET_REDIS_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: ${REDIS_SECRET}
+                  key: connection_string
+          resources:
+            requests:
+              cpu: "1"
+              memory: 3Gi
+            limits:
+              cpu: "2"
+              memory: 6Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - {name: features, mountPath: /data/features, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: features
+          csi:
+            driver: gcsfuse.csi.storage.gke.io
+            readOnly: true
+            volumeAttributes:
+              bucketName: ${DATA_BUCKET}
+              mountOptions: "implicit-dirs,only-dir=lakehouse-v2/features,enable-sidecar-bucket-access-check=false,enable-hns=false"
+              skipCSIBucketAccessCheck: "true"
+        - name: tmp
+          emptyDir: {sizeLimit: 4Gi}
+EOF
+)"
+else
 manifest="$(cat <<EOF
 apiVersion: batch/v1
 kind: Job
@@ -156,6 +261,7 @@ ${args_yaml}          env:
               drop: ["ALL"]
 EOF
 )"
+fi
 
 if ((!EXECUTE)); then
   printf '%s\n' "${manifest}"
@@ -169,8 +275,10 @@ printf '%s\n' "${manifest}" | kubectl --context "${KUBE_CONTEXT}" apply -f - >&2
 # SuccessCriteriaMet and Complete, which breaks a jsonpath condition wait.
 deadline=$((SECONDS + 3700))
 while :; do
-  read -r succeeded failed < <(kubectl --context "${KUBE_CONTEXT}" -n ml-platform get "job/${RUN_ID}" \
-    -o jsonpath='{.status.succeeded} {.status.failed}{"\n"}')
+  # "/" keeps an empty succeeded count in its field; with a space separator,
+  # read would shift a failed count of 1 into "succeeded".
+  IFS=/ read -r succeeded failed < <(kubectl --context "${KUBE_CONTEXT}" -n ml-platform get "job/${RUN_ID}" \
+    -o jsonpath='{.status.succeeded}/{.status.failed}{"\n"}')
   [[ "${succeeded:-0}" -ge 1 ]] && break
   if [[ "${failed:-0}" -ge 1 || ${SECONDS} -ge ${deadline} ]]; then
     kubectl --context "${KUBE_CONTEXT}" -n ml-platform logs "job/${RUN_ID}" --tail=80 >&2 || true

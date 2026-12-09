@@ -76,7 +76,9 @@ def _build_router(settings: InferenceSettings) -> ABRouter | None:
         )
         for arm in config.arms
     }
-    return ABRouter(config.split(), predictors, telemetry=default_ab_telemetry())
+    return ABRouter(
+        config.split(), predictors, telemetry=default_ab_telemetry(config.experiment_id)
+    )
 
 
 def _get_service(request: Request) -> InferenceService:

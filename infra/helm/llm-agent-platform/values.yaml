@@ -765,6 +765,13 @@ observabilityStack:
       jobs:
         fraud-api-pods: fraud-api-metrics.ml-platform.svc.cluster.local
         feature-api-pods: feature-api-metrics.ml-platform.svc.cluster.local
+    # Opt-in keys (read with defaults, so existing renders and checksums are unchanged):
+    #   kserveArms: {<InferenceService>: <predictor Service host:port>}
+    #     one scrape job `kserve-<InferenceService>` (label isvc) and its NetworkPolicy pair
+    #     per model-version predictor, e.g. fraud-detector-rf / fraud-detector-hgb.
+    #   experimentApi: {enabled, job, host, podLabels}
+    #     the isolated experiment Fraud API of scripts/experiments/ml_ab_isolated.sh,
+    #     scraped per pod; also ships the ab-experiments dashboard.
   networkFlows:
     - {name: prometheus-to-agentgateway, from: observability-prometheus, to: agentgateway, port: 15020}
     - {name: prometheus-to-vllm, from: observability-prometheus, to: vllm, port: 8000}
