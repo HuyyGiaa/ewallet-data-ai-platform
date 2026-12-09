@@ -202,5 +202,6 @@ The pgvector data survives the sleep on its PVC.
 | `rag_index_provenance_mismatch` | a served row differs from its revision manifest; rebuild the candidate, never edit tables. |
 | `permission denied` as rag_mcp | expected for writes; the MCP role is read-only. |
 | port-forward stalls | `rag_v2_gke.sh forward stop && rag_v2_gke.sh forward start`. |
+| release `feature-rag-mcp has 0 replicas` | the cloud-lab sleep scaled it to 0 and Helm keeps that; `kubectl -n ewallet-mcp scale deploy/feature-rag-mcp --replicas=1`, and scale back to 0 before sleep |
 | new Jenkins job never polls | restart Jenkins once after the job exists (see 12) |
 | Jenkins `FAILED_ROLLED_BACK` | the new image failed verification and the previous Helm revision is serving again; see `release/` in the build artifacts. |

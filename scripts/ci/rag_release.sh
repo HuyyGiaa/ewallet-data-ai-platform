@@ -43,14 +43,21 @@ deployed_image() {
 
 verify() {   # <expected mcp image> <rag image> <evidence file prefix>
   local image="$1" rag_image="$2" prefix="$3"
+  # Helm keeps the live replica count; a Deployment scaled to 0 (cloud-lab sleep) cannot be verified.
+  [[ "$(kubectl -n "${MCP_NS}" get deployment feature-rag-mcp -o jsonpath='{.spec.replicas}')" -ge 1 ]] \
+    || { log "feature-rag-mcp has 0 replicas; scale it to 1 before releasing"; return 1; }
   kubectl -n "${MCP_NS}" rollout status deployment/feature-rag-mcp --timeout=600s
   [[ "$(deployed_image)" == "${image}" ]] || { log "deployed image differs from ${image}"; return 1; }
-  # every ready pod runs the expected digest (readiness includes knowledge_search -> active revision)
-  local digests
-  digests=$(kubectl -n "${MCP_NS}" get pods -l app.kubernetes.io/name=feature-rag-mcp \
-    -o jsonpath='{range .items[?(@.metadata.deletionTimestamp=="")]}{.status.containerStatuses[0].imageID}{"\n"}{end}' | sort -u)
-  echo "${digests}" > "${prefix}-pod-image-ids.txt"
-  grep -q "${image#*@}" <<< "${digests}" || { log "running pods do not report ${image#*@}"; return 1; }
+  # every live pod is ready and runs the expected digest (readiness includes the active-revision check)
+  kubectl -n "${MCP_NS}" get pods -l app.kubernetes.io/name=feature-rag-mcp -o json > "${prefix}-pods.json"
+  python3 - "${prefix}-pods.json" "${image#*@}" <<'EOF' || { log "running pods do not all report ${image#*@}"; return 1; }
+import json, sys
+pods = [p for p in json.load(open(sys.argv[1]))["items"] if not p["metadata"].get("deletionTimestamp")]
+ok = [all(c.get("ready") and c.get("imageID", "").endswith(sys.argv[2]) for c in p["status"].get("containerStatuses", []))
+      and p["status"].get("containerStatuses") for p in pods]
+print(f"pods={len(pods)} ready_on_digest={sum(map(bool, ok))}")
+sys.exit(0 if pods and all(ok) else 1)
+EOF
   RAG_KUBE_CONTEXT="$(kubectl config current-context)" RAG_STATE_DIR="$(dirname "${prefix}")" \
     "${ROOT}/scripts/llm_agent/rag_v2_gke.sh" smoke "${rag_image}" > "${prefix}-smoke.txt" 2>&1 \
     || { cat "${prefix}-smoke.txt"; return 1; }
@@ -82,7 +89,7 @@ release() {
   helm upgrade "${RELEASE}" "${ROOT}/infra/helm/llm-agent-platform" -n "${MCP_NS}" --reuse-values \
     -f "${ROOT}/infra/helm/llm-agent-platform/rag-v2/mcp.yaml" \
     --set "mcpServices.image=${mcp_image}" --set "mcpServices.identity.imageDigest=${mcp_image#*@}" \
-    --set "mcpServices.identity.gitSha=${sha}" --timeout 10m > "${evidence}/helm-upgrade.txt" 2>&1 || status=$?
+    --set "mcpServices.identity.gitSha=${sha}" --history-max 0 --timeout 10m > "${evidence}/helm-upgrade.txt" 2>&1 || status=$?
   cat "${evidence}/helm-upgrade.txt"
   if [[ ${status} -eq 0 ]] && verify "${mcp_image}" "${rag_image}" "${evidence}/new"; then
     log "RELEASE_VERIFIED revision $(helm -n "${MCP_NS}" history "${RELEASE}" --max 1 -o json | python3 -c 'import json,sys; print(json.load(sys.stdin)[-1]["revision"])') image ${mcp_image##*@}"
@@ -90,7 +97,7 @@ release() {
   fi
 
   log "verification failed; rolling back ${RELEASE} to revision ${previous}"
-  helm rollback "${RELEASE}" "${previous}" -n "${MCP_NS}" --wait --timeout 10m > "${evidence}/helm-rollback.txt" 2>&1 \
+  helm rollback "${RELEASE}" "${previous}" -n "${MCP_NS}" --history-max 0 --wait --timeout 10m > "${evidence}/helm-rollback.txt" 2>&1 \
     || { cat "${evidence}/helm-rollback.txt"; die "ROLLBACK_FAILED"; }
   cat "${evidence}/helm-rollback.txt"
   verify "${previous_image}" "${rag_image}" "${evidence}/rollback" || die "ROLLBACK_UNVERIFIED"
