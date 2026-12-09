@@ -109,7 +109,8 @@ spec:
           resources: {requests: {cpu: 200m, memory: 512Mi}, limits: {cpu: "1", memory: 1536Mi}}
           securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
 EOF
-  kubectl -n "${ns}" wait --for=condition=complete "job/${name}" --timeout=600s >/dev/null 2>&1 || true
+  local end=$((SECONDS + 600))   # stop at Complete or Failed, whichever comes first
+  until [[ -n "$(kubectl -n "${ns}" get job "${name}" -o jsonpath='{.status.succeeded}{.status.failed}')" ]] || (( SECONDS > end )); do sleep 5; done
   kubectl -n "${ns}" logs "job/${name}" > "${out}" 2>&1 || true
   [[ "$(kubectl -n "${ns}" get job "${name}" -o jsonpath='{.status.succeeded}')" == 1 ]]
 }
