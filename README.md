@@ -198,7 +198,7 @@ online store, while OpenTelemetry, Prometheus, Loki, Tempo and Grafana provide
 observability. Some components, such as the A/B Testing V2 flows, are still
 being implemented and are not yet accepted on GKE.
 
-![E-Wallet LLM and Agent Platform Architecture](docs/architecture/ewallet_llm_agent_architecture.svg)
+![E-Wallet LLM and Agent Platform Architecture](docs/architecture/ewallet_llm_agent_architecture.png)
 
 Related documentation:
 [LLM Inference Platform](docs/edai2/llm/LLM_PLATFORM.md) ·
