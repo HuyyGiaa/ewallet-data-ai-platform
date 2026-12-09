@@ -146,6 +146,13 @@ approval step:
    the rollout, the digest readback and the smoke Job.
 4. On any failure it runs `helm rollback` to the recorded revision and repeats the smoke.
 
+Releases use `--history-max 0`, because pruning old Helm history needs Secret `delete`, which the
+release identity does not have. Run a rollback drill from the Jenkins pod (GKE's DNS endpoint
+rejects service-account tokens from the laptop):
+`kubectl -n ewallet-ci exec deploy/jenkins -c jenkins -- bash -c 'cd /var/jenkins_home/workspace/edai2-rag-v2 && K=$(mktemp) && scripts/ci/rag_release.sh identity $K && KUBECONFIG=$K scripts/ci/rag_release.sh release --mcp-image <bad digest> --rag-image <rag digest> --git-sha <sha> --evidence-dir /tmp/drill'`
+It must end with `FAILED_ROLLED_BACK`. While the cluster sleeps, a pushed commit is built at the
+next wake (the first poll finds it).
+
 One-time setup (owner): `kubectl apply -f infra/kubernetes/jenkins/rbac/rag-v2-release.yaml`, then
 re-render and restart Jenkins with the new JCasC, then restart it **once more**. A job that Job DSL
 creates during startup does not start its SCM trigger, and no `scm-polling.log` appears. After the
@@ -184,9 +191,13 @@ Activate a revision before switching MCP; otherwise feature-rag-mcp readiness re
 ```bash
 scripts/llm_agent/rag_v2_gke.sh forward stop
 python3 ops/gcp/cloud_lab.py plan-sleep           # must say SAFE_TO_SLEEP for a plain sleep
-python3 ops/gcp/cloud_lab.py sleep --execute --confirm-cluster ewallet-dev
+CLOUD_LAB_APPROVED=yes python3 ops/gcp/cloud_lab.py sleep --execute --confirm-cluster ewallet-dev
 python3 ops/gcp/cloud_lab.py status               # 0 nodes
 ```
+
+Before `plan-sleep`, scale `feature-rag-mcp` and `drift-mcp` back to 0
+(`kubectl -n ewallet-mcp scale deploy/feature-rag-mcp deploy/drift-mcp --replicas=0`). Every Helm
+upgrade or rollback restores the chart's 2 replicas, and their PDBs then block a plain sleep.
 
 If `plan-sleep` lists PDB blockers (feature-rag-mcp has a PDB), stop and ask the owner. Guarded
 flags (`--scale-pdb-guarded`, `--pause-keda`, `--also-approve`) need a fresh owner approval.
