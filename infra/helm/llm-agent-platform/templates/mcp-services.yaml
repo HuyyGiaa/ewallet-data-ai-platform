@@ -53,7 +53,8 @@ Feast/KServe egress targets are read back (see networkFlows.unresolved).
 {{- fail (printf "mcpServices.services.%s.authSecret.key is required when name is set" $name) }}
 {{- end }}
 {{- range $envName, $value := $service.env }}
-{{- if not $value }}
+{{- /* null removes a key inherited from reused release values (--reuse-values); "" is still refused */}}
+{{- if and (not (kindIs "invalid" $value)) (not $value) }}
 {{- fail (printf "mcpServices.services.%s.env.%s is required" $name $envName) }}
 {{- end }}
 {{- end }}
@@ -131,10 +132,10 @@ spec:
               valueFrom:
                 secretKeyRef: {name: {{ .name }}, key: {{ .key }}}
             {{- end }}
-            {{- with $service.ragRedisSecret }}
-            # Independent RAG Feast Online connection (feature_targets in
-            # tools/service.py); without it the legacy profile reuses the Fraud one.
-            - name: EWALLET_RAG_REDIS_CONNECTION_STRING
+            {{- with $service.ragPgSecret }}
+            # RAG-V2 PostgreSQL/pgvector DSN (read-only role; Secret created by
+            # scripts/llm_agent/rag_v2_gke.sh, never rendered).
+            - name: EWALLET_RAG_PG_DSN
               valueFrom:
                 secretKeyRef: {name: {{ .name }}, key: {{ .key }}}
             {{- end }}
@@ -157,7 +158,9 @@ spec:
             - {name: OTEL_PROPAGATORS, value: "tracecontext,baggage"}
             {{- end }}
             {{- range $envName, $value := $service.env }}
+            {{- if not (kindIs "invalid" $value) }}
             - {name: {{ $envName }}, value: {{ $value | quote }}}
+            {{- end }}
             {{- end }}
           ports:
             - {name: http, containerPort: {{ $mcp.port }}}

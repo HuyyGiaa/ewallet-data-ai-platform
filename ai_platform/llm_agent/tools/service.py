@@ -17,7 +17,6 @@ the authentication mechanism itself is DECISION_REQUIRED (see ``security``).
 import json
 import logging
 import os
-from pathlib import Path
 import secrets
 import sys
 import time
@@ -369,17 +368,28 @@ ACCESS_GUARANTEE = {
 }
 
 
-def feature_targets(values: Mapping[str, str]) -> dict[str, object]:
-    """Validate the Fraud and RAG Feast targets before any store is opened.
+def _redis_database(connection_string: str) -> int:
+    """The explicit database of a Feast Redis setting (``host:port,...,db=N`` or ``redis://host:port/N``)."""
+    value = connection_string.strip()
+    if value.startswith(("redis://", "rediss://")):
+        path = value.rsplit("/", 1)[-1]
+    else:
+        options = dict(item.split("=", 1) for item in value.split(",")[1:] if "=" in item)
+        path = options.get("db", "")
+    if not path.strip().isdigit():
+        raise ValueError("the Redis connection must select a database explicitly")
+    return int(path)
 
-    ``legacy`` (default) is the recorded production wiring: the RAG project reuses
-    the Fraud Redis connection unless ``EWALLET_RAG_REDIS_CONNECTION_STRING`` is set.
-    ``isolated`` (integration profile) requires two independently configured
-    connections, each with an explicit database that must equal its pinned value,
-    explicit registries, and a dedicated RAG verification project in DB 2-15, so a
-    missing or wrong setting can never fall back to production DB 0. Reading the
-    production Fraud store (DB 0) additionally needs
-    ``EWALLET_FRAUD_ALLOW_PRODUCTION_DB=true``.
+
+def feature_targets(values: Mapping[str, str]) -> dict[str, object]:
+    """Validate the Fraud Feast target before any store is opened.
+
+    ``legacy`` (default) is the recorded production wiring. ``isolated``
+    (integration profile) requires an explicit Redis database that must equal
+    its pinned value and an explicit registry, so a missing or wrong setting
+    can never fall back to production DB 0; reading DB 0 additionally needs
+    ``EWALLET_FRAUD_ALLOW_PRODUCTION_DB=true``. RAG does not use Redis
+    (``rag.feast_store``: PostgreSQL + pgvector).
 
     Access guarantee: this server only issues Feast online reads, so access is
     read-only *at the application level*. The Feature Store Redis authenticates one
@@ -392,40 +402,24 @@ def feature_targets(values: Mapping[str, str]) -> dict[str, object]:
     if profile not in FEATURE_TARGET_PROFILES:
         raise ConfigurationError()
     if profile == "legacy":
-        return {"profile": "legacy",
-                "rag_connection": "dedicated" if values.get("EWALLET_RAG_REDIS_CONNECTION_STRING", "").strip()
-                else "shared-with-fraud",
-                "access": ACCESS_GUARANTEE}
-    from ai_platform.llm_agent.rag.online_target import RagTargetError, parse_connection, resolve
-
-    required = ("EWALLET_REDIS_CONNECTION_STRING", "EWALLET_FEAST_REGISTRY", "EWALLET_FRAUD_ONLINE_DB",
-                "EWALLET_RAG_REDIS_CONNECTION_STRING", "EWALLET_RAG_FEAST_REGISTRY",
-                "EWALLET_RAG_FEAST_PROJECT", "EWALLET_RAG_ONLINE_DB")
+        return {"profile": "legacy", "access": ACCESS_GUARANTEE}
+    required = ("EWALLET_REDIS_CONNECTION_STRING", "EWALLET_FEAST_REGISTRY", "EWALLET_FRAUD_ONLINE_DB")
     if any(not values.get(name, "").strip() for name in required):
         raise ConfigurationError()
     try:
-        fraud = parse_connection(values["EWALLET_REDIS_CONNECTION_STRING"])
-        rag = resolve(values["EWALLET_RAG_REDIS_CONNECTION_STRING"],
-                      project=values["EWALLET_RAG_FEAST_PROJECT"].strip(),
-                      environment={"EWALLET_RAG_ONLINE_TARGET": "verification"})
-        fraud_pin = int(values["EWALLET_FRAUD_ONLINE_DB"])
-        rag_pin = int(values["EWALLET_RAG_ONLINE_DB"])
-    except (RagTargetError, ValueError) as exc:
+        database = _redis_database(values["EWALLET_REDIS_CONNECTION_STRING"])
+        pinned = int(values["EWALLET_FRAUD_ONLINE_DB"])
+    except ValueError as exc:
         raise ConfigurationError() from exc
-    if fraud.database != fraud_pin or rag.endpoint.database != rag_pin:
+    if database != pinned:
         raise ConfigurationError()
-    if fraud.database == rag.endpoint.database:
-        raise ConfigurationError()   # the two targets must stay separate databases
     allow_production = values.get("EWALLET_FRAUD_ALLOW_PRODUCTION_DB", "false").strip().lower()
-    if allow_production not in ("true", "false") or (fraud.database == 0 and allow_production != "true"):
+    if allow_production not in ("true", "false") or (database == 0 and allow_production != "true"):
         raise ConfigurationError()
     return {
         "profile": "isolated",
-        "fraud": {"redis_database": fraud.database,
-                  "store": "production" if fraud.database == 0 else "verification",
+        "fraud": {"redis_database": database, "store": "production" if database == 0 else "verification",
                   "registry": values["EWALLET_FEAST_REGISTRY"].strip()},
-        "rag": {"redis_database": rag.endpoint.database, "project": rag.project, "store": "verification",
-                "registry": values["EWALLET_RAG_FEAST_REGISTRY"].strip()},
         "access": ACCESS_GUARANTEE,
     }
 
@@ -442,12 +436,10 @@ def create_feature_rag_app(environment: Mapping[str, str] | None = None) -> Fast
     from ai_platform.inference.observability import default_telemetry
     from ai_platform.inference.service import InferenceService
     from ai_platform.inference.wire import FraudV2WireContract
-    from ai_platform.llm_agent.rag.online_retriever import FeastChunkRowSource
-    from ai_platform.llm_agent.rag.pipeline import TrustedChunkIndex
     from ai_platform.llm_agent.tools.chunk_lookup import ChunkLookupTool
     from ai_platform.llm_agent.tools.feature_lookup import FeatureLookupTool
     from ai_platform.llm_agent.tools.fraud_scoring import FraudScoringTool
-    from ai_platform.llm_agent.tools.knowledge_search import KnowledgeSearchTool, UnavailableKnowledgeRetriever
+    from ai_platform.llm_agent.tools.knowledge_search import KnowledgeSearchTool
 
     values = os.environ if environment is None else environment
     targets = feature_targets(values)
@@ -465,98 +457,46 @@ def create_feature_rag_app(environment: Mapping[str, str] | None = None) -> Fast
         ),
         telemetry=default_telemetry(),
     )
-    index = TrustedChunkIndex.from_manifest(Path(values["EWALLET_RAG_MANIFEST"]))
-    rag_store = _rag_feature_store(store, values, timeout_seconds=settings.feast_timeout_seconds)
+    retriever, rag_configuration = _rag_retriever(values)
     handlers = (
         FeatureLookupTool(features),
         FraudScoringTool(scoring, model_name=settings.model_name, model_version=settings.model_version),
-        KnowledgeSearchTool(_knowledge_retriever(index, rag_store, settings.feast_timeout_seconds, values)),
-        ChunkLookupTool(index, FeastChunkRowSource(rag_store, timeout_seconds=settings.feast_timeout_seconds)),
+        KnowledgeSearchTool(retriever),
+        ChunkLookupTool(retriever),
     )
     configuration = {
         "feature_targets": targets,
         "model": {"name": settings.model_name, "version": settings.model_version},
-        "rag": {"retriever": values.get("EWALLET_RAG_RETRIEVER", "unavailable"),
-                "embedder": values.get("EWALLET_RAG_EMBEDDER", "endpoint"),
-                "corpus_revision": index.manifest.corpus_revision,
-                "embedding_model_revision": index.manifest.embedding_model_revision},
+        "rag": rag_configuration,
     }
     return _production_app("feature-rag-mcp", handlers, values, configuration)
 
 
-def _rag_feature_store(store, values: Mapping[str, str], *, timeout_seconds: float):
-    """Return the separate RAG Feast project when its registry is configured.
+def _rag_retriever(values: Mapping[str, str]):
+    """pgvector retrieval over the active index revision (``rag.retriever``).
 
-    ``EWALLET_RAG_REDIS_CONNECTION_STRING`` gives the RAG project its own Redis
-    connection (and database); without it the legacy profile reuses the Fraud
-    store's connection, as the recorded production deployment does.
+    ``EWALLET_RAG_PG_DSN`` names the PostgreSQL database holding the Feast RAG
+    project and the revision tables. Nothing is contacted here; readiness does.
     """
 
-    if not values.get("EWALLET_RAG_FEAST_REGISTRY", "").strip():
-        if values.get("EWALLET_RAG_REDIS_CONNECTION_STRING", "").strip():
-            # A dedicated RAG connection without its registry would be ignored silently.
-            raise ConfigurationError()
-        return store
-    from feast import FeatureStore
+    from ai_platform.llm_agent.rag import feast_store, revisions
+    from ai_platform.llm_agent.rag.retriever import RAG_EMBEDDING_MODEL, ActiveRevisionRetriever, query_embedder
 
-    from ai_platform.inference.config import configure_feast_redis_timeouts
-    from ai_platform.llm_agent.rag.feast_publication import FeastTarget, repo_config
-
-    redis = values.get("EWALLET_RAG_REDIS_CONNECTION_STRING", "").strip() or None
-    if redis is None:
-        redis = getattr(store.config.online_store, "connection_string", None)
-        if getattr(store.config.online_store, "type", None) != "redis" or not redis:
-            raise ConfigurationError()
-    target = FeastTarget(
-        "redis",
-        values.get("EWALLET_RAG_FEAST_PROJECT", "").strip() or "ewallet_rag",
-        values["EWALLET_RAG_FEAST_REGISTRY"],
-        "unused-by-readers",
-        redis,
-    )
-    rag_store = FeatureStore(config=repo_config(target))
-    configure_feast_redis_timeouts(rag_store, timeout_seconds=timeout_seconds)
-    return rag_store
-
-
-def _knowledge_retriever(index, store, timeout_seconds: float, values: Mapping[str, str]):
-    """Exact retrieval over Feast Online rows only when explicitly configured.
-
-    The query embedder must match the versioned corpus: either the pinned local
-    ONNX model or an explicitly configured OpenAI-compatible endpoint.
-    """
-
-    from ai_platform.llm_agent.rag.online_retriever import (
-        FeastChunkRowSource,
-        FeastOnlineExactRetriever,
-        OpenAICompatibleQueryEmbedder,
-    )
-    from ai_platform.llm_agent.tools.knowledge_search import UnavailableKnowledgeRetriever
-
-    mode = values.get("EWALLET_RAG_RETRIEVER", "unavailable")
-    if mode == "unavailable":
-        return UnavailableKnowledgeRetriever(index, online_store=values.get("EWALLET_RAG_ONLINE_STORE", "redis"))
-    embedder_mode = values.get("EWALLET_RAG_EMBEDDER", "endpoint")
-    if mode != "feast-online-exact" or embedder_mode not in ("endpoint", "local-onnx") or (
-            embedder_mode == "endpoint" and not values.get("EWALLET_RAG_EMBEDDING_ENDPOINT")):
+    dsn = values.get("EWALLET_RAG_PG_DSN", "").strip()
+    corpus_id = values.get("EWALLET_RAG_CORPUS_ID", "ewallet-fraud-policy").strip()
+    if not dsn or not corpus_id:
         raise ConfigurationError()
-    manifest = index.manifest
-    if embedder_mode == "local-onnx":
-        from ai_platform.llm_agent.rag.embedding import LocalQueryEmbedder, OnnxSentenceEmbedder
-
-        cache = values.get("EWALLET_RAG_MODEL_CACHE")
-        embedder = LocalQueryEmbedder(OnnxSentenceEmbedder(
-            manifest.embedding_model_id,
-            manifest.embedding_model_revision,
-            manifest.embedding_dimensions,
-            cache_dir=Path(cache) if cache else None,
-        ))
-    else:
-        embedder = OpenAICompatibleQueryEmbedder(
-            endpoint=values["EWALLET_RAG_EMBEDDING_ENDPOINT"], model=manifest.embedding_model_id,
-            model_revision=manifest.embedding_model_revision, dimensions=manifest.embedding_dimensions,
-        )
-    return FeastOnlineExactRetriever(index, FeastChunkRowSource(store, timeout_seconds=timeout_seconds), embedder)
+    try:
+        target = feast_store.PgTarget(dsn)
+        description = target.describe()
+    except ValueError as exc:
+        raise ConfigurationError() from exc
+    retriever = ActiveRevisionRetriever(
+        corpus_id=corpus_id, connect=lambda: revisions.connect(dsn), store=feast_store.feature_store(target),
+        embedder=query_embedder(RAG_EMBEDDING_MODEL, cache_dir=values.get("EWALLET_RAG_MODEL_CACHE")),
+    )
+    return retriever, {"retriever": ActiveRevisionRetriever.backend_id, "corpus_id": corpus_id,
+                       "store": description, **RAG_EMBEDDING_MODEL}
 
 
 def create_drift_app(environment: Mapping[str, str] | None = None) -> FastAPI:

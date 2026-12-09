@@ -137,6 +137,28 @@ data:
           createPipeline('edai2-cd-prompt-management', '*/release/prompt-management', 'Jenkinsfile.llm-agent', '', false)
           createPipeline('edai2-cd-streaming', '*/release/streaming', 'Jenkinsfile', '', false)
           createPipeline('edai2-cd-agent-staging', '*/release/agent-staging', 'Jenkinsfile.llm-agent', '', false)
+          // RAG-V2 (owner task RAG-V2 REBUILD): the only job started by a git push. It polls the public
+          // GitHub repository (egress 443 is already allowed) and runs Jenkinsfile.rag without approval;
+          // its deploy identity is ewallet-ci/ewallet-cicd-rag-release (rbac/rag-v2-release.yaml).
+          pipelineJob('edai2-rag-v2') {
+            description('RAG-V2: test -> Cloud Build -> deploy feature-rag-mcp -> verify -> rollback on failure')
+            properties { disableConcurrentBuilds() }
+            logRotator { numToKeep(20); artifactNumToKeep(20) }
+            triggers { scm('H/2 * * * *') }
+            definition {
+              cpsScm {
+                lightweight(false)
+                scriptPath('Jenkinsfile.rag')
+                scm {
+                  git {
+                    remote { url('https://github.com/HuyyGiaa/ewallet-data-ai-platform.git') }
+                    branch("${EDAI2_RAG_BRANCH:-*/main}")
+                    extensions { cleanBeforeCheckout() }
+                  }
+                }
+              }
+            }
+          }
 ---
 apiVersion: apps/v1
 kind: Deployment

@@ -3,10 +3,9 @@
 The staging known answers (jenkins/cd/agent-staging.contract.json, copied from the sandbox candidate) were
 produced by the production feature-rag-mcp reading:
 
-* Fraud: Feast project ``ewallet_fraud_online`` in the Feature Store Redis DB 0, for the four entities of the
-  fixture transaction (configs/experiments/fixtures/agent-load-request.json: user, account, device, merchant);
-* RAG:   the verification project ``ewallet_rag_hybrid_20261114t144825`` in DB 3 (the whole published corpus,
-  a handful of keys).
+Feast project ``ewallet_fraud_online`` in the Feature Store Redis DB 0, for the four entities of the fixture
+transaction (configs/experiments/fixtures/agent-load-request.json: user, account, device, merchant). RAG is not
+seeded: since RAG-V2, knowledge_search reads the active revision in PostgreSQL/pgvector (Secret rag-pgvector-mcp).
 
 Re-materializing from an offline snapshot would not reproduce those exact online rows (window and run
 timestamps differ), so this tool copies the rows without decoding them:
@@ -14,7 +13,7 @@ timestamps differ), so this tool copies the rows without decoding them:
     source DUMP (read-only)  ->  target RESTORE (create-only, never REPLACE)  ->  digest(source) == digest(target)
 
 The digest is over the logical content, not the DUMP payload: a hash in ``hashtable`` encoding (any value longer
-than hash-max-listpack-value, e.g. the RAG embedding rows) is serialized in dict iteration order, which depends on
+than hash-max-listpack-value) is serialized in dict iteration order, which depends on
 each server's hash seed, so the same hash DUMPs to different bytes on the source and on the target after RESTORE
 (G.5.6 forensics). ``canonical`` reads TYPE, PTTL and the value (string bytes, or every hash field/value sorted by
 field) and frames each part with its length, so binary data is compared exactly and order does not matter.
@@ -23,12 +22,9 @@ Bounds, all fail-closed before any write:
 
 * fraud keys are computed with Feast's own Redis key function (project, entity key, serialization version 3) for
   the fixture entities only; a missing key is an error, never skipped;
-* RAG keys are the whole verification database, at most ``MAX_RAG_KEYS``, and its Feature Store ownership marker
-  must name the RAG project the staging MCP server reads;
 * endpoint identity is checked on the parsed connection strings, before any network I/O: the source must name
-  the Feature Store Service ``redis.feature-store.svc.cluster.local:6379`` in DB 0 (fraud) or DB 3 (RAG), the target
-  the staging Service ``feast-staging-redis.ewallet-agents-staging.svc.cluster.local:6379`` in DB 1 (fraud) or DB 4
-  (RAG). Any other host (``127.0.0.1`` included), port or database is refused;
+  the Feature Store Service ``redis.feature-store.svc.cluster.local:6379`` in DB 0, the target
+  the staging Service ``feast-staging-redis.ewallet-agents-staging.svc.cluster.local:6379`` in DB 1. Any other host (``127.0.0.1`` included), port or database is refused;
 * the target database must be empty, and source and target must be different Redis servers (``INFO`` run_id);
 * connection strings come from the environment, are never printed or written.
 
@@ -62,7 +58,6 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "configs/experiments/fixtures/agent-load-request.json"
 FRAUD_PROJECT = "ewallet_fraud_online"
-RAG_PROJECT = "ewallet_rag_hybrid_20261114t144825"
 ENTITY_KEY_SERIALIZATION_VERSION = 3
 # Join key per Feast entity (ai_platform/features/feast/schema.py FEATURE_SPECS).
 JOIN_KEYS = ("user_id", "account_id", "device_id", "merchant_id")
@@ -71,9 +66,8 @@ TARGET_HOST = "feast-staging-redis.ewallet-agents-staging.svc.cluster.local"
 REDIS_PORT = 6379
 # (namespace, Service) a --context port-forward is opened to; the only two Services this tool ever reaches.
 SERVICES = {"source": ("feature-store", "redis"), "target": ("ewallet-agents-staging", "feast-staging-redis")}
-SOURCE_DB = {"fraud": 0, "rag": 3}
-TARGET_DB = {"fraud": 1, "rag": 4}
-MAX_RAG_KEYS = 64
+SOURCE_DB = {"fraud": 0}
+TARGET_DB = {"fraud": 1}
 DIGEST_SCHEME = "canonical-v1"   # TYPE + PTTL -1 + sorted, length-framed value (not the DUMP payload)
 OWNER_KEY = b"__ewallet_feature_store_campaign_owner_v1__"
 
@@ -167,17 +161,9 @@ def digest(client: Any, keys: Iterable[bytes]) -> str:
 
 
 def keys_for(kind: str, source: Any) -> list[bytes]:
-    if kind == "fraud":
-        return fraud_keys(fixture_entities())
-    keys = []
-    for key in source.scan_iter(count=100):
-        keys.append(key)
-        if len(keys) > MAX_RAG_KEYS:
-            raise SeedError(f"the RAG verification database holds more than {MAX_RAG_KEYS} keys; not a bounded copy")
-    owner = source.get(OWNER_KEY)
-    if owner is None or RAG_PROJECT.encode() not in owner:
-        raise SeedError(f"the source RAG database is not owned by project {RAG_PROJECT}")
-    return sorted(keys)
+    if kind != "fraud":
+        raise SeedError("only the fraud rows are seeded; RAG-V2 staging reads PostgreSQL/pgvector")
+    return fraud_keys(fixture_entities())
 
 
 def copy(kind: str, source: Any, target: Any, *, approve: bool) -> dict[str, Any]:
@@ -232,7 +218,7 @@ def connections(kind: str, source_connection: str, target_connection: str, conte
                 redis_factory: Callable[..., Any] = _redis, forward: Callable[..., Any] = _forward) -> Iterator[tuple]:
     """Checked (source, target) clients. Every check runs before the first byte is sent to either server."""
 
-    from ai_platform.llm_agent.rag.online_target import parse_connection
+    from ops.llm_agent.redis_connection import parse_connection
 
     endpoints = {"source": parse_connection(source_connection), "target": parse_connection(target_connection)}
     check_endpoints(kind, endpoints["source"], endpoints["target"])
@@ -254,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("plan", help="offline: the fixture entities and the exact fraud keys (no connection)")
     for name in ("copy", "verify"):
         command = commands.add_parser(name)
-        command.add_argument("kind", choices=("fraud", "rag"))
+        command.add_argument("kind", choices=("fraud",))
         command.add_argument("--context", help="kube context: open this process's own port-forwards to the two "
                                                "fixed Services (omit only when running inside the cluster)")
         if name == "copy":
@@ -266,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
             keys = fraud_keys(entities)
             print(json.dumps({"fraud_project": FRAUD_PROJECT, "entities": entities,
                               "fraud_key_sha256": [hashlib.sha256(k).hexdigest() for k in keys],
-                              "rag_project": RAG_PROJECT, "source_db": SOURCE_DB, "target_db": TARGET_DB,
+                              "source_db": SOURCE_DB, "target_db": TARGET_DB,
                               "target_host": TARGET_HOST}, indent=1, sort_keys=True))
             return 0
         with connections(args.kind, os.environ["EWALLET_SEED_SOURCE"], os.environ["EWALLET_SEED_TARGET"],

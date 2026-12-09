@@ -61,9 +61,8 @@ if FASTAPI:
     from ai_platform.llm_agent.tools.fraud_scoring import FraudScoringTool
     from ai_platform.llm_agent.tools.knowledge_search import (
         KnowledgeSearchTool,
-        UnavailableKnowledgeRetriever,
     )
-    from ai_platform.llm_agent.tools.runtime import ToolExecutor, ToolOutcome
+    from ai_platform.llm_agent.tools.runtime import ToolExecutor, ToolOutcome, ToolUnavailableError
     from ai_platform.llm_agent.tools.security import AuthenticationError, Principal, ToolGrants
     from ai_platform.llm_agent.tools.service import (
         create_drift_app,
@@ -183,10 +182,22 @@ class FixtureRetriever:
 
     async def search(self, query, *, top_k, min_score):
         hits = citations(retrieve_exact((1.0, 0.0), self.embedded, top_k=top_k, threshold=min_score))
-        return self.tamper(hits) if self.tamper else hits
+        return self.index, (self.tamper(hits) if self.tamper else hits)
 
     async def ready(self):
         return None
+
+
+class NoActiveRevisionRetriever:
+    """TEST FIXTURE: the RAG database has no active index revision."""
+
+    backend_id = "test-fixture-empty"
+
+    async def search(self, query, *, top_k, min_score):
+        raise ToolUnavailableError("rag_no_active_revision", "No RAG index revision is active")
+
+    async def ready(self):
+        raise ToolUnavailableError("rag_no_active_revision", "No RAG index revision is active")
 
 
 class FixtureBaselines:
@@ -260,7 +271,7 @@ class ExecutorTests(unittest.TestCase):
             "EWALLET_KSERVE_BASE_URL": "http://fraud-detector-predictor.ml-platform.svc",
             "EWALLET_MODEL_NAME": "fraud-detector",
             "EWALLET_MODEL_VERSION": "1",
-            "EWALLET_RAG_MANIFEST": str(MANIFEST),
+            "EWALLET_RAG_PG_DSN": "postgresql://rag:unused@rag-pgvector.invalid:5432/rag",
         }
         store = MagicMock()
         features = MagicMock()
@@ -271,8 +282,7 @@ class ExecutorTests(unittest.TestCase):
             patch("ai_platform.inference.config.configure_feast_redis_timeouts"),
             patch("ai_platform.inference.feast_online.FeastOnlineAdapter", return_value=features),
             patch("ai_platform.inference.kserve.KServeV2Client", return_value=predictor) as client,
-            patch("ai_platform.llm_agent.tools.service._rag_feature_store", return_value=store),
-            patch("ai_platform.llm_agent.tools.service._knowledge_retriever", return_value=retriever),
+            patch("ai_platform.llm_agent.tools.service._rag_retriever", return_value=(retriever, {})),
             patch("ai_platform.llm_agent.tools.service._production_app", side_effect=lambda _, handlers, __, *configuration: handlers),
         ):
             handlers = create_feature_rag_app(environment)
@@ -509,15 +519,11 @@ class KnowledgeSearchToolTests(unittest.TestCase):
                 self.assertEqual((response.status, response.result["error"]["code"]), ("error", code))
                 self.assertEqual(response.citations, ())
 
-    def test_production_retriever_is_explicitly_unavailable(self):
-        retriever = UnavailableKnowledgeRetriever(TrustedChunkIndex.from_manifest(MANIFEST))
-        tools = feature_rag(retriever=retriever)
+    def test_no_active_revision_is_unavailable(self):
+        tools = feature_rag(retriever=NoActiveRevisionRetriever())
         response = run(tools.call("knowledge_search", {"query": "takeover"}, context()))
-        self.assertEqual((response.status, response.result["error"]["code"]), ("unavailable", "vector_search_unavailable"))
-        self.assertIn("PUBLICATION_ONLY_RUNTIME_BLOCKED", response.result["error"]["message"])
+        self.assertEqual((response.status, response.result["error"]["code"]), ("unavailable", "rag_no_active_revision"))
         self.assertEqual(run(tools.readiness())["knowledge_search"]["status"], "not_ready")
-        with self.assertRaises(ValueError):
-            UnavailableKnowledgeRetriever(retriever.index, online_store="qdrant")
 
 
 @unittest.skipUnless(FASTAPI, "FastAPI/Pydantic unavailable: run with the ewallet-ml interpreter")
@@ -874,7 +880,7 @@ class ServiceBoundaryTests(unittest.TestCase):
             self.assertEqual((status, body["code"]), (401, "authentication_required"))
 
     def test_mcp_tool_failure_is_reported_in_band(self):
-        app = tool_app(feature_rag(retriever=UnavailableKnowledgeRetriever(TrustedChunkIndex.from_manifest(MANIFEST))))
+        app = tool_app(feature_rag(retriever=NoActiveRevisionRetriever()))
         status, body = run(asgi(app, "POST", "/mcp", rpc("tools/call", {"name": "knowledge_search",
                                                                        "arguments": {"query": "takeover"}}), headers=ACTOR))
         self.assertEqual(status, 200)

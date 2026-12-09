@@ -64,8 +64,6 @@ def commands_for(unit: Mapping, plan: Mapping, evidence: Path, *, prompt_registr
 
     common = ["--unit", unit["name"], "--git-sha", plan["git_sha"], "--evidence-dir", str(evidence)]
     kind = unit["kind"]
-    if kind == "rag-rehearsal":
-        return [["scripts/ci/deploy/rag_pipeline.sh", *common, *_image_args(unit)]]
     if kind == "bounded-rehearsal":
         return [[*TOOLING, "scripts.ci.bounded_cd", "--contract", unit["contract"], *common, *_image_args(unit)]]
     if kind == "agent-staging":

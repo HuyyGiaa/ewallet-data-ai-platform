@@ -1,0 +1,135 @@
+# RAG-V2 release identity for Jenkinsfile.rag (job edai2-rag-v2). The owner task "RAG-V2 REBUILD +
+# AUTOMATED CI/CD" asks for an automatic deploy to GKE with no manual approval: Jenkins mints a 1 h token
+# for this one ServiceAccount (scripts/ci/rag_release.sh identity) and runs
+#   helm upgrade llm-agent-mcp --reuse-values -f rag-v2/mcp.yaml --set mcpServices.image=<digest>
+# then the smoke Job and, on failure, helm rollback. Helm reads and patches every object of the release
+# (it compares each with its manifest), so the grants cover the kinds that release renders, in the four
+# namespaces it touches; nothing cluster-scoped, no exec, no other release's namespace.
+#
+# Residual risk (owner to accept): Helm stores releases in Secrets and lists them by label, and list
+# cannot be restricted by name, so this identity can read every Secret in ewallet-mcp (the MCP auth
+# tables). It cannot read Secrets elsewhere. The previous decision D1 (Agent/LLM production only by
+# operator handoff) is superseded for feature-rag-mcp only by this task.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ewallet-cicd-rag-release
+  namespace: ewallet-ci
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: jenkins-mints-rag-release-token, namespace: ewallet-ci}
+rules:
+- apiGroups: ['']
+  resources: [serviceaccounts/token]
+  resourceNames: [ewallet-cicd-rag-release]
+  verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: jenkins-mints-rag-release-token, namespace: ewallet-ci}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: jenkins-mints-rag-release-token}
+subjects:
+- {kind: ServiceAccount, name: jenkins, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: rag-release, namespace: ewallet-mcp}
+rules:
+- apiGroups: ['']
+  resources: [secrets]           # Helm release storage (see residual risk)
+  verbs: [get, list, create, update, patch]
+- apiGroups: ['']
+  resources: [services, serviceaccounts, configmaps]
+  verbs: [get, list, create, update, patch]
+- apiGroups: ['']
+  resources: [pods]
+  verbs: [get, list, watch]
+- apiGroups: [apps]
+  resources: [deployments, replicasets]
+  verbs: [get, list, watch, create, update, patch]
+- apiGroups: [policy]
+  resources: [poddisruptionbudgets]
+  verbs: [get, list, create, update, patch]
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  verbs: [get, list, create, update, patch]
+- apiGroups: [security.istio.io]
+  resources: [authorizationpolicies]
+  verbs: [get, list, create, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: rag-release, namespace: ewallet-mcp}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rag-release}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-rag-release, namespace: ewallet-ci}
+---
+# Peer-side objects the release owns (crossNamespace peerIngress / peerAuthorization flows).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: rag-release-peer, namespace: ewallet-agents}
+rules:
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  verbs: [get, list, patch]
+- apiGroups: [security.istio.io]
+  resources: [authorizationpolicies]
+  verbs: [get, list, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: rag-release-peer, namespace: ewallet-agents}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rag-release-peer}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-rag-release, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: rag-release-peer, namespace: feature-store}
+rules:
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  verbs: [get, list, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: rag-release-peer, namespace: feature-store}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rag-release-peer}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-rag-release, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: rag-release-peer, namespace: fraud-serving}
+rules:
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  verbs: [get, list, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: rag-release-peer, namespace: fraud-serving}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rag-release-peer}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-rag-release, namespace: ewallet-ci}
+---
+# Verification Job (rag-ingestion image, read-only DSN) in the RAG namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: rag-release, namespace: ewallet-rag}
+rules:
+- apiGroups: [batch]
+  resources: [jobs]
+  verbs: [get, list, watch, create, patch]
+- apiGroups: ['']
+  resources: [pods, pods/log]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: rag-release, namespace: ewallet-rag}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rag-release}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-rag-release, namespace: ewallet-ci}

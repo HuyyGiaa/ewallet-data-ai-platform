@@ -48,15 +48,6 @@ class ReleaseRequestChainTests(unittest.TestCase):
         return {"images": json.loads((work / "images.json").read_text()),
                 "plan": json.loads((work / "plan.json").read_text()), "dispatch": dispatch.stdout}
 
-    def test_rag_release_chain(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            result = self.chain(Path(tmp), "release/rag-pipeline", ["agents", "mcp-agents", "rag-pipeline"],
-                                ["rag-ingestion"])
-        self.assertEqual({"units": ["rag-pipeline"], "images": ["rag-ingestion"]}, result["images"])
-        self.assertIn(f"DRY RUN: rag-pipeline scripts/ci/deploy/rag_pipeline.sh --unit rag-pipeline --git-sha {HEAD}",
-                      result["dispatch"])
-        self.assertIn(f"--image rag-ingestion={ref('rag-ingestion')}", result["dispatch"])
-
     def test_coordinator_release_chain_builds_two_images_and_orders_units(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             result = self.chain(Path(tmp), "release/coordinator", ["agents"], ["mcp-tools", "g3-byo-coordinator"])

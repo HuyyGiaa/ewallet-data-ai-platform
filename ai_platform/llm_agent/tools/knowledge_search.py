@@ -1,10 +1,9 @@
-"""knowledge_search: fraud-policy retrieval returning manifest-bound citations.
+"""knowledge_search: fraud-policy retrieval returning revision-bound citations.
 
-Every hit is converted through ``to_agent_citations`` against the trusted
-chunk index, so a retriever cannot introduce a fabricated chunk, quote or
-revision. Production uses ``UnavailableKnowledgeRetriever`` unless
-EWALLET_RAG_RETRIEVER=feast-online-exact selects exact search over Feast
-Online rows (``rag.online_retriever``); Redis itself is publication-only.
+The retriever searches pgvector over the ACTIVE index revision only
+(``rag.retriever``). Every hit is converted through ``to_agent_citations``
+against that revision's trusted chunk set, so a retriever cannot introduce a
+fabricated chunk, quote or revision.
 """
 
 from __future__ import annotations
@@ -16,9 +15,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 
 from ai_platform.llm_agent.contracts import RequestContext
 from ai_platform.llm_agent.rag.contracts import Citation as RagCitation
-from ai_platform.llm_agent.rag.feast_contract import PINNED_FEAST_VERSION, assess_vector_compatibility
 from ai_platform.llm_agent.rag.pipeline import TrustedChunkIndex, to_agent_citations
-from ai_platform.llm_agent.tools.runtime import ToolContractError, ToolOutcome, ToolUnavailableError
+from ai_platform.llm_agent.tools.runtime import ToolContractError, ToolOutcome
 
 MAX_TOP_K = 5
 
@@ -40,30 +38,11 @@ class KnowledgeSearchInput(BaseModel):
 
 class KnowledgeRetriever(Protocol):
     backend_id: str
-    index: TrustedChunkIndex
 
-    async def search(self, query: str, *, top_k: int, min_score: float) -> Sequence[RagCitation]: ...
+    async def search(self, query: str, *, top_k: int,
+                     min_score: float) -> tuple[TrustedChunkIndex, Sequence[RagCitation]]: ...
 
     async def ready(self) -> None: ...
-
-
-class UnavailableKnowledgeRetriever:
-    """Production placeholder: reports the vector-search blocker, never results."""
-
-    backend_id = "feast-online-vector-search"
-
-    def __init__(self, index: TrustedChunkIndex, *, online_store: str = "redis") -> None:
-        self.index = index
-        compatibility = assess_vector_compatibility(feast_version=PINNED_FEAST_VERSION, online_store=online_store)
-        if compatibility.vector_search_supported:
-            raise ValueError("a supported vector store needs a real retriever, not this placeholder")
-        self._reason = f"{compatibility.status}: {compatibility.blocker}"
-
-    async def search(self, query: str, *, top_k: int, min_score: float) -> Sequence[RagCitation]:
-        raise ToolUnavailableError("vector_search_unavailable", self._reason)
-
-    async def ready(self) -> None:
-        raise ToolUnavailableError("vector_search_unavailable", self._reason)
 
 
 class KnowledgeSearchTool:
@@ -78,8 +57,9 @@ class KnowledgeSearchTool:
         self._retriever = retriever
 
     async def run(self, arguments: KnowledgeSearchInput, context: RequestContext) -> ToolOutcome:
-        hits = tuple(await self._retriever.search(
-            arguments.query, top_k=arguments.top_k, min_score=arguments.min_score))
+        index, found = await self._retriever.search(
+            arguments.query, top_k=arguments.top_k, min_score=arguments.min_score)
+        hits = tuple(found)
         if len(hits) > arguments.top_k:
             raise ToolContractError("retrieval_bound_exceeded", "Retriever returned more results than requested")
         if len({hit.chunk_id for hit in hits}) != len(hits):
@@ -88,7 +68,6 @@ class KnowledgeSearchTool:
             raise ToolContractError("retrieval_threshold_violation", "Retriever returned a result below min_score")
         if any(left.score < right.score for left, right in zip(hits, hits[1:])):
             raise ToolContractError("retrieval_order_violation", "Retriever results are not ranked by score")
-        index = self._retriever.index
         try:
             citations = to_agent_citations(hits, index=index)
         except ValueError as exc:

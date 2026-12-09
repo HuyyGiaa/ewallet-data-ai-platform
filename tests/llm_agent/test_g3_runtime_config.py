@@ -272,8 +272,10 @@ class G3ChartTests(unittest.TestCase):
         container = deployment["spec"]["template"]["spec"]["containers"][0]
         refs = {e["name"]: e["valueFrom"]["secretKeyRef"] for e in container["env"] if "valueFrom" in e}
         self.assertEqual(refs["EWALLET_REDIS_CONNECTION_STRING"], {"name": "feast-online-redis", "key": "connection_string"})
+        self.assertEqual(refs["EWALLET_RAG_PG_DSN"], {"name": "rag-pgvector-mcp", "key": "dsn"})
         mounts = {m["mountPath"] for m in container["volumeMounts"]}
-        self.assertTrue({"/feast/fraud", "/feast/rag"} <= mounts)
+        self.assertIn("/feast/fraud", mounts)
+        self.assertNotIn("/feast/rag", mounts)   # RAG-V2 reads pgvector, no RAG registry snapshot
         self.assertNotIn("redis://", json.dumps(deployment))
 
     def test_mcp_and_agent_pdbs_keep_separate_availability_contracts(self):

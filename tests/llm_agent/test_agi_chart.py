@@ -26,7 +26,6 @@ AGI_AGENTS = ("-f", "agi/agents.yaml", "--set", f"agents.coordinator.byo.image={
 MCP = ("-n", "ewallet-mcp", "-f", "values-gke-cpu.yaml", "-f", "g3/g3.yaml", "-f", "g3/mcp-isolated.yaml")
 AGI_MCP_SETS = ("--set", "mcpServices.identity.configRevision=agi-20261115T000000Z",
                 "--set-string", "mcpServices.services.feature-rag-mcp.env.EWALLET_FRAUD_ONLINE_DB=0",
-                "--set-string", "mcpServices.services.feature-rag-mcp.env.EWALLET_RAG_ONLINE_DB=3",
                 "--set-string", "mcpServices.services.feature-rag-mcp.env.EWALLET_FRAUD_ALLOW_PRODUCTION_DB=true",
                 "--set", "mcpServices.services.drift-mcp.env.EWALLET_DRIFT_BASELINES_SHA256=" + "d" * 64,
                 "--set", "mcpServices.services.drift-mcp.env.EWALLET_DRIFT_WINDOW_MANIFEST_SHA256=" + "e" * 64,
@@ -134,17 +133,14 @@ class McpProfileTests(unittest.TestCase):
         changed = {key for key in self.agi if self.agi[key] != self.default.get(key)}
         self.assertEqual(changed, {("Deployment", "feature-rag-mcp"), ("Deployment", "drift-mcp")})
 
-    def test_feature_rag_uses_two_independent_pinned_targets(self):
+    def test_feature_rag_uses_pinned_fraud_target_and_rag_pgvector(self):
         variables = env(self.container(self.agi, "feature-rag-mcp"))
         self.assertEqual(variables["EWALLET_FEATURE_TARGET_PROFILE"], "isolated")
         self.assertEqual(variables["EWALLET_REDIS_CONNECTION_STRING"]["secretKeyRef"]["name"],
                          "feast-online-redis-agi-fraud")
-        self.assertEqual(variables["EWALLET_RAG_REDIS_CONNECTION_STRING"]["secretKeyRef"]["name"],
-                         "feast-online-redis-agi-rag")
-        self.assertEqual((variables["EWALLET_FRAUD_ONLINE_DB"], variables["EWALLET_RAG_ONLINE_DB"]), ("0", "3"))
-        self.assertEqual(variables["EWALLET_RAG_FEAST_PROJECT"], "ewallet_rag_hybrid_20261114t144825")
-        default = env(self.container(self.default, "feature-rag-mcp"))
-        self.assertNotIn("EWALLET_RAG_REDIS_CONNECTION_STRING", default)
+        self.assertEqual(variables["EWALLET_FRAUD_ONLINE_DB"], "0")
+        self.assertEqual(variables["EWALLET_RAG_PG_DSN"]["secretKeyRef"], {"name": "rag-pgvector-mcp", "key": "dsn"})
+        self.assertFalse([name for name in variables if name.startswith("EWALLET_RAG_") and "REDIS" in name])
 
     def test_drift_mcp_mounts_pinned_artifacts_read_only_and_refuses_synthetic_data(self):
         container = self.container(self.agi, "drift-mcp")

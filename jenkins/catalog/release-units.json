@@ -2,19 +2,6 @@
   "schema_version": 1,
   "lock_namespace": "ewallet-cicd",
   "units": {
-    "rag-pipeline": {
-      "description": "RAG ingestion task image: suspended CronJob in ewallet-cicd and one smoke Job against an ephemeral Redis (rubric row 33).",
-      "kind": "rag-rehearsal",
-      "stage": "rehearsal",
-      "components": ["rag-pipeline"],
-      "images": ["rag-ingestion"],
-      "depends_on": [],
-      "prerequisites": [],
-      "contract": "jenkins/cd/rag-pipeline.contract.json",
-      "target_namespace": "ewallet-cicd",
-      "lock": "cicd-rag-pipeline",
-      "verify": ["rag-smoke-contract", "cronjob-digest-readback"]
-    },
     "prompt-registry-gate": {
       "description": "Read-only Prompt Management gate: every Git-pinned prompt version is byte-identical in agentregistry (rubric row 34). It does not prove runtime consumption.",
       "kind": "registry-gate",
@@ -158,7 +145,6 @@
     }
   },
   "groups": {
-    "release/rag-pipeline": {"rehearsal": ["rag-pipeline"], "production": []},
     "release/prompt-management": {"rehearsal": ["prompt-registry-gate"], "production": []},
     "release/mcp-agents": {"rehearsal": ["prompt-registry-gate", "mcp-servers", "agent-fleet"], "production": ["mcp-servers-production"]},
     "release/agent-fleet": {"rehearsal": ["mcp-servers", "agent-fleet"], "production": ["agent-fleet-candidate", "agent-fleet-production"]},

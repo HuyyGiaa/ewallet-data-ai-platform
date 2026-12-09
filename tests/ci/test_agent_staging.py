@@ -107,10 +107,10 @@ class ReleaseUnitTests(unittest.TestCase):
 
 class InventoryTests(unittest.TestCase):
     def test_contract_requires_exactly_the_level_a_credential_inventory(self):
-        from ops.llm_agent.staging_credentials import LLM_ONLY, SECRETS
+        from ops.llm_agent.staging_credentials import EXTERNAL, LLM_ONLY, SECRETS
 
         required = {(ns, name) for ns, scope in CONTRACT["required"].items() for name in scope["secrets"]}
-        self.assertEqual(required, {(s.namespace, s.name) for s in SECRETS})
+        self.assertEqual(required, {(s.namespace, s.name) for s in SECRETS} | set(EXTERNAL))
         self.assertEqual(len(required), 10)
         self.assertEqual(CONTRACT["dependencies"]["llm_only_secrets"], [s.name for s in LLM_ONLY])
 

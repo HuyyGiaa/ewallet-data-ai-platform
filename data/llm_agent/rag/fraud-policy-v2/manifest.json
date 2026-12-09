@@ -1,0 +1,33 @@
+{
+  "corpus_id": "ewallet-fraud-policy",
+  "corpus_revision": "fraud-policy-v2-20261209",
+  "embedding_model_id": "sentence-transformers/all-MiniLM-L6-v2",
+  "embedding_model_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "feature_index_revision": "assigned-at-build",
+  "embedding_dimensions": 384,
+  "chunk_size_words": 80,
+  "chunk_overlap_words": 16,
+  "documents": [
+    {
+      "document_id": "policy-account-takeover",
+      "path": "policy-account-takeover.md",
+      "source_uri": "repo://data/llm_agent/rag/fraud-policy-v2/policy-account-takeover.md",
+      "sha256": "bc68002df41c61cba3c8d82f2ee86c774cb8aa8e1cec596d197c09ad718d9af3",
+      "event_timestamp": "2026-12-09T00:00:00Z"
+    },
+    {
+      "document_id": "policy-payment-anomaly",
+      "path": "policy-payment-anomaly.md",
+      "source_uri": "repo://data/llm_agent/rag/fraud-policy-v2/policy-payment-anomaly.md",
+      "sha256": "b276f82cb7bd4b9f83654c0f5565457500cc2e8a12ba9724b30ee1ee844b2dcb",
+      "event_timestamp": "2026-10-30T00:00:00Z"
+    },
+    {
+      "document_id": "policy-merchant-refund-abuse",
+      "path": "policy-merchant-refund-abuse.md",
+      "source_uri": "repo://data/llm_agent/rag/fraud-policy-v2/policy-merchant-refund-abuse.md",
+      "sha256": "37e6f803afd400401e289e4ad3a38513ea2f96e44a589681ddbfc8bc8e5b5e04",
+      "event_timestamp": "2026-12-09T00:00:00Z"
+    }
+  ]
+}

@@ -1,14 +1,14 @@
-"""Airflow-orchestrated fraud-policy RAG ingestion (edai-2 RAG Data Pipeline).
+"""RAG-V2 fraud-policy ingestion: GCS/repo corpus -> Feast -> PostgreSQL/pgvector, with revision lifecycle.
 
-discover → parse/chunk → embed → Feast publish (offline parquet, apply,
-materialize to online) → online readback + top-k retrieval check → DataHub
-lineage and quality assertions with readback.
+discover -> parse/chunk -> embed -> build candidate revision (Feast publication
+to its own pgvector table) -> validate the candidate in PostgreSQL -> activate
+(one transaction) -> DataHub lineage and quality assertions.
 
-Every task runs ``ops.llm_agent.rag_ingest`` in the uv-locked runtime
-``infra/docker/rag-ingestion`` and writes one create-only artifact under
-``docs/evidence/llm_agent/rag_<run_id>/``. Airflow runs this offline refresh
-only; query-time retrieval is served by the knowledge_search MCP tool from the
-published Feast rows.
+The DAG only orchestrates: every task runs one stage of ``ops.llm_agent.rag_ingest``
+in the uv-locked runtime ``infra/docker/rag-ingestion``. A rejected candidate
+fails ``validate_candidate_index``; ``activate_revision`` is then skipped and the
+active revision is untouched, while ``publish_datahub_lineage`` (all_done) still
+records the FAILURE assertions and fails the run.
 """
 
 from datetime import timedelta
@@ -32,34 +32,37 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
 RAG_PARAMS = {name: Param(**schema) for name, schema in RAG_PARAM_SCHEMAS.items()}
 RAG_ENV = rag_task_environment(REPOSITORY_ROOT)
 
-# task_id, stage, timeout
+# task_id, stage, timeout, retries, trigger rule
 TASKS = (
-    ("discover_documents", "discover", timedelta(minutes=5)),
-    ("parse_and_chunk", "chunk", timedelta(minutes=5)),
-    ("generate_embeddings", "embed", timedelta(minutes=20)),
-    ("publish_feast_features", "publish", timedelta(minutes=15)),
-    ("validate_online_readback", "validate", timedelta(minutes=15)),
-    ("publish_datahub_lineage", "datahub", timedelta(minutes=10)),
+    ("discover_documents", "discover", timedelta(minutes=5), 2, "all_success"),
+    ("parse_and_chunk", "chunk", timedelta(minutes=5), 0, "all_success"),
+    ("generate_embeddings", "embed", timedelta(minutes=20), 1, "all_success"),
+    ("build_candidate_index", "build", timedelta(minutes=15), 0, "all_success"),
+    ("validate_candidate_index", "validate", timedelta(minutes=15), 0, "all_success"),
+    ("activate_revision", "activate", timedelta(minutes=5), 0, "all_success"),
+    ("publish_datahub_lineage", "datahub", timedelta(minutes=10), 0, "all_done"),
 )
 
 
 with DAG(
     dag_id="rag_fraud_policy_ingestion",
-    description="Ingest fraud-policy documents into Feast-backed RAG chunks with DataHub lineage",
-    start_date=pendulum.datetime(2026, 10, 30, tz="UTC"),
+    description="RAG-V2: fraud-policy documents to Feast/pgvector candidate revision, validate, activate",
+    start_date=pendulum.datetime(2026, 12, 10, tz="UTC"),
     schedule=None,
     catchup=False,
     max_active_runs=1,
-    default_args={"retries": 2, "retry_delay": timedelta(minutes=1)},
+    default_args={"retry_delay": timedelta(minutes=1)},
     params=RAG_PARAMS,
-    tags=["ewallet", "llm-agent", "rag", "feast", "datahub", "manual"],
+    tags=["ewallet", "llm-agent", "rag-v2", "feast", "pgvector", "datahub", "manual"],
 ) as dag:
     previous = None
-    for task_id, stage, timeout in TASKS:
+    for task_id, stage, timeout, retries, trigger_rule in TASKS:
         task = BashOperator(
             task_id=task_id,
             bash_command=rag_stage_command(stage),
             execution_timeout=timeout,
+            retries=retries,
+            trigger_rule=trigger_rule,
             cwd=str(REPOSITORY_ROOT), env=RAG_ENV, append_env=True,
         )
         if previous is not None:

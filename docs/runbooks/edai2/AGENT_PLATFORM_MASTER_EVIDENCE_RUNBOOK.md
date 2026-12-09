@@ -163,8 +163,9 @@ bash scripts/llm_agent/scan_and_push.sh "$EV/images/image-digests.json"   # Triv
 **PASS only if** all four images pass the gate (no CRITICAL/HIGH fixable vulnerability,
 no secret) and `mcp-tools` reports `feast 0.67.0`
 (`docker run --rm --entrypoint python <ref> -c 'import feast; print(feast.__version__)'`).
-`scripts/llm_agent/feast_cross_version_check.sh "$EV/images/feast-compat"` (local)
-shows the MCP runtime reading the 0.66.0-published registry and online store.
+The former Feast cross-version check (MCP reading a 0.66.0-published Redis RAG project) was
+retired with the Redis RAG path: RAG-V2 writes and reads its Feast project with Feast 0.67.0 in
+PostgreSQL/pgvector (`docs/runbooks/edai2/llm_agent/RAG_V2_RUNBOOK.md`).
 
 ### 2.3 PKG-K and PKG-W: controller watch scope
 

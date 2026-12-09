@@ -35,7 +35,7 @@ import subprocess
 import sys
 from urllib.parse import urlsplit, urlunsplit
 
-from ai_platform.llm_agent.rag.online_target import RagTargetError, parse_connection
+from ops.llm_agent.redis_connection import RedisConnectionError, parse_connection
 
 LABELS = {"app.kubernetes.io/part-of": "ewallet-llm-agent", "ewallet.io/agi-input": "true"}
 MAX_CONFIGMAP_BYTES = 900 * 1024
@@ -61,7 +61,7 @@ def with_database(connection: str, database: int) -> str:
         derived = ",".join([first, *kept, f"db={database}"])
     try:
         endpoint = parse_connection(derived)
-    except RagTargetError as exc:
+    except RedisConnectionError as exc:
         raise InputError("the source Secret is not a Feast Redis connection") from exc
     if endpoint.database != database:
         raise InputError("derived connection does not select the requested database")

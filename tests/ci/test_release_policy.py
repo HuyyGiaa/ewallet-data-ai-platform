@@ -84,12 +84,6 @@ class ReleasePolicyTests(unittest.TestCase):
         self.assertEqual(["prompt-registry-gate", "mcp-servers", "agent-fleet"], names)
         self.assertLess(names.index("mcp-servers"), names.index("agent-fleet"))
 
-    def test_rag_release_takes_only_its_own_digest(self) -> None:
-        plan = self.plan(self.request(branch="release/rag-pipeline", components=("rag-pipeline",)))
-        self.assertEqual([("rag-pipeline", {"rag-ingestion": reference("rag-ingestion")})],
-                         [(unit["name"], unit["images"]) for unit in plan["units"]])
-        self.assertEqual("ewallet-cicd", plan["units"][0]["target_namespace"])
-
     def streaming(self, **changes: object) -> ReleaseRequest:
         from scripts.ci import streaming_identity
 
@@ -198,7 +192,7 @@ class ReleasePolicyTests(unittest.TestCase):
 
     def test_a_group_whose_components_did_not_change_is_refused(self) -> None:
         with self.assertRaisesRegex(ReleasePolicyError, "changes none of its components"):
-            self.plan(self.request(branch="release/streaming", components=("rag-pipeline",)))
+            self.plan(self.request(branch="release/streaming", components=("mcp-agents",)))
 
     def test_artifact_failures_are_refused(self) -> None:
         mutable = manifest()
@@ -236,7 +230,7 @@ class ReleasePolicyTests(unittest.TestCase):
             with self.subTest(message=message), self.assertRaisesRegex(ReleasePolicyError, message):
                 self.plan(self.streaming(**changes))
         # Agent/LLM groups keep a distinct approver.
-        for branch in ("release/coordinator", "release/agent-fleet", "release/mcp-agents", "release/rag-pipeline"):
+        for branch in ("release/coordinator", "release/agent-fleet", "release/mcp-agents", "release/agent-staging"):
             with self.subTest(branch=branch), self.assertRaisesRegex(ReleasePolicyError, "someone other"):
                 approval_mode(branch, "alice", "alice")
         self.assertNotIn("approval_mode", self.plan(self.request(branch="release/streaming", components=("streaming",))))
@@ -261,7 +255,7 @@ class ReleasePolicyTests(unittest.TestCase):
             build_release_plan(CATALOG, units, request, manifest(), "a" * 64)
 
     def test_rehearsal_groups_with_no_production_units_refuse_production(self) -> None:
-        request = self.request(branch="release/rag-pipeline", components=("rag-pipeline",), stage="production",
+        request = self.request(branch="release/prompt-management", components=("prompt-management",), stage="production",
                                triggered_by="alice", owner_approval="bob", production_identity="deployer")
         with self.assertRaisesRegex(ReleasePolicyError, "no production units"):
             self.plan(request)
@@ -358,7 +352,7 @@ class ReleaseUnitCatalogTests(unittest.TestCase):
             data["units"]["mcp-servers"]["target_namespace"] = "ewallet-mcp"
 
         def handler(data):
-            data["units"]["rag-pipeline"]["handler"] = "scripts/llm_agent/deploy_atomic.sh"
+            data["units"]["mcp-servers"]["handler"] = "scripts/llm_agent/deploy_atomic.sh"
 
         def unknown_image(data):
             data["units"]["coordinator"]["images"] = ["g3-byo-feature-rag-specialist"]
@@ -367,7 +361,7 @@ class ReleaseUnitCatalogTests(unittest.TestCase):
             data["groups"]["release/coordinator"]["rehearsal"] = ["coordinator"]
 
         def unknown_kind(data):
-            data["units"]["rag-pipeline"]["kind"] = "kubectl-apply"
+            data["units"]["mcp-servers"]["kind"] = "kubectl-apply"
 
         def production_in_rehearsal(data):
             data["units"]["coordinator-production"]["stage"] = "rehearsal"
@@ -431,7 +425,7 @@ class ImageLessReleaseTests(unittest.TestCase):
         self.assertEqual([("prompt-registry-gate", {})], [(unit["name"], unit["images"]) for unit in plan["units"]])
 
     def test_an_empty_manifest_still_fails_a_unit_that_needs_an_image(self) -> None:
-        request = ReleaseRequest(True, True, "owner", "release/rag-pipeline", SHA, SHA, "gke-cpu", "in-cluster",
-                                 ("rag-pipeline",), "m.json", "e")
+        request = ReleaseRequest(True, True, "owner", "release/agent-fleet", SHA, SHA, "gke-cpu", "in-cluster",
+                                 ("agents",), "m.json", "e")
         with self.assertRaisesRegex(ReleasePolicyError, "no immutable digest"):
             build_release_plan(CATALOG, UNITS, request, {"git_sha": SHA, "images": {}}, "a" * 64)

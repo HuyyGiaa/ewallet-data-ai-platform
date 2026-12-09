@@ -1,20 +1,21 @@
-"""Stage runner for the ``rag_fraud_policy_ingestion`` Airflow DAG.
+"""Stage runner for the ``rag_fraud_policy_ingestion`` Airflow DAG (RAG-V2).
 
 Each DAG task runs one subcommand in the uv-locked RAG runtime
 (``infra/docker/rag-ingestion``) and exchanges JSON artifacts through one run
-directory ``<evidence root>/rag_<run_id>/`` (``$EWALLET_RAG_EVIDENCE_ROOT``, default
-``docs/evidence/llm_agent``):
+directory ``<evidence root>/rag_<run_id>/`` (``$EWALLET_RAG_EVIDENCE_ROOT``,
+default ``~/ewallet-evidence/rag-v2/runs``, never inside the repository):
 
-  discover  → documents.json   stage the versioned corpus, verify checksums
-  chunk     → chunks.json      parse/clean, deterministic chunk ids
-  embed     → embeddings.json  pinned ONNX sentence embeddings
-  publish   → publication.json Feast offline parquet, apply, materialize
-  validate  → validation.json  Feast Online readback + top-k retrieval/citations
-  datahub   → datahub.json     lineage + quality assertions with readback
+  discover → documents.json   stage the versioned corpus (repo path or gs://), verify checksums
+  chunk    → chunks.json      deterministic chunk ids
+  embed    → embeddings.json  pinned ONNX sentence embeddings (384-d)
+  build    → candidate.json   revision parquet + Feast apply/materialize to pgvector, CANDIDATE row
+  validate → validation.json  4 checks on the candidate in PostgreSQL; FAIL rejects it
+  activate → activation.json  switch the active revision in one transaction
+  datahub  → datahub.json     lineage + quality assertions (also for a rejected candidate)
 
-Artifacts are written atomically and only once, so a failed attempt leaves
-nothing behind and a retry starts clean, while a completed stage is never
-silently overwritten. Credentials come from the environment only.
+Operator commands (no run directory): ``status`` and ``rollback [--to REVISION]``.
+Artifacts are written atomically and only once. Credentials come from the
+environment (``EWALLET_RAG_PG_DSN``, DataHub token) and are never logged.
 """
 
 from __future__ import annotations
@@ -34,30 +35,29 @@ from pathlib import Path
 from typing import Any, Mapping
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-EVIDENCE_PREFIX = "docs/evidence/llm_agent/rag_"
+RUN_PREFIX = "rag_"
+DEFAULT_EVIDENCE_ROOT = Path.home() / "ewallet-evidence/rag-v2/runs"
 EVIDENCE_ROOT_VAR = "EWALLET_RAG_EVIDENCE_ROOT"
 LOCKFILE = REPOSITORY_ROOT / "infra/docker/rag-ingestion/uv.lock"
 RUNTIME_PACKAGES = (
-    "feast", "gcsfs", "onnxruntime", "tokenizers", "huggingface-hub",
+    "feast", "psycopg", "gcsfs", "onnxruntime", "tokenizers", "huggingface-hub",
     "acryl-datahub", "pandas", "pyarrow",
 )
-DEFAULT_PUBLICATION_BASE = "data/rag/feast"
+DEFAULT_PUBLICATION_BASE = str(Path.home() / ".cache/ewallet-rag-v2/publications")
 
 
 ENV_FILE_VAR = "EWALLET_RAG_ENV_FILE"
 DEFAULT_ENV_FILE = Path.home() / ".config/ewallet-rag/runtime.env"
 ENV_FILE_KEYS = frozenset({
-    "EWALLET_RAG_FEAST_REGISTRY", "EWALLET_RAG_FEAST_PROJECT", "EWALLET_REDIS_CONNECTION_STRING",
-    "EWALLET_RAG_PUBLICATION_BASE", "EWALLET_RAG_MODEL_CACHE", "EWALLET_RAG_EMBED_THREADS",
+    "EWALLET_RAG_PG_DSN", "EWALLET_RAG_PUBLICATION_BASE", "EWALLET_RAG_MODEL_CACHE", "EWALLET_RAG_EMBED_THREADS",
     "DATAHUB_GMS_URL", "DATAHUB_GMS_TOKEN", "HF_HOME", "GOOGLE_APPLICATION_CREDENTIALS",
-    "EWALLET_RAG_ONLINE_TARGET",
 })
 
 
 def load_env_file(environment: dict[str, str] = os.environ) -> list[str]:  # type: ignore[assignment]
     """Fill unset allowlisted keys from ``$EWALLET_RAG_ENV_FILE`` (KEY=VALUE lines).
 
-    Lets an operator configure Redis/Feast/DataHub for the DAG without
+    Lets an operator configure PostgreSQL/DataHub for the DAG without
     restarting the shared Airflow scheduler. The file must exist and be
     private (no group/other permissions); values are never logged.
     """
@@ -104,23 +104,16 @@ def derive_run_id(*, run_label: str = "", airflow_run_id: str = "") -> str:
 
 
 def evidence_root(environment: Mapping[str, str] = os.environ) -> Path:
-    """Where run directories live: ``$EWALLET_RAG_EVIDENCE_ROOT``, else the repository's evidence folder.
-
-    Local and canonical runs set it outside the checkout (the launchers default
-    to ``~/ewallet-evidence/rag``), so repeated runs never dirty the repository;
-    selected evidence is copied into ``docs/`` deliberately.
-    """
+    """``$EWALLET_RAG_EVIDENCE_ROOT``, else ``~/ewallet-evidence/rag-v2/runs`` (outside the checkout)."""
     configured = environment.get(EVIDENCE_ROOT_VAR, "").strip()
-    return Path(configured).expanduser() if configured else REPOSITORY_ROOT / Path(EVIDENCE_PREFIX).parent
+    return Path(configured).expanduser() if configured else DEFAULT_EVIDENCE_ROOT
 
 
 def run_dir(run_id: str, *, root: Path | None = None) -> Path:
-    """``<evidence root>/rag_<run_id>``; ``root`` is a repository root (tests)."""
+    """``<root or evidence root>/rag_<run_id>``."""
     if not run_id or len(run_id) > 80 or not all(c.isalnum() or c in "_-" for c in run_id) or run_id[0] in "_-":
         raise ValueError(f"invalid run id: {run_id!r}")
-    if root is not None:
-        return root / f"{EVIDENCE_PREFIX}{run_id}"
-    return evidence_root() / f"{Path(EVIDENCE_PREFIX).name}{run_id}"
+    return (root or evidence_root()) / f"{RUN_PREFIX}{run_id}"
 
 
 def write_once(path: Path, payload: Mapping[str, Any]) -> None:
@@ -169,7 +162,7 @@ def runtime_identity() -> dict[str, Any]:
 
 
 def stage_corpus(source_location: str, destination: Path) -> Path:
-    """Copy manifest + listed documents to the run directory; return the staged manifest."""
+    """Copy manifest, evaluation set and listed documents to the run directory; return the staged manifest."""
     import fsspec
 
     # Only a repository corpus path or a gs:// prefix reaches fsspec: no URL chaining ("::") and no other
@@ -183,6 +176,9 @@ def stage_corpus(source_location: str, destination: Path) -> Path:
     with fsspec.open(f"{base}/manifest.json", "rb") as stream:
         manifest_bytes = stream.read()
     (destination / "manifest.json").write_bytes(manifest_bytes)
+    # The corpus ships its retrieval evaluation set; validation needs it.
+    with fsspec.open(f"{base}/evaluation.json", "rb") as stream:
+        (destination / "evaluation.json").write_bytes(stream.read())
     for entry in json.loads(manifest_bytes)["documents"]:
         relative = Path(str(entry["path"]))
         if relative.is_absolute() or ".." in relative.parts:
@@ -275,212 +271,217 @@ def embed(args: argparse.Namespace, directory: Path) -> dict[str, Any]:
     }
 
 
-def _embedded_chunks(directory: Path) -> tuple[Any, tuple[Any, ...], dict[str, Any]]:
-    from ai_platform.llm_agent.rag.pipeline import embed_chunks
 
-    embedded_artifact = read(directory, "embeddings.json")
+
+def _embedded_rows(directory: Path) -> tuple[Any, list[dict[str, Any]]]:
+    from ai_platform.llm_agent.rag.pipeline import embed_chunks, feast_publication_rows
+
+    artifact = read(directory, "embeddings.json")
     manifest, chunks = _chunks(directory)
-    vectors = embedded_artifact["vectors"]
+    vectors = artifact["vectors"]
     if set(vectors) != {c.chunk_id for c in chunks}:
         raise ValueError("embeddings.json does not cover the canonical chunk set")
-    published_at = datetime.fromisoformat(embedded_artifact["completed_at"])
     embedded = embed_chunks(chunks, embed=lambda _: [vectors[c.chunk_id] for c in chunks],
                             dimensions=manifest.embedding_dimensions,
                             model_revision=manifest.embedding_model_revision,
-                            index_revision=manifest.feature_index_revision, published_at=published_at)
-    return manifest, embedded, embedded_artifact
+                            index_revision=manifest.feature_index_revision,
+                            published_at=datetime.fromisoformat(artifact["completed_at"]))
+    return manifest, [dict(row) for row in feast_publication_rows(embedded)]
 
 
-def _target(args: argparse.Namespace, manifest: Any) -> Any:
-    from ai_platform.llm_agent.rag.feast_publication import resolve_target
+def _pg() -> tuple[Any, Any]:
+    from ai_platform.llm_agent.rag import feast_store
 
-    base = os.environ.get("EWALLET_RAG_PUBLICATION_BASE", DEFAULT_PUBLICATION_BASE)
-    if not base.startswith("gs://"):
-        base = str((REPOSITORY_ROOT / base).resolve())
-    return resolve_target(online_store=args.online_store, publication_base=base,
-                          feature_index_revision=manifest.feature_index_revision, environment=os.environ)
-
-
-def _online_ownership(target: Any, manifest: Any, directory: Path, *, claim: bool) -> dict[str, Any]:
-    """Claim (publish) or re-check (validate) the Redis database; sqlite has nothing to own."""
-    if target.online_store != "redis":
-        return {"mode": "local-dev", "claim_status": "NOT_APPLICABLE_SQLITE"}
-    from ai_platform.llm_agent.rag import online_target
-
-    resolved = online_target.resolve(target.redis_connection, project=target.project, environment=os.environ)
-    client = online_target.redis_client(resolved.endpoint)
-    identity = {"registry": target.registry, "corpus_revision": manifest.corpus_revision,
-                "feature_index_revision": manifest.feature_index_revision,
-                "manifest_sha256": read(directory, "documents.json")["manifest_sha256"]}
-    check = online_target.ensure_ownership if claim else online_target.verify_ownership
-    result = check(resolved, client, **identity)
-    log("publish" if claim else "validate", "online target", **result)
-    return result
+    dsn = os.environ.get("EWALLET_RAG_PG_DSN", "").strip()
+    if not dsn:
+        raise ValueError("EWALLET_RAG_PG_DSN is not configured")
+    return feast_store.PgTarget(dsn), dsn
 
 
-def publish(args: argparse.Namespace, directory: Path) -> dict[str, Any]:
-    from feast import FeatureStore
+def _publication_base() -> str:
+    base = os.environ.get("EWALLET_RAG_PUBLICATION_BASE", DEFAULT_PUBLICATION_BASE).rstrip("/")
+    return base if base.startswith("gs://") else str(Path(base).expanduser().resolve())
 
-    from ai_platform.llm_agent.rag.feast_publication import (
-        apply_and_materialize, publication_frame, publication_identity, repo_config, write_offline_source,
-    )
-    from ai_platform.llm_agent.rag.pipeline import feast_publication_rows
 
-    manifest, embedded, _ = _embedded_chunks(directory)
-    rows = feast_publication_rows(embedded)
-    target = _target(args, manifest)
-    ownership = _online_ownership(target, manifest, directory, claim=True)
-    frame = publication_frame(rows, dimensions=manifest.embedding_dimensions)
-    offline_status = write_offline_source(frame, target)
-    log("publish", "offline source", status=offline_status, path=target.source_path, rows=len(frame))
-    window = apply_and_materialize(FeatureStore(config=repo_config(target)), frame, target)
-    log("publish", "applied and materialized", **target.describe(), **window)
-    return {"stage": "publish", "feature_index_revision": manifest.feature_index_revision,
-            "corpus_revision": manifest.corpus_revision, "row_count": len(rows),
-            "publication_identity": publication_identity(rows), "offline_status": offline_status,
-            "release_sha": _git_sha(), "manifest_sha256": read(directory, "documents.json")["manifest_sha256"],
-            "feast": target.describe(), "online_target": ownership, "materialization": window,
-            "feast_vector_search": "NOT_USED (online store is read by chunk_id; similarity is computed in process)"}
+def build(args: argparse.Namespace, directory: Path) -> dict[str, Any]:
+    """Publish the corpus as a new CANDIDATE revision; an unchanged corpus maps to its existing revision."""
+    from ai_platform.llm_agent.rag import feast_store, revisions
+
+    documents = read(directory, "documents.json")
+    manifest, rows = _embedded_rows(directory)
+    identity = feast_store.publication_identity(rows)
+    revision_id, view = revisions.revision_names(manifest.corpus_revision, identity)
+    for row in rows:   # citations name the index revision they were served from
+        row["feature_index_revision"] = revision_id
+    stored_manifest = {**json.loads((directory / "source/manifest.json").read_text(encoding="utf-8")),
+                       "feature_index_revision": revision_id}
+    target, dsn = _pg()
+    with revisions.connect(dsn) as conn:
+        revisions.ensure_schema(conn)
+        existing = revisions.get(conn, revision_id)
+    source_path = f"{_publication_base()}/{revision_id}/chunks.parquet"
+    store = feast_store.feature_store(target)
+    frame = feast_store.publication_frame(rows, dimensions=manifest.embedding_dimensions)
+    offline = feast_store.write_offline_source(frame, source_path)
+    if existing is None:
+        window = feast_store.publish(store, frame, view_name=view, source_path=source_path)
+    else:
+        window = {"feature_view": view, "status": "NOT_REPUBLISHED_REVISION_EXISTS"}
+    with revisions.connect(dsn) as conn:
+        revision, created = revisions.register_candidate(
+            conn, revision_id=revision_id, corpus_id=manifest.corpus_id, corpus_revision=manifest.corpus_revision,
+            feature_view=view, publication_identity=identity, manifest=stored_manifest,
+            chunk_ids=[row["chunk_id"] for row in rows])
+        current = revisions.active(conn, manifest.corpus_id)
+    log("build", "candidate", revision_id=revision_id, created=created, status=revision.status,
+        offline=offline, active=current.revision_id if current else None)
+    return {"stage": "build", "revision_id": revision_id, "feature_view": view, "created": created,
+            "status": revision.status, "corpus_id": manifest.corpus_id, "corpus_revision": manifest.corpus_revision,
+            "row_count": len(rows), "publication_identity": identity, "offline_source": source_path,
+            "offline_status": offline, "materialization": window, "store": target.describe(),
+            "active_before": current.revision_id if current else None,
+            "manifest_sha256": documents["manifest_sha256"], "release_sha": _git_sha()}
+
+
+class StageFailed(Exception):
+    """The stage ran and decided FAIL: its artifact is still written, then the task fails."""
+
+    def __init__(self, message: str, payload: dict[str, Any]) -> None:
+        super().__init__(message)
+        self.payload = payload
 
 
 def validate(args: argparse.Namespace, directory: Path) -> dict[str, Any]:
-    import asyncio
+    from ai_platform.llm_agent.rag import feast_store, revisions
+    from ai_platform.llm_agent.rag.validation import validate_candidate
 
-    from feast import FeatureStore
+    candidate = read(directory, "candidate.json")
+    manifest, _ = _chunks(directory)
+    target, dsn = _pg()
+    evaluation = json.loads((directory / "source/evaluation.json").read_text(encoding="utf-8"))
+    with revisions.connect(dsn) as conn:
+        revision = revisions.get(conn, candidate["revision_id"])
+        if revision is None:
+            raise ValueError(f"candidate {candidate['revision_id']} is not registered")
+        report = validate_candidate(feast_store.feature_store(target), conn, revision, evaluation,
+                                    embed=_embedder(manifest), min_recall=args.min_recall)
+        decided = revisions.record_validation(conn, revision.revision_id, passed=report["passed"], report=report)
+        current = revisions.active(conn, revision.corpus_id)
+    for check in report["checks"]:
+        log("validate", check["check"], passed=check["passed"], **check["observed"])
+    payload = {"stage": "validate", **report, "status": decided.status,
+               "active_revision": current.revision_id if current else None}
+    if not report["passed"]:
+        raise StageFailed(f"candidate {revision.revision_id} REJECTED; active revision stays "
+                          f"{payload['active_revision']}", payload)
+    return payload
 
-    from ai_platform.llm_agent.rag.embedding import LocalQueryEmbedder
-    from ai_platform.llm_agent.rag.feast_publication import repo_config
-    from ai_platform.llm_agent.rag.online_retriever import FeastChunkRowSource, FeastOnlineExactRetriever
-    from ai_platform.llm_agent.rag.pipeline import TrustedChunkIndex, to_agent_citations
 
-    publication = read(directory, "publication.json")
-    manifest, _, _ = _embedded_chunks(directory)
-    target = _target(args, manifest)
-    if target.describe() != publication["feast"]:
-        raise ValueError("validation target differs from the published Feast target")
-    ownership = _online_ownership(target, manifest, directory, claim=False)
-    store = FeatureStore(config=repo_config(target))
-    index = TrustedChunkIndex.from_manifest(directory / "source/manifest.json")
-    embedder = _embedder(manifest)
-    retriever = FeastOnlineExactRetriever(index, FeastChunkRowSource(store, timeout_seconds=30.0),
-                                          LocalQueryEmbedder(embedder), cache_seconds=0.0)
-    evaluation = json.loads((REPOSITORY_ROOT / args.evaluation).read_text(encoding="utf-8"))
-    top_k, threshold = int(evaluation["top_k"]), float(evaluation["score_threshold"])
+def activate(args: argparse.Namespace, directory: Path) -> dict[str, Any]:
+    from ai_platform.llm_agent.rag import revisions
 
-    async def run() -> list[dict[str, Any]]:
-        await retriever.ready()  # every canonical chunk read back from the online store and verified
-        results = []
-        for query in evaluation["queries"]:
-            hits = await retriever.search(str(query["text"]), top_k=top_k, min_score=threshold)
-            try:
-                to_agent_citations(hits, index=index)
-                citation_error = None
-            except ValueError as exc:
-                citation_error = str(exc)
-            expected = set(query["expected_document_ids"])
-            results.append({
-                "query_id": query["query_id"], "query": query["text"], "expected_document_ids": sorted(expected),
-                "hit_expected": any(hit.document_id in expected for hit in hits),
-                "reciprocal_rank": next((1.0 / rank for rank, hit in enumerate(hits, 1)
-                                         if hit.document_id in expected), 0.0),
-                "citation_error": citation_error,
-                "citations": [{"rank": rank, **hit.__dict__} for rank, hit in enumerate(hits, 1)],
-            })
-        return results
-
-    results = asyncio.run(run())
-    count = len(results)
-    report = {
-        "stage": "validate", "feature_index_revision": manifest.feature_index_revision,
-        "release_sha": publication.get("release_sha", _git_sha()),
-        "readback_status": "MATCH", "online_row_count": len(index.chunks), "online_target": ownership,
-        "retrieval_backend": retriever.backend_id, "top_k": top_k,
-        "recall_at_k": sum(r["hit_expected"] for r in results) / count,
-        "mean_reciprocal_rank": sum(r["reciprocal_rank"] for r in results) / count,
-        "empty_retrieval_rate": sum(not r["citations"] for r in results) / count,
-        "citation_errors": sum(r["citation_error"] is not None for r in results), "results": results,
-    }
-    log("validate", "online readback and retrieval", rows=report["online_row_count"], recall=report["recall_at_k"],
-        mrr=report["mean_reciprocal_rank"], citation_errors=report["citation_errors"])
-    for result in results:
-        top = result["citations"][0] if result["citations"] else {}
-        log("validate", "top hit", query_id=result["query_id"], chunk_id=top.get("chunk_id"),
-            document_id=top.get("document_id"), source_uri=top.get("source_uri"), score=top.get("score"))
-    if report["citation_errors"] or report["empty_retrieval_rate"] or report["recall_at_k"] < args.min_recall:
-        raise ValueError(f"retrieval validation failed: recall_at_k={report['recall_at_k']} "
-                         f"empty={report['empty_retrieval_rate']} citation_errors={report['citation_errors']}")
-    return report
+    candidate = read(directory, "candidate.json")
+    validation = read(directory, "validation.json")
+    if validation["status"] != "VALIDATED":
+        raise ValueError("only a VALIDATED candidate is activated")
+    _, dsn = _pg()
+    with revisions.connect(dsn) as conn:
+        result = revisions.activate(conn, candidate["corpus_id"], candidate["revision_id"])
+        state = revisions.history(conn, candidate["corpus_id"])
+    log("activate", result["status"], **{k: v for k, v in result.items() if k != "status"})
+    return {"stage": "activate", **result, "revision_id": candidate["revision_id"], "state": state}
 
 
 def datahub(args: argparse.Namespace, directory: Path) -> dict[str, Any]:
+    """Lineage and quality assertions for this run; a rejected candidate is published as FAILURE."""
     from ai_platform.llm_agent.rag import governance
 
-    documents, chunks = read(directory, "documents.json"), read(directory, "chunks.json")
-    embeddings, publication = read(directory, "embeddings.json"), read(directory, "publication.json")
+    documents, candidate = read(directory, "documents.json"), read(directory, "candidate.json")
+    embeddings = read(directory, "embeddings.json")
+    validation_path = directory / "validation.json"
+    if not validation_path.is_file():
+        raise ValueError("validation did not record a verdict; nothing to publish")
     validation = read(directory, "validation.json")
-    checks = governance.quality_checks(documents=documents, chunks=chunks, embeddings=embeddings,
-                                       publication=publication, validation=validation)
-    feast_dataset = governance.feast_urn(publication["feast"]["project"], publication["feature_index_revision"])
-    records = governance.lineage_records(documents=documents, embeddings=embeddings, publication=publication,
-                                         run_id=args.run_id, git_sha=documents["runtime"]["git_sha"])
-    records += governance.assertion_records(checks, feast_dataset=feast_dataset,
-                                            feature_index_revision=publication["feature_index_revision"],
+    activation = read(directory, "activation.json") if (directory / "activation.json").is_file() else None
+    checks = governance.quality_checks(documents=documents, validation=validation)
+    records = governance.lineage_records(documents=documents, embeddings=embeddings, candidate=candidate,
+                                         validation=validation, activation=activation, run_id=args.run_id)
+    dataset = governance.index_urn(candidate["feature_view"])
+    records += governance.assertion_records(checks, dataset=dataset, revision_id=candidate["revision_id"],
                                             run_id=args.run_id, timestamp_millis=int(time.time() * 1000))
-    summary = {"stage": "datahub", "feast_dataset": feast_dataset, "record_count": len(records),
-               "release_sha": publication.get("release_sha", _git_sha()),
-               "quality_checks": [{"assertion_id": c.assertion_id, "passed": c.passed, "observed": dict(c.observed)}
-                                  for c in checks]}
+    summary = {"stage": "datahub", "dataset": dataset, "record_count": len(records),
+               "revision_status": validation["status"], "activated": activation is not None,
+               "quality_checks": [{"assertion_id": c.assertion_id, "passed": c.passed} for c in checks]}
     if args.datahub_mode == "plan_only":
-        # Explicit operator choice, recorded as NOT published; never reported as rubric evidence.
         log("datahub", "PLAN_ONLY: nothing published to DataHub", records=len(records))
-        return {**summary, "status": "PLAN_ONLY_NOT_PUBLISHED",
-                "records": [{"urn": u, "aspect": a, "payload": p} for u, a, p in records]}
-    url = os.environ.get("DATAHUB_GMS_URL", "").strip()
-    if not url:
-        raise ValueError("DATAHUB_GMS_URL is not configured; set it or trigger with datahub_mode=plan_only")
-    adapter = governance.RagDataHubAdapter(url, os.environ.get("DATAHUB_GMS_TOKEN") or None)
-    verified = governance.publish_with_readback(records, adapter)
-    log("datahub", "published with readback", gms=url, aspects=len(verified))
-    if not all(c.passed for c in checks):
-        raise ValueError("a RAG quality assertion failed (published to DataHub as FAILURE)")
-    corpus_dataset = governance.corpus_urn(documents["source_location"], documents["corpus_revision"])
-    visibility = governance.verify_index_visibility(adapter.graphql, feast_dataset=feast_dataset,
-                                                    corpus_dataset=corpus_dataset)
-    log("datahub", "search and lineage index", **visibility)
-    if visibility["status"] != "VISIBLE":
-        raise ValueError(f"DataHub stored the metadata but its search/lineage index does not show it: "
-                         f"{visibility['checks']}; check OpenSearch health and disk (read-only indices)")
-    return {**summary, "status": "PUBLISHED_AND_READ_BACK", "gms_url": url, "verified": verified,
-            "index_visibility": visibility}
+        result = {**summary, "status": "PLAN_ONLY_NOT_PUBLISHED"}
+    else:
+        url = os.environ.get("DATAHUB_GMS_URL", "").strip()
+        if not url:
+            raise ValueError("DATAHUB_GMS_URL is not configured; set it or trigger with datahub_mode=plan_only")
+        adapter = governance.RagDataHubAdapter(url, os.environ.get("DATAHUB_GMS_TOKEN") or None)
+        verified = governance.publish_with_readback(records, adapter)
+        visibility = governance.verify_index_visibility(adapter.graphql, dataset=dataset,
+                                                        corpus_dataset=governance.corpus_urn(
+                                                            documents["source_location"], documents["corpus_revision"]))
+        log("datahub", "published with readback", aspects=len(verified), visibility=visibility["status"])
+        result = {**summary, "status": "PUBLISHED_AND_READ_BACK", "verified_aspects": len(verified),
+                  "index_visibility": visibility}
+        if visibility["status"] != "VISIBLE":
+            raise StageFailed(f"DataHub search/lineage index does not show the run: {visibility['checks']}", result)
+    if validation["status"] != "VALIDATED":
+        # The rejected candidate's assertions are recorded; the run still ends as failed.
+        raise StageFailed(f"candidate {candidate['revision_id']} was rejected", result)
+    return result
 
 
 STAGES = {"discover": ("documents.json", discover), "chunk": ("chunks.json", chunk),
-          "embed": ("embeddings.json", embed), "publish": ("publication.json", publish),
-          "validate": ("validation.json", validate), "datahub": ("datahub.json", datahub)}
+          "embed": ("embeddings.json", embed), "build": ("candidate.json", build),
+          "validate": ("validation.json", validate), "activate": ("activation.json", activate),
+          "datahub": ("datahub.json", datahub)}
+
+
+def operate(command: str, corpus_id: str, to: str | None) -> dict[str, Any]:
+    from ai_platform.llm_agent.rag import revisions
+
+    _, dsn = _pg()
+    with revisions.connect(dsn) as conn:
+        revisions.ensure_schema(conn)
+        result = revisions.rollback(conn, corpus_id, to) if command == "rollback" else {}
+        return {**result, "state": revisions.history(conn, corpus_id)}
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("stage", choices=sorted(STAGES))
+    parser.add_argument("stage", choices=sorted([*STAGES, "status", "rollback"]))
     parser.add_argument("--run-label", default="")
     parser.add_argument("--airflow-run-id", default="")
     parser.add_argument("--source-location", default="data/llm_agent/rag/fraud-policy-v1")
-    parser.add_argument("--online-store", choices=("redis", "sqlite"), default="redis")
     parser.add_argument("--datahub-mode", choices=("publish", "plan_only"), default="publish")
-    parser.add_argument("--evaluation", default="data/llm_agent/rag/fraud-policy-v1/evaluation.json")
     parser.add_argument("--min-recall", type=float, default=1.0)
+    parser.add_argument("--corpus-id", default="ewallet-fraud-policy")
+    parser.add_argument("--to", default=None, help="rollback target revision (default: the previous one)")
     args = parser.parse_args(argv)
+    load_env_file()
+    if args.stage in ("status", "rollback"):
+        print(json.dumps(operate(args.stage, args.corpus_id, args.to), indent=2, default=str))
+        return 0
     args.run_id = derive_run_id(run_label=args.run_label, airflow_run_id=args.airflow_run_id)
     directory = run_dir(args.run_id)
     output, function = STAGES[args.stage]
     if (directory / output).exists():
         raise FileExistsError(f"{output} already exists for run {args.run_id}; use a new run id")
-    log(args.stage, "start", run_dir=str(directory), env_file_keys=load_env_file())
-    payload = function(args, directory)
+    log(args.stage, "start", run_dir=str(directory))
+    status = 0
+    try:
+        payload = function(args, directory)
+    except StageFailed as failure:
+        payload, status = failure.payload, 1
+        log(args.stage, "FAILED", reason=str(failure))
     write_once(directory / output, {**payload, "run_id": args.run_id,
                                     "completed_at": datetime.now(timezone.utc).isoformat()})
-    log(args.stage, "done", artifact=output)
-    return 0
+    log(args.stage, "done" if status == 0 else "failed", artifact=output)
+    return status
 
 
 if __name__ == "__main__":

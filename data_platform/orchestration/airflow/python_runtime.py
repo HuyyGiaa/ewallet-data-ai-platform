@@ -20,13 +20,9 @@ REQUIRED_GCP_MODULES = (
     "ops.gcp.verify_delta_run",
     "ops.gcp.wait_for_dataproc_quota",
 )
-# Stdlib-only LLM/Agent runners. They are allowed in task commands but are not
-# added to the interpreter validation above, so DP1-DP3 DAG parsing is unchanged.
-LLM_AGENT_MODULES = (
-    "ops.llm_agent.rag_pipeline",
-    "ops.llm_agent.run_rag_evaluation",
-    "ops.llm_agent.verify_rag_artifacts",
-)
+# LLM/Agent runners allowed in task commands (the RAG-V2 DAG runs its own interpreter,
+# rag_params.RAG_PYTHON_ENV_VAR); kept out of the validation above.
+LLM_AGENT_MODULES = ("ops.llm_agent.rag_ingest",)
 # Stdlib-only Feast Online orchestration; kept out of the validation above for
 # the same reason, so a Feast change cannot stop DP1-DP3 DAGs from parsing.
 FEAST_ONLINE_MODULES = ("ops.mlops.feast_incremental",)

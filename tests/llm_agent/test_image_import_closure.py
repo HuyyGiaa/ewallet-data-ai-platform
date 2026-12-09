@@ -30,11 +30,7 @@ IMAGES = {
 }
 
 # Reachable in the static graph, never imported by these images at runtime.
-NOT_AT_RUNTIME = {
-    # Imported only inside rag.feast_publication.apply_and_materialize, the RAG publishing writer;
-    # the MCP servers read the published project through repo_config().
-    "ai_platform/features/feast/feature_repo/rag_feature_definitions.py",
-}
+NOT_AT_RUNTIME: set[str] = set()
 
 
 def copied_sources(dockerfile: Path) -> list[str]:
@@ -91,14 +87,6 @@ class ImageImportClosureTests(unittest.TestCase):
             )
             with self.subTest(dockerfile=dockerfile):
                 self.assertEqual(missing, [], f"{dockerfile} does not copy modules its entrypoint imports")
-
-    def test_the_exemptions_are_still_writer_only(self):
-        publication = (ROOT / "ai_platform/llm_agent/rag/feast_publication.py").read_text(encoding="utf-8")
-        tree = ast.parse(publication)
-        for function in (n for n in tree.body if isinstance(n, ast.FunctionDef)):
-            imports = [m.module for m in ast.walk(function) if isinstance(m, ast.ImportFrom)]
-            if "ai_platform.features.feast.feature_repo.rag_feature_definitions" in imports:
-                self.assertEqual(function.name, "apply_and_materialize")
 
 
 if __name__ == "__main__":

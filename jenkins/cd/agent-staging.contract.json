@@ -22,11 +22,10 @@
         "mcp-token-kagent-controller-feature-rag-mcp-staging",
         "mcp-token-kagent-controller-drift-mcp-staging",
         "feast-online-redis-staging-fraud",
-        "feast-online-redis-staging-rag"
+        "rag-pgvector-mcp-staging"
       ],
       "configmaps": [
         "feast-registry-fraud-staging",
-        "feast-registry-rag-staging",
         "drift-baselines-staging",
         "drift-window-staging"
       ]

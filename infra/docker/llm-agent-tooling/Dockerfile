@@ -38,7 +38,6 @@ FROM python:3.12.12-slim-trixie@sha256:f3fa41d74a768c2fce8016b98c191ae8c1bacd8f1
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    EWALLET_RAG_MANIFEST=/workspace/data/llm_agent/rag/fraud-policy-v1/manifest.json \
     EWALLET_RAG_MODEL_CACHE=/opt/hf-cache \
     HF_HUB_OFFLINE=1
 WORKDIR /workspace
@@ -57,11 +56,10 @@ COPY ai_platform/llm_agent ai_platform/llm_agent
 COPY ai_platform/ml/__init__.py ai_platform/ml/__init__.py
 COPY ai_platform/ml/training/__init__.py ai_platform/ml/training/contract.py ai_platform/ml/training/derived.py ai_platform/ml/training/
 COPY ai_platform/features/__init__.py ai_platform/features/__init__.py
-COPY ai_platform/features/feast/__init__.py ai_platform/features/feast/schema.py ai_platform/features/feast/repository.py ai_platform/features/feast/redis_isolation.py ai_platform/features/feast/
+COPY ai_platform/features/feast/__init__.py ai_platform/features/feast/schema.py ai_platform/features/feast/repository.py ai_platform/features/feast/
 # Feast Online repo of the fraud features (EWALLET_FEAST_REPO_PATH); its
 # registry is an immutable snapshot mounted at runtime.
 COPY ai_platform/features/feast/online_repo ai_platform/features/feast/online_repo
-COPY data/llm_agent/rag/fraud-policy-v1 data/llm_agent/rag/fraud-policy-v1
 USER 10001:10001
 EXPOSE 8080
 

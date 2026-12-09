@@ -57,7 +57,9 @@ HELM="${HELM:-helm}"
 KUBECTL="${KUBECTL:-kubectl}"
 GCLOUD="${GCLOUD:-gcloud}"
 PYTHON="${PYTHON:-python3}"
-RAG_RUNNER="${AGI_RAG_RUNNER:-${ROOT}/scripts/llm_agent/rag_runtime_run.sh}"
+# rag_runtime_run.sh (Redis RAG path) was retired by RAG-V2; the Redis RAG audits of this closed
+# campaign need a runner passed explicitly and otherwise fail closed.
+RAG_RUNNER="${AGI_RAG_RUNNER:-}"
 read -r -a AGENT_PY <<< "${AGI_AGENT_PY:-uv run --frozen --project ${ROOT}/infra/docker/g3-byo-coordinator python}"
 DEFAULT_SNAPSHOT_MANIFEST_SHA256=3aa7e2f2b017d7375eaa506974562929c0983077edfa3825a2babb9a81ed2bca
 GIT_DIR_CHECKED="${AGI_GIT_DIR:-${ROOT}}"
@@ -67,6 +69,7 @@ REFERENCE_INPUT="${ROOT}/docs/evidence/llm_agent/agent_platform_runtime_20261102
 FEATURES='["account_behavior__account_tx_count_1h","account_behavior__account_tx_count_24h","user_behavior__user_avg_amount_30d","merchant_behavior__merchant_tx_count_24h"]'
 
 die() { echo "FAIL: $*" >&2; exit 1; }
+rag_runner() { [[ -n "${RAG_RUNNER}" ]] || die "Redis RAG runner retired by RAG-V2 (set AGI_RAG_RUNNER)"; "${RAG_RUNNER}" "$@"; }
 PACKAGES=" agi p1-mcp s1-mcp s1-agents p2-agents p4-agents img-mcp img-agents img-coordinator t1-agents tr-agents sp-cleanup cr-mcp cr-agents lc-agents lc-mcp lf-agents "
 SANDBOX_SPECIALISTS="{drift-specialist,feature-rag-specialist}"
 KEDA_AGENTS="fraud-coordinator feature-rag-specialist drift-specialist"
@@ -180,7 +183,7 @@ drift_is_declarative() {   # before P2 the drift-specialist is Declarative; P4 a
   [[ "$(kc -n ewallet-agents get agents.kagent.dev drift-specialist -o jsonpath='{.spec.type}')" == "${want}" ]]
 }
 redis_databases() {
-  RAG_TARGET=gke RAG_KUBE_CONTEXT="${CTX}" "${RAG_RUNNER}" dbs > "${EV}/stage0/redis-dbs-before.txt"
+  RAG_TARGET=gke RAG_KUBE_CONTEXT="${CTX}" rag_runner dbs > "${EV}/stage0/redis-dbs-before.txt"
   grep -Eq "^ +3 +5 +${RAG_PROJECT} " "${EV}/stage0/redis-dbs-before.txt"
 }
 snapshot_manifest() {
@@ -408,11 +411,11 @@ overlay_args() {   # prints one argument per line for this package's render of t
 }
 
 agi_mcp_args() {
-  need MCP_IMAGE DRIFT_DESCRIBE FRAUD_DB RAG_DB
+  need MCP_IMAGE DRIFT_DESCRIBE FRAUD_DB
   local image_rev
   image_rev=$(image_sha) || exit 1   # a failure inside $(...) must not let __END__ through
   digest_ref "${MCP_IMAGE}" || die "MCP_IMAGE must be a digest-pinned Artifact Registry reference"
-  [[ "${FRAUD_DB}" =~ ^([0-9]|1[0-5])$ && "${RAG_DB}" =~ ^([2-9]|1[0-5])$ ]] || die "FRAUD_DB 0-15 and RAG_DB 2-15 required"
+  [[ "${FRAUD_DB}" =~ ^([0-9]|1[0-5])$ ]] || die "FRAUD_DB 0-15 required"
   local pins
   pins=$("${PYTHON}" -c '
 import json, sys
@@ -423,8 +426,7 @@ for key in ("EWALLET_DRIFT_BASELINES_SHA256", "EWALLET_DRIFT_WINDOW_MANIFEST_SHA
   printf '%s\n' -f "${PRIVATE}/llm-agent-mcp-values.yaml" -f "${CHART}/agi/mcp.yaml" \
     --set "mcpServices.image=${MCP_IMAGE}" --set "mcpServices.identity.imageDigest=${MCP_IMAGE#*@}" \
     --set "mcpServices.identity.gitSha=${image_rev}" --set "mcpServices.identity.configRevision=${CAMPAIGN}" \
-    --set-string "mcpServices.services.feature-rag-mcp.env.EWALLET_FRAUD_ONLINE_DB=${FRAUD_DB}" \
-    --set-string "mcpServices.services.feature-rag-mcp.env.EWALLET_RAG_ONLINE_DB=${RAG_DB}"
+    --set-string "mcpServices.services.feature-rag-mcp.env.EWALLET_FRAUD_ONLINE_DB=${FRAUD_DB}"
   printf '%s\n' --set-string "mcpServices.services.feature-rag-mcp.env.EWALLET_FRAUD_ALLOW_PRODUCTION_DB=$([[ "${FRAUD_DB}" == 0 ]] && echo true || echo false)"
   local pin; while read -r pin; do printf '%s\n' --set "${pin}"; done <<< "${pins}"
 }
@@ -590,8 +592,8 @@ negative() {
 data_state() {
   local phase=$1 out="${EV}/stage$([[ $1 == before ]] && echo 0 || echo 5)"
   [[ "${phase}" == before || "${phase}" == after ]] || die "data-state before|after"
-  RAG_TARGET=gke RAG_KUBE_CONTEXT="${CTX}" "${RAG_RUNNER}" dbs > "${out}/redis-dbs-${phase}.txt"
-  RAG_TARGET=gke RAG_KUBE_CONTEXT="${CTX}" "${RAG_RUNNER}" digest 3 > "${out}/redis-db3-digest-${phase}.txt"
+  RAG_TARGET=gke RAG_KUBE_CONTEXT="${CTX}" rag_runner dbs > "${out}/redis-dbs-${phase}.txt"
+  RAG_TARGET=gke RAG_KUBE_CONTEXT="${CTX}" rag_runner digest 3 > "${out}/redis-db3-digest-${phase}.txt"
   feature_readback "${out}/db0-readback-${phase}.json"
   if [[ "${phase}" == after ]]; then
     diff "${EV}/stage0/redis-dbs-before.txt" "${EV}/stage5/redis-dbs-after.txt" || die "Redis key counts or owners changed"

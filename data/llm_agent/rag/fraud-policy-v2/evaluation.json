@@ -1,0 +1,35 @@
+{
+  "evaluation_revision": "fraud-policy-eval-v2-20261209",
+  "top_k": 2,
+  "score_threshold": 0.0,
+  "queries": [
+    {
+      "query_id": "account-takeover-step-up",
+      "text": "When must an account takeover alert fail closed to manual review?",
+      "expected_document_ids": [
+        "policy-account-takeover"
+      ]
+    },
+    {
+      "query_id": "payment-citation-fields",
+      "text": "Which revisions and source fields must a payment anomaly citation preserve?",
+      "expected_document_ids": [
+        "policy-payment-anomaly"
+      ]
+    },
+    {
+      "query_id": "sim-swap-transfer-hold",
+      "text": "How long must a large transfer be held after a SIM swap?",
+      "expected_document_ids": [
+        "policy-account-takeover"
+      ]
+    },
+    {
+      "query_id": "merchant-refund-split",
+      "text": "What happens when a merchant splits a refund into many small refunds?",
+      "expected_document_ids": [
+        "policy-merchant-refund-abuse"
+      ]
+    }
+  ]
+}

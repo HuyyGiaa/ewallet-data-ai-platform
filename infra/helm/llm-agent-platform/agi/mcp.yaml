@@ -4,9 +4,8 @@
 # here must exist first (created in Stage 1, never by Helm):
 #
 #   Secrets   feast-online-redis-agi-fraud  connection_string with an explicit ,db=<N>
-#             feast-online-redis-agi-rag    connection_string with ,db=3 (RAG Hybrid project)
-#   ConfigMaps feast-registry-rag-agi       registry.db of the RAG Hybrid project (sha256 checked)
-#             drift-baselines-agi           baselines.json   (ops/llm_agent/drift_artifacts.py)
+#             rag-pgvector-mcp              dsn of the RAG-V2 read-only role (scripts/llm_agent/rag_v2_gke.sh)
+#   ConfigMaps drift-baselines-agi           baselines.json   (ops/llm_agent/drift_artifacts.py)
 #             drift-window-agi              window-manifest.json + <view>.csv.gz
 #
 # The empty values below are deliberate: the chart refuses an empty env value,
@@ -22,18 +21,14 @@ mcpServices:
   services:
     feature-rag-mcp:
       redisSecret: {name: feast-online-redis-agi-fraud, key: connection_string}
-      ragRedisSecret: {name: feast-online-redis-agi-rag, key: connection_string}
+      ragPgSecret: {name: rag-pgvector-mcp, key: dsn}
       registrySnapshots:
         - {name: fraud-registry, configMap: feast-registry-fraud-online, mountPath: /feast/fraud}
-        - {name: rag-registry, configMap: feast-registry-rag-agi, mountPath: /feast/rag}
       env:
-        # Two independent, explicitly pinned targets; DB 0 can never be reached by fallback.
+        # Explicitly pinned Fraud target; DB 0 can never be reached by fallback.
         EWALLET_FEATURE_TARGET_PROFILE: isolated
         EWALLET_FRAUD_ONLINE_DB: ""            # must equal the db= of feast-online-redis-agi-fraud
         EWALLET_FRAUD_ALLOW_PRODUCTION_DB: ""  # "true" only when EWALLET_FRAUD_ONLINE_DB is 0, else "false"
-        EWALLET_RAG_ONLINE_DB: ""              # 3 for the RAG Hybrid campaign
-        EWALLET_RAG_FEAST_PROJECT: ewallet_rag_hybrid_20261114t144825
-        EWALLET_RAG_FEAST_REGISTRY: /feast/rag/registry.db
     drift-mcp:
       registrySnapshots:
         - {name: drift-baselines, configMap: drift-baselines-agi, mountPath: /drift/baselines}

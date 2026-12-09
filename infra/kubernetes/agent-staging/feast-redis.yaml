@@ -2,7 +2,7 @@
 # Jenkins; removed at cleanup. Pattern: infra/kubernetes/feast-online/redis.yaml, reduced for a disposable fixture
 # store: one pod, no persistence (the seed is re-run after a restart), no AOF, small memory.
 # It holds only what ops/llm_agent/staging_feature_seed.py copies: the four fixture entity keys of
-# ewallet_fraud_online in DB 1 and the RAG verification project in DB 4. No production host, credential or data
+# ewallet_fraud_online in DB 1 (RAG-V2 reads PostgreSQL/pgvector, not Redis). No production host, credential or data
 # path: feature-rag-mcp (llm-agent-staging) reaches it through the chart's staging network flow.
 apiVersion: v1
 kind: ServiceAccount

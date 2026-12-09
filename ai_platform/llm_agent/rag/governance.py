@@ -1,4 +1,4 @@
-"""DataHub lineage and data-quality assertions for the RAG ingestion DAG.
+"""DataHub lineage and data-quality assertions for the RAG-V2 ingestion DAG.
 
 Records are pure (urn, aspect, payload) tuples built from the stage artifacts,
 so they are tested without DataHub. Publication puts each aspect and reads it
@@ -20,19 +20,20 @@ from data_platform.metadata.datahub.lineage.verified_cloud_publisher import flow
 DAG_ID = "rag_fraud_policy_ingestion"
 ENV = "PROD"
 ASSERTION_TYPE = "E-Wallet RAG Data Contract"
-FEAST_FIELDS = (
+INDEX_FIELDS = (
     ("chunk_id", "string"), ("document_id", "string"), ("chunk_text", "string"), ("source_uri", "string"),
     ("source_checksum", "string"), ("corpus_revision", "string"), ("embedding_model_revision", "string"),
-    ("feature_index_revision", "string"), ("embedding", "array<float32>"),
+    ("feature_index_revision", "string"), ("embedding", "vector(384)"),
     ("event_timestamp", "timestamp"), ("publication_timestamp", "timestamp"),
 )
-# DAG task → (reads corpus, writes Feast feature view, reads Feast feature view)
+# DAG task -> (reads corpus, writes index revision, reads index revision)
 TASK_IO = {
     "discover_documents": (True, False, False),
     "parse_and_chunk": (True, False, False),
     "generate_embeddings": (True, False, False),
-    "publish_feast_features": (False, True, False),
-    "validate_online_readback": (False, False, True),
+    "build_candidate_index": (False, True, False),
+    "validate_candidate_index": (False, False, True),
+    "activate_revision": (False, False, True),
     # Publishes metadata only; it reads and writes no dataset.
     "publish_datahub_lineage": (False, False, False),
 }
@@ -52,8 +53,9 @@ def corpus_urn(corpus_location: str, corpus_revision: str) -> str:
     return dataset_urn(platform, f"fraud-policy/{corpus_revision}")
 
 
-def feast_urn(project: str, feature_index_revision: str) -> str:
-    return dataset_urn("feast", f"{project}.fraud_policy_chunks/{feature_index_revision}")
+def index_urn(feature_view: str) -> str:
+    """The pgvector table of one index revision (Feast project ``ewallet_rag_v2``)."""
+    return dataset_urn("postgres", f"rag.public.ewallet_rag_v2_{feature_view}")
 
 
 def assertion_urn(assertion_id: str, feature_index_revision: str) -> str:
@@ -69,80 +71,61 @@ class QualityCheck:
     observed: Mapping[str, Any]
 
 
-def quality_checks(*, documents: Mapping[str, Any], chunks: Mapping[str, Any], embeddings: Mapping[str, Any],
-                   publication: Mapping[str, Any], validation: Mapping[str, Any]) -> tuple[QualityCheck, ...]:
-    """Governance checks derived only from what earlier tasks measured."""
-    chunk_ids = [row["chunk_id"] for row in chunks["chunks"]]
-    return (
-        QualityCheck("source_checksums_match_manifest",
-                     "Every source document's SHA-256 equals the versioned manifest",
-                     documents["checksum_mismatches"] == 0 and documents["document_count"] > 0,
-                     {"document_count": documents["document_count"],
-                      "checksum_mismatches": documents["checksum_mismatches"]}),
-        QualityCheck("chunk_id_unique_and_deterministic",
-                     "chunk_id is unique and rebuilt identically from the manifest chunking parameters",
-                     len(chunk_ids) == len(set(chunk_ids)) and chunks["deterministic"],
-                     {"chunk_count": len(chunk_ids), "unique": len(set(chunk_ids)),
-                      "deterministic": chunks["deterministic"]}),
-        QualityCheck("embedding_dimension_finite_nonzero",
-                     "Every embedding has the manifest dimension, finite values and unit L2 norm",
-                     embeddings["invalid_vectors"] == 0 and embeddings["vector_count"] == len(chunk_ids),
-                     {"dimensions": embeddings["dimensions"], "vector_count": embeddings["vector_count"],
-                      "invalid_vectors": embeddings["invalid_vectors"]}),
-        QualityCheck("online_rows_match_offline_publication",
-                     "Feast Online returns every published chunk with identical provenance and revisions",
-                     validation["readback_status"] == "MATCH"
-                     and validation["online_row_count"] == publication["row_count"],
-                     {"offline_rows": publication["row_count"], "online_rows": validation["online_row_count"],
-                      "readback_status": validation["readback_status"]}),
-        QualityCheck("retrieval_returns_cited_source",
-                     "Each evaluation query retrieves at least one chunk citing a manifest document",
-                     validation["empty_retrieval_rate"] == 0.0 and validation["citation_errors"] == 0,
-                     {"recall_at_k": validation["recall_at_k"],
-                      "empty_retrieval_rate": validation["empty_retrieval_rate"],
-                      "citation_errors": validation["citation_errors"]}),
-    )
+def quality_checks(*, documents: Mapping[str, Any], validation: Mapping[str, Any]) -> tuple[QualityCheck, ...]:
+    """Source integrity plus the four candidate checks, exactly as the validate task measured them."""
+    checks = [QualityCheck("source_checksums_match_manifest",
+                           "Every source document's SHA-256 equals the versioned manifest",
+                           documents["checksum_mismatches"] == 0 and documents["document_count"] > 0,
+                           {"document_count": documents["document_count"],
+                            "checksum_mismatches": documents["checksum_mismatches"]})]
+    descriptions = {
+        "completeness": "Every registered chunk is served by the candidate; every document has chunks",
+        "embedding_validity": "Every embedding has the manifest dimension, finite values and non-zero norm",
+        "retrieval_quality": "Evaluation queries retrieve chunks of the expected policy documents (recall@k)",
+        "citation_integrity": "Every hit cites a trusted chunk with matching checksum and revisions",
+    }
+    for check in validation["checks"]:
+        checks.append(QualityCheck(f"candidate_{check['check']}", descriptions[check["check"]],
+                                   bool(check["passed"]), dict(check["observed"])))
+    return tuple(checks)
 
 
-def lineage_records(*, documents: Mapping[str, Any], embeddings: Mapping[str, Any], publication: Mapping[str, Any],
-                    run_id: str, git_sha: str) -> list[tuple[str, str, dict[str, Any]]]:
-    revision = publication["feature_index_revision"]
+def lineage_records(*, documents: Mapping[str, Any], embeddings: Mapping[str, Any], candidate: Mapping[str, Any],
+                    validation: Mapping[str, Any], activation: Mapping[str, Any] | None,
+                    run_id: str) -> list[tuple[str, str, dict[str, Any]]]:
+    revision = candidate["revision_id"]
+    git_sha = documents["runtime"]["git_sha"]
     source = corpus_urn(documents["source_location"], documents["corpus_revision"])
-    target = feast_urn(publication["feast"]["project"], revision)
+    target = index_urn(candidate["feature_view"])
     records: list[tuple[str, str, dict[str, Any]]] = [
         (source, "datasetProperties", {
             "name": f"fraud-policy corpus {documents['corpus_revision']}",
             "qualifiedName": documents["source_location"],
             "description": "Versioned fraud-policy documents ingested by the rag_fraud_policy_ingestion DAG",
-            "customProperties": {
-                "corpus_revision": documents["corpus_revision"],
-                "document_count": str(documents["document_count"]),
-                "manifest_sha256": documents["manifest_sha256"],
-            },
+            "customProperties": {"corpus_revision": documents["corpus_revision"],
+                                 "document_count": str(documents["document_count"]),
+                                 "manifest_sha256": documents["manifest_sha256"]},
         }),
         (target, "datasetProperties", {
             "name": f"fraud_policy_chunks {revision}",
-            "qualifiedName": publication["feast"]["offline_source"],
-            "description": "Fraud-policy chunks and embeddings published through Feast (offline parquet + online)",
+            "qualifiedName": candidate["offline_source"],
+            "description": "Fraud-policy chunks and embeddings published through Feast to PostgreSQL/pgvector",
             "customProperties": {
-                "corpus_revision": documents["corpus_revision"],
-                "feature_index_revision": revision,
-                "embedding_model_id": embeddings["model_id"],
-                "embedding_model_revision": embeddings["model_revision"],
-                "embedding_dimensions": str(embeddings["dimensions"]),
-                "row_count": str(publication["row_count"]),
-                "publication_identity": publication["publication_identity"],
-                "online_store": publication["feast"]["online_store"],
-                "airflow_run_id": run_id,
-                "source_git_sha": git_sha,
+                "corpus_revision": documents["corpus_revision"], "index_revision": revision,
+                "feature_view": candidate["feature_view"], "revision_status": validation["status"],
+                "served_by_mcp": "true" if activation else "false",
+                "embedding_model_id": embeddings["model_id"], "embedding_model_revision": embeddings["model_revision"],
+                "embedding_dimensions": str(embeddings["dimensions"]), "row_count": str(candidate["row_count"]),
+                "publication_identity": candidate["publication_identity"],
+                "airflow_run_id": run_id, "source_git_sha": git_sha,
             },
         }),
         (target, "schemaMetadata", {
-            "schemaName": "fraud_policy_chunks", "platform": "urn:li:dataPlatform:feast", "version": 0,
-            "hash": hashlib.sha256(json.dumps(FEAST_FIELDS).encode()).hexdigest(),
-            "rawSchema": json.dumps(FEAST_FIELDS),
+            "schemaName": "fraud_policy_chunks", "platform": "urn:li:dataPlatform:postgres", "version": 0,
+            "hash": hashlib.sha256(json.dumps(INDEX_FIELDS).encode()).hexdigest(),
+            "rawSchema": json.dumps(INDEX_FIELDS),
             "fields": [{"fieldPath": name, "nativeDataType": kind, "nullable": False, "isPartitioningKey": False}
-                       for name, kind in FEAST_FIELDS],
+                       for name, kind in INDEX_FIELDS],
         }),
         (target, "upstreamLineage", {"upstreams": [{"dataset": source, "type": "TRANSFORMED"}]}),
         (flow_urn(DAG_ID), "dataFlowInfo", {
@@ -150,29 +133,29 @@ def lineage_records(*, documents: Mapping[str, Any], embeddings: Mapping[str, An
             "customProperties": {"orchestrator": "airflow", "airflow_run_id": run_id, "source_git_sha": git_sha},
         }),
     ]
-    for task_id, (reads_corpus, writes_feast, reads_feast) in TASK_IO.items():
+    for task_id, (reads_corpus, writes_index, reads_index) in TASK_IO.items():
         records.append((job_urn(DAG_ID, task_id), "dataJobInfo", {
             "name": task_id, "type": "BATCH", "flowUrn": flow_urn(DAG_ID),
             "customProperties": {"airflow_run_id": run_id, "source_git_sha": git_sha},
         }))
         records.append((job_urn(DAG_ID, task_id), "dataJobInputOutput", {
-            "inputDatasets": sorted([source] * reads_corpus + [target] * reads_feast),
-            "outputDatasets": [target] * writes_feast,
+            "inputDatasets": sorted([source] * reads_corpus + [target] * reads_index),
+            "outputDatasets": [target] * writes_index,
         }))
     return records
 
 
-def assertion_records(checks: Sequence[QualityCheck], *, feast_dataset: str, feature_index_revision: str,
+def assertion_records(checks: Sequence[QualityCheck], *, dataset: str, revision_id: str,
                       run_id: str, timestamp_millis: int) -> list[tuple[str, str, dict[str, Any]]]:
     records: list[tuple[str, str, dict[str, Any]]] = []
     for check in checks:
-        urn = assertion_urn(check.assertion_id, feature_index_revision)
+        urn = assertion_urn(check.assertion_id, revision_id)
         records.append((urn, "assertionInfo", {
-            "description": check.description, "entity": feast_dataset, "type": ASSERTION_TYPE,
+            "description": check.description, "entity": dataset, "type": ASSERTION_TYPE,
             "logic": check.assertion_id,
         }))
         records.append((urn, "assertionRunEvent", {
-            "timestampMillis": timestamp_millis, "runId": run_id, "asserteeUrn": feast_dataset,
+            "timestampMillis": timestamp_millis, "runId": run_id, "asserteeUrn": dataset,
             "result": "SUCCESS" if check.passed else "FAILURE",
             "observed": json.dumps(dict(check.observed), sort_keys=True, default=str),
         }))
@@ -215,20 +198,20 @@ _UPSTREAM = """query rag($urn: String!) {
 }"""
 
 
-def visibility_checks(*, feast_dataset: str, corpus_dataset: str) -> list[tuple[str, str, dict[str, str], str]]:
+def visibility_checks(*, dataset: str, corpus_dataset: str) -> list[tuple[str, str, dict[str, str], str]]:
     """(check id, GraphQL query, variables, URN that must appear in the result)."""
     flow = flow_urn(DAG_ID)
-    publish_job = job_urn(DAG_ID, "publish_feast_features")
+    build_job = job_urn(DAG_ID, "build_candidate_index")
     return [
-        ("feast_dataset_searchable", _SEARCH, {"type": "DATASET", "query": "fraud_policy_chunks"}, feast_dataset),
+        ("index_dataset_searchable", _SEARCH, {"type": "DATASET", "query": "fraud_policy_chunks"}, dataset),
         ("corpus_dataset_searchable", _SEARCH, {"type": "DATASET", "query": "fraud-policy"}, corpus_dataset),
         ("dataflow_searchable", _SEARCH, {"type": "DATA_FLOW", "query": DAG_ID}, flow),
-        ("lineage_corpus_upstream_of_feast", _UPSTREAM, {"urn": feast_dataset}, corpus_dataset),
-        ("lineage_publish_job_upstream_of_feast", _UPSTREAM, {"urn": feast_dataset}, publish_job),
+        ("lineage_corpus_upstream_of_index", _UPSTREAM, {"urn": dataset}, corpus_dataset),
+        ("lineage_build_job_upstream_of_index", _UPSTREAM, {"urn": dataset}, build_job),
     ]
 
 
-def verify_index_visibility(run_query, *, feast_dataset: str, corpus_dataset: str, attempts: int = 30,
+def verify_index_visibility(run_query, *, dataset: str, corpus_dataset: str, attempts: int = 30,
                             delay_seconds: float = 3.0) -> dict[str, Any]:
     """Poll the search/lineage index until every expected URN is found, or give up.
 
@@ -236,7 +219,7 @@ def verify_index_visibility(run_query, *, feast_dataset: str, corpus_dataset: st
     """
     pending = {check: (query, variables, expected)
                for check, query, variables, expected in visibility_checks(
-                   feast_dataset=feast_dataset, corpus_dataset=corpus_dataset)}
+                   dataset=dataset, corpus_dataset=corpus_dataset)}
     found: dict[str, int] = {}
     for attempt in range(1, attempts + 1):
         for check, (query, variables, expected) in list(pending.items()):
@@ -251,7 +234,7 @@ def verify_index_visibility(run_query, *, feast_dataset: str, corpus_dataset: st
         time.sleep(delay_seconds)
     return {"status": "VISIBLE" if not pending else "NOT_VISIBLE",
             "checks": {check: ("FOUND" if check in found else "MISSING") for check, *_ in
-                       visibility_checks(feast_dataset=feast_dataset, corpus_dataset=corpus_dataset)},
+                       visibility_checks(dataset=dataset, corpus_dataset=corpus_dataset)},
             "attempts": attempt}
 
 

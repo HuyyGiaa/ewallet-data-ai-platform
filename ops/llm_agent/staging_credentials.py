@@ -78,9 +78,10 @@ SECRETS: tuple[SecretSpec, ...] = tuple(_mcp_specs()) + (
                "staging Feast Online Redis server (infra/kubernetes/agent-staging/feast-redis.yaml)"),
     SecretSpec(AGENTS, "feast-online-redis-staging-fraud", ("connection_string",), "Deployment/feature-rag-mcp",
                "Fraud Feast Online target, DB 1"),
-    SecretSpec(AGENTS, "feast-online-redis-staging-rag", ("connection_string",), "Deployment/feature-rag-mcp",
-               "RAG Feast Online target, DB 4"),
 )
+# Required by the staging contract but not generated here: the RAG-V2 read-only DSN comes from the
+# pgvector auth Secret (scripts/llm_agent/rag_v2_gke.sh secrets).
+EXTERNAL = (("ewallet-agents-staging", "rag-pgvector-mcp-staging"),)
 # Rendered (the ModelConfig CR names it) but read only by natural-language intake, which Level A keeps off.
 # Both are created only for the Managed Prompt profile (values-staging-managed-prompt.yaml): the staging
 # agentgateway and the staging vLLM. Fresh values; the production agentgateway/vLLM keys are never read.
@@ -132,7 +133,6 @@ def manifests(token: Callable[[], str] = _token) -> list[dict]:
         "users.acl": IDEMPOTENCY_ACL.format(password=idempotency) + "\n"}
     values["feast-staging-redis-auth"] = {"password": feast}
     values["feast-online-redis-staging-fraud"] = {"connection_string": f"{FEAST_REDIS_HOST},password={feast},db=1"}
-    values["feast-online-redis-staging-rag"] = {"connection_string": f"{FEAST_REDIS_HOST},password={feast},db=4"}
     return _documents(SECRETS, values)
 
 

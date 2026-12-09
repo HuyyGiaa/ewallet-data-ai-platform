@@ -1,0 +1,164 @@
+# RAG-V2 PostgreSQL + pgvector: Feast SQL registry, Feast online tables (one per index revision) and the
+# revision tables (ai_platform/llm_agent/rag/revisions.py). Applied by scripts/llm_agent/rag_v2_gke.sh apply,
+# which first creates the Secret rag-pgvector-auth (three generated passwords, never printed).
+#
+# Roles (created once by the init script on an empty volume):
+#   postgres     superuser, init only
+#   rag_writer   owns database rag; the Airflow tasks (through the operator's own port-forward)
+#   rag_mcp      read-only (CONNECT, USAGE, SELECT, default privileges of rag_writer); feature-rag-mcp
+# Ingress 5432 only from feature-rag-mcp (ewallet-mcp) and Jobs of this namespace labelled
+# ewallet.io/rag-client=true. kubectl port-forward does not pass through NetworkPolicy.
+# Not in the ambient mesh: feature-rag-mcp (ambient) reaches it as an out-of-mesh destination.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ewallet-rag
+  labels:
+    app.kubernetes.io/part-of: ewallet-rag-v2
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rag-pgvector-init
+  namespace: ewallet-rag
+  labels: {app.kubernetes.io/name: rag-pgvector}
+data:
+  10-roles.sh: |
+    #!/bin/bash
+    set -euo pipefail
+    psql -v ON_ERROR_STOP=1 --username postgres --dbname postgres \
+      -v writer="$RAG_WRITER_PASSWORD" -v reader="$RAG_MCP_PASSWORD" <<'SQL'
+    CREATE ROLE rag_writer LOGIN PASSWORD :'writer';
+    CREATE ROLE rag_mcp LOGIN PASSWORD :'reader';
+    CREATE DATABASE rag OWNER rag_writer;
+    SQL
+    psql -v ON_ERROR_STOP=1 --username postgres --dbname rag <<'SQL'
+    CREATE EXTENSION IF NOT EXISTS vector;
+    REVOKE ALL ON SCHEMA public FROM PUBLIC;
+    ALTER SCHEMA public OWNER TO rag_writer;
+    GRANT USAGE ON SCHEMA public TO rag_mcp;
+    GRANT CONNECT ON DATABASE rag TO rag_mcp;
+    ALTER DEFAULT PRIVILEGES FOR ROLE rag_writer IN SCHEMA public GRANT SELECT ON TABLES TO rag_mcp;
+    SQL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-pgvector
+  namespace: ewallet-rag
+  labels: {app.kubernetes.io/name: rag-pgvector}
+spec:
+  selector: {app.kubernetes.io/name: rag-pgvector}
+  ports:
+    - {name: postgres, port: 5432, targetPort: 5432, protocol: TCP}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rag-pgvector
+  namespace: ewallet-rag
+  labels: {app.kubernetes.io/name: rag-pgvector, app.kubernetes.io/part-of: ewallet-rag-v2}
+spec:
+  serviceName: rag-pgvector
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: rag-pgvector}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: rag-pgvector, app.kubernetes.io/part-of: ewallet-rag-v2}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: postgres
+          image: pgvector/pgvector@sha256:3e8b3adfd27b5707128f60956f62a793c3c9326ea8cfaf0eab7adccb5d700b21  # 0.8.1-pg17
+          ports:
+            - {name: postgres, containerPort: 5432}
+          env:
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: rag-pgvector-auth, key: postgres-password}}
+            - name: RAG_WRITER_PASSWORD
+              valueFrom: {secretKeyRef: {name: rag-pgvector-auth, key: writer-password}}
+            - name: RAG_MCP_PASSWORD
+              valueFrom: {secretKeyRef: {name: rag-pgvector-auth, key: mcp-password}}
+          readinessProbe:
+            exec: {command: [pg_isready, -U, postgres, -d, rag]}
+            periodSeconds: 10
+          livenessProbe:
+            exec: {command: [pg_isready, -U, postgres]}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+            - {name: run, mountPath: /var/run/postgresql}
+      volumes:
+        - name: init
+          configMap: {name: rag-pgvector-init, defaultMode: 0555}
+        - name: run
+          emptyDir: {}
+  # Retain: deleting the StatefulSet never deletes the index data.
+  persistentVolumeClaimRetentionPolicy: {whenDeleted: Retain, whenScaled: Retain}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels: {app.kubernetes.io/name: rag-pgvector}
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: standard-rwo
+        resources: {requests: {storage: 2Gi}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rag-pgvector-ingress
+  namespace: ewallet-rag
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: rag-pgvector}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ewallet-mcp}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: feature-rag-mcp}}
+        - podSelector: {matchLabels: {ewallet.io/rag-client: "true"}}
+      ports:
+        - {port: 5432, protocol: TCP}
+---
+# Jobs of this namespace (CD verification) reach only PostgreSQL and DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rag-client-egress
+  namespace: ewallet-rag
+spec:
+  podSelector: {matchLabels: {ewallet.io/rag-client: "true"}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app.kubernetes.io/name: rag-pgvector}}
+      ports:
+        - {port: 5432, protocol: TCP}
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - to:
+        - ipBlock: {cidr: 34.118.224.10/32}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - to:
+        - ipBlock: {cidr: 169.254.20.10/32}
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}

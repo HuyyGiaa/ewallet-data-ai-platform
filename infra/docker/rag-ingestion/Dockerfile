@@ -1,4 +1,5 @@
-# RAG ingestion task runtime (rag_fraud_policy_ingestion DAG stages, ops.llm_agent.rag_ingest).
+# RAG-V2 ingestion task runtime (rag_fraud_policy_ingestion DAG stages, ops.llm_agent.rag_ingest)
+# and the RAG-V2 CD verification Job (ops.llm_agent.rag_smoke against PostgreSQL/pgvector).
 # Build context: repository root. Dependencies come only from the reviewed
 # uv.lock beside this file (--locked never re-resolves; uv checks every hash).
 # The embedding model is fetched at build time at the manifest's immutable
@@ -50,14 +51,10 @@ COPY --from=rag-model /opt/hf-cache /opt/hf-cache
 COPY ai_platform/__init__.py ai_platform/__init__.py
 COPY ai_platform/inference ai_platform/inference
 COPY ai_platform/llm_agent ai_platform/llm_agent
-COPY ai_platform/features/__init__.py ai_platform/features/__init__.py
-COPY ai_platform/features/feast ai_platform/features/feast
 COPY data_platform/__init__.py data_platform/__init__.py
 COPY data_platform/metadata data_platform/metadata
 COPY ops/__init__.py ops/__init__.py
 COPY ops/llm_agent ops/llm_agent
 COPY data/llm_agent/rag data/llm_agent/rag
-COPY infra/docker/rag-ingestion/uv.lock infra/docker/rag-ingestion/uv.lock
-COPY scripts/ci/rag_smoke.sh scripts/ci/rag_smoke.sh
 USER 10001:10001
-ENTRYPOINT ["/bin/bash", "scripts/ci/rag_smoke.sh"]
+ENTRYPOINT ["python", "-m", "ops.llm_agent.rag_smoke"]

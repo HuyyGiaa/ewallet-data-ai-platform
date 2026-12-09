@@ -21,7 +21,7 @@ import unittest
 from tests.llm_agent.test_phase_d_tools import (
     ACTOR,
     FASTAPI,
-    MANIFEST,
+    NoActiveRevisionRetriever,
     feature_rag,
     run,
     tool_app,
@@ -40,8 +40,6 @@ if MCP_SDK:
     from mcp.shared.exceptions import MCPError
     import mcp.types as mcp_types
 
-    from ai_platform.llm_agent.rag.pipeline import TrustedChunkIndex
-    from ai_platform.llm_agent.tools.knowledge_search import UnavailableKnowledgeRetriever
     from ai_platform.llm_agent.tools.security import HttpSecuritySettings
 
 URL = "http://testserver/mcp"
@@ -94,7 +92,7 @@ class OfficialSdkInteropTests(unittest.TestCase):
         self.assertIn(("POST", 202), statuses)  # notifications/initialized acknowledged
 
     def test_tool_execution_failure_is_in_band(self):
-        app = tool_app(feature_rag(retriever=UnavailableKnowledgeRetriever(TrustedChunkIndex.from_manifest(MANIFEST))))
+        app = tool_app(feature_rag(retriever=NoActiveRevisionRetriever()))
 
         async def flow(session):
             await session.initialize()
@@ -103,7 +101,7 @@ class OfficialSdkInteropTests(unittest.TestCase):
         call = run(session_run(app, ACTOR, flow, statuses=[]))
         self.assertTrue(call.is_error)
         self.assertEqual(call.structured_content["status"], "unavailable")
-        self.assertEqual(call.structured_content["result"]["error"]["code"], "vector_search_unavailable")
+        self.assertEqual(call.structured_content["result"]["error"]["code"], "rag_no_active_revision")
 
     def test_rejections_surface_as_sdk_errors(self):
         small = HttpSecuritySettings(max_body_bytes=2048)

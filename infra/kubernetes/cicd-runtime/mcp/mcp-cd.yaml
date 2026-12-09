@@ -73,8 +73,7 @@ spec:
             - {name: EWALLET_KSERVE_BASE_URL, value: http://cd-smoke-kserve.invalid}
             - {name: EWALLET_MODEL_NAME, value: fraud-detector}
             - {name: EWALLET_MODEL_VERSION, value: "1"}
-            - {name: EWALLET_RAG_MANIFEST, value: data/llm_agent/rag/fraud-policy-v1/manifest.json}
-            - {name: EWALLET_RAG_ONLINE_STORE, value: redis}
+            - {name: EWALLET_RAG_PG_DSN, value: "postgresql://unused:unused@rag-pgvector.invalid:5432/rag"}
           envFrom:
             - configMapRef: {name: mcp-cd-auth-feature-rag}
           ports: [{name: http, containerPort: 8080}]

@@ -5,7 +5,6 @@ units say what is deployed. Keeping them apart means a change-detection scope ca
 into a deployment by itself, and every deployment mechanism is one of a closed set of kinds
 that ``scripts/ci/release_dispatch.py`` implements:
 
-* ``rag-rehearsal``          RAG task image: CronJob + smoke Job in ``ewallet-cicd`` (``scripts/ci/deploy/rag_pipeline.sh``)
 * ``bounded-rehearsal``      contract-driven rehearsal in ``ewallet-cicd`` (``scripts/ci/bounded_cd.py``)
 * ``registry-gate``          read-only Prompt Management gate (``scripts/ci/registry_gate.py``)
 * ``agent-staging``          rehearsal stage, explicit release only: the real Agent stack (Helm staging profile,
@@ -42,7 +41,7 @@ from typing import Any
 from scripts.ci.catalog import Catalog, CatalogError
 
 
-KINDS = frozenset({"rag-rehearsal", "bounded-rehearsal", "registry-gate", "agent-staging", "sandbox-candidate",
+KINDS = frozenset({"bounded-rehearsal", "registry-gate", "agent-staging", "sandbox-candidate",
                    "helm-image-promotion", "fleet-image-promotion", "streaming-stateful"})
 STAGES = frozenset({"rehearsal", "production"})
 PRODUCTION_KINDS = frozenset({"sandbox-candidate", "helm-image-promotion", "fleet-image-promotion",
@@ -205,7 +204,7 @@ class ReleaseUnits:
         for image in unit.images:
             if image not in images:
                 raise ReleaseUnitError(f"release unit {name} consumes image {image}, which no component builds")
-        if unit.kind in {"rag-rehearsal", "bounded-rehearsal", "helm-image-promotion", "fleet-image-promotion",
+        if unit.kind in {"bounded-rehearsal", "helm-image-promotion", "fleet-image-promotion",
                          "sandbox-candidate", "agent-staging", "streaming-stateful"} and not unit.images:
             raise ReleaseUnitError(f"release unit {name} of kind {unit.kind} needs at least one image")
         if unit.kind == "registry-gate" and unit.images:
@@ -239,7 +238,7 @@ class ReleaseUnits:
                                                   or set(unit.images) != STREAMING_IMAGES):
             raise ReleaseUnitError(f"release unit {name}: a streaming release targets {STREAMING_NAMESPACE} with "
                                    f"exactly the images {sorted(STREAMING_IMAGES)}")
-        needs_contract = unit.kind in {"rag-rehearsal", "bounded-rehearsal", "sandbox-candidate", "agent-staging",
+        needs_contract = unit.kind in {"bounded-rehearsal", "sandbox-candidate", "agent-staging",
                                        "streaming-stateful"}
         if needs_contract != bool(unit.contract):
             raise ReleaseUnitError(f"release unit {name}: kind {unit.kind} {'needs' if needs_contract else 'takes no'} contract")

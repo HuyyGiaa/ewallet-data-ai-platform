@@ -17,11 +17,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Only feature-rag-mcp's production wiring imports Feast.
+# Only feature-rag-mcp's production wiring imports Feast: Redis for the fraud
+# features, PostgreSQL/pgvector for the RAG index revisions (RAG-V2).
 feast = [
-  "feast[redis]==0.67.0",
+  "feast[postgres,redis]==0.67.0",
 ]
-# Query-time embeddings for knowledge_search (feast-online-exact, local-onnx):
+# Query-time embeddings for knowledge_search (local ONNX):
 # the same pins as the rag-ingestion runtime, so queries and the published
 # corpus share one MiniLM ONNX model and tokenizer.
 rag-query = [

@@ -877,17 +877,15 @@ mcpServices:
       # Feast Online Redis credential (Secret name/key) and immutable registry
       # snapshots mounted from ConfigMaps; empty keeps the production default.
       redisSecret: {}
-      # Optional independent RAG Feast Online credential (Secret name/key); empty
-      # reuses redisSecret's connection for the RAG project (legacy profile).
-      ragRedisSecret: {}
+      # RAG-V2 PostgreSQL/pgvector DSN (Secret name/key). Empty keeps
+      # knowledge_search and chunk_lookup fail-closed (ConfigurationError).
+      ragPgSecret: {}
       registrySnapshots: []
       env:
         EWALLET_FEAST_REPO_PATH: ""
         EWALLET_KSERVE_BASE_URL: ""
         EWALLET_MODEL_NAME: ""
         EWALLET_MODEL_VERSION: ""
-        EWALLET_RAG_MANIFEST: data/llm_agent/rag/fraud-policy-v1/manifest.json
-        EWALLET_RAG_ONLINE_STORE: redis
     drift-mcp:
       serviceAccount: drift-mcp
       pdb: {enabled: true}

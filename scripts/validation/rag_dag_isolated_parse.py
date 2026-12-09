@@ -26,13 +26,13 @@ if dag is not None:
     defaults = dag.params.validate()
     report["param_defaults"] = defaults
     env = dag.get_template_env()
-    t = dag.get_task("publish_feast_features")
+    t = dag.get_task("build_candidate_index")
     report["rendered_env_defaults"] = {k: env.from_string(v).render(params=defaults, run_id="manual__2026-11-01T00:00:00+00:00")
                                        for k, v in t.env.items() if k.startswith("RAG_")}
     rejected = {}
     for name, value in (("run_label", "x'; touch /tmp/p; '"), ("run_label", "run-001\n"),
                         ("source_location", "/etc"), ("source_location", "data/llm_agent/rag/../../etc"),
-                        ("source_location", "http://attacker.example/x"), ("online_store", "memory"),
+                        ("source_location", "http://attacker.example/x"), ("min_recall", "0.0"),
                         ("datahub_mode", "skip")):
         params = copy.deepcopy(dag.params)
         try:

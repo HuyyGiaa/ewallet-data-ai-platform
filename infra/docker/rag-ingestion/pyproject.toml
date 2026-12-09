@@ -7,7 +7,7 @@ description = "Task runtime for the rag_fraud_policy_ingestion Airflow DAG (pars
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "acryl-datahub[datahub-rest]==1.7.0.5",
-    "feast[gcp,redis]==0.67.0",
+    "feast[gcp,postgres]==0.67.0",
     "gcsfs==2025.12.0",
     "huggingface-hub==2.4.0",
     "numpy==2.2.6",

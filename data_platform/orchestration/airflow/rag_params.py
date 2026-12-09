@@ -3,9 +3,9 @@
 Values reach BashOperator tasks only as environment variables that the shell
 expands once inside double quotes; they are never rendered into Bash source.
 The JSON schemas are enforced by Airflow when a run is triggered and by
-``validate_rag_params`` for direct callers and tests. Credentials (Redis,
-Feast registry, DataHub) are inherited from the worker environment and never
-appear in params or DAG source.
+``validate_rag_params`` for direct callers and tests. Credentials (PostgreSQL
+DSN, DataHub token) are inherited from the worker environment or the private
+env file and never appear in params or DAG source.
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ from typing import Any, Mapping
 
 RAG_PYTHON_ENV_VAR = "EWALLET_RAG_PYTHON"
 RAG_RUNTIME_PROJECT = "infra/docker/rag-ingestion"
-DEFAULT_ENV_FILE = str(Path.home() / ".config/ewallet-rag/runtime.env")
-RAG_STAGES = ("discover", "chunk", "embed", "publish", "validate", "datahub")
+DEFAULT_ENV_FILE = str(Path.home() / ".config/ewallet-rag/runtime-v2.env")
+RAG_STAGES = ("discover", "chunk", "embed", "build", "validate", "activate", "datahub")
 
 # "(?![\s\S])" is end-of-input in both Python and ECMA-262; "$" would also
 # accept a trailing newline under the re.search used by jsonschema.
@@ -31,8 +31,8 @@ RAG_PARAM_SCHEMAS: dict[str, dict[str, Any]] = {
         "pattern": r"^(?!.*\.\.)(?:data/llm_agent/rag/[a-z0-9][a-z0-9._-]{0,63}"
                    r"|gs://[a-z0-9][a-z0-9._-]{2,62}(?:/[A-Za-z0-9._-]{1,100}){1,8})(?![\s\S])",
     },
-    # redis = canonical Feast Online; sqlite = explicit local-dev profile.
-    "online_store": {"default": "redis", "type": "string", "enum": ["redis", "sqlite"]},
+    # Evaluation queries must hit an expected document; 1.0 = every query.
+    "min_recall": {"default": "1.0", "type": "string", "enum": ["1.0", "0.5"]},
     # plan_only is an explicit, recorded choice; publish fails without DataHub configuration.
     "datahub_mode": {"default": "publish", "type": "string", "enum": ["publish", "plan_only"]},
     # Empty: the evidence run id is derived from the Airflow run id.
@@ -45,7 +45,7 @@ RAG_PARAM_SCHEMAS: dict[str, dict[str, Any]] = {
 
 RAG_PARAM_ENV = {
     "source_location": "RAG_SOURCE_LOCATION",
-    "online_store": "RAG_ONLINE_STORE",
+    "min_recall": "RAG_MIN_RECALL",
     "datahub_mode": "RAG_DATAHUB_MODE",
     "run_label": "RAG_RUN_LABEL",
 }
@@ -63,10 +63,10 @@ def rag_task_environment(repository_root: Path) -> dict[str, str]:
 
     return {
         RAG_PYTHON_ENV_VAR: rag_python(repository_root),
-        # Private KEY=VALUE file with Redis/Feast/DataHub settings (ops.llm_agent.rag_ingest),
+        # Private KEY=VALUE file with PostgreSQL/DataHub settings (ops.llm_agent.rag_ingest),
         # so they can change without restarting the shared scheduler.
         "EWALLET_RAG_ENV_FILE": os.environ.get("EWALLET_RAG_ENV_FILE", DEFAULT_ENV_FILE),
-        # Run directories; empty means the repository's docs/evidence/llm_agent (ops.llm_agent.rag_ingest).
+        # Run directories; empty means ~/ewallet-evidence/rag-v2/runs (ops.llm_agent.rag_ingest).
         "EWALLET_RAG_EVIDENCE_ROOT": os.environ.get("EWALLET_RAG_EVIDENCE_ROOT", ""),
         "RAG_AIRFLOW_RUN_ID": "{{ run_id }}",
         **{env: f"{{{{ params.{name} }}}}" for name, env in RAG_PARAM_ENV.items()},
@@ -89,7 +89,7 @@ def rag_stage_command(stage: str) -> str:
         + f'"${{{RAG_PYTHON_ENV_VAR}}}" -m ops.llm_agent.rag_ingest {stage}'
         + ' --airflow-run-id "${RAG_AIRFLOW_RUN_ID}" --run-label "${RAG_RUN_LABEL}"'
         + ' --source-location "${RAG_SOURCE_LOCATION}"'
-        + ' --online-store "${RAG_ONLINE_STORE}" --datahub-mode "${RAG_DATAHUB_MODE}"'
+        + ' --min-recall "${RAG_MIN_RECALL}" --datahub-mode "${RAG_DATAHUB_MODE}"'
     )
 
 

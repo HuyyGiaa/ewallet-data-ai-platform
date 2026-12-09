@@ -209,33 +209,43 @@ class TrustedChunkIndex:
         return cls(manifest, MappingProxyType({chunk.chunk_id: chunk for chunk in chunks}), "source_corpus")
 
     @classmethod
-    def from_publication_rows(
-        cls, manifest_path: Path, rows: Sequence[Mapping[str, object]],
+    def from_revision(
+        cls, manifest: Mapping[str, object], chunk_ids: Sequence[str], rows: Sequence[Mapping[str, object]],
     ) -> "TrustedChunkIndex":
-        canonical = cls.from_manifest(manifest_path)
-        manifest = canonical.manifest
-        seen: set[str] = set()
-        for row in rows:
-            chunk_id = str(row.get("chunk_id", ""))
-            chunk = canonical.chunks.get(chunk_id)
-            if chunk is None or chunk_id in seen:
-                raise ValueError(f"publication row is unknown or duplicated: {chunk_id!r}")
-            seen.add(chunk_id)
+        """The chunk set of one stored index revision, read back from its online table.
+
+        Every registered chunk must be served, cite a manifest document with
+        that document's checksum and URI, and carry the revision's corpus,
+        embedding and index revisions; otherwise the revision is not trusted.
+        """
+        parsed = CorpusManifest.from_mapping(manifest)
+        documents = {str(item["document_id"]): item for item in parsed.documents}
+        served = {str(row.get("chunk_id")): row for row in rows}
+        chunks: dict[str, PolicyChunk] = {}
+        for chunk_id in chunk_ids:
+            row = served.get(chunk_id)
+            if row is None or any(row.get(name) is None for name in ("document_id", "chunk_text")):
+                raise ValueError(f"registered chunk is not served by the revision: {chunk_id!r}")
+            document = documents.get(str(row["document_id"]))
+            if document is None:
+                raise ValueError(f"chunk {chunk_id!r} cites a document outside the manifest")
             expected = {
-                "document_id": chunk.document_id,
-                "chunk_text": chunk.text,
-                "source_uri": chunk.source_uri,
-                "source_checksum": chunk.source_checksum,
-                "corpus_revision": manifest.corpus_revision,
-                "embedding_model_revision": manifest.embedding_model_revision,
-                "feature_index_revision": manifest.feature_index_revision,
+                "source_uri": str(document["source_uri"]),
+                "source_checksum": str(document["sha256"]),
+                "corpus_revision": parsed.corpus_revision,
+                "embedding_model_revision": parsed.embedding_model_revision,
+                "feature_index_revision": parsed.feature_index_revision,
             }
             mismatched = sorted(name for name, value in expected.items() if row.get(name) != value)
             if mismatched:
-                raise ValueError(f"publication row {chunk_id!r} differs from the source corpus: {mismatched}")
-        if seen != set(canonical.chunks):
-            raise ValueError("publication rows do not cover the canonical chunk set")
-        return cls(manifest, canonical.chunks, "publication_artifact")
+                raise ValueError(f"chunk {chunk_id!r} differs from its revision: {mismatched}")
+            chunks[chunk_id] = PolicyChunk(
+                document_id=str(row["document_id"]), chunk_id=chunk_id, source_uri=str(row["source_uri"]),
+                source_checksum=str(row["source_checksum"]), corpus_revision=parsed.corpus_revision,
+                ordinal=int(chunk_id.rsplit(":", 1)[1]), text=str(row["chunk_text"]),
+                event_timestamp=datetime.fromisoformat(str(document["event_timestamp"]).replace("Z", "+00:00")),
+            )
+        return cls(parsed, MappingProxyType(chunks), f"index_revision:{parsed.feature_index_revision}")
 
 
 def to_agent_citation(citation: Citation, *, index: TrustedChunkIndex) -> AgentCitation:

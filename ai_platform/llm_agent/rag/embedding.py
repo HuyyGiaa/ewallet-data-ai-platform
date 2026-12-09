@@ -144,7 +144,7 @@ class OnnxSentenceEmbedder:
 
 @dataclass
 class LocalQueryEmbedder:
-    """``QueryEmbedder`` (online_retriever) over the in-process ONNX model."""
+    """Query embedder (``rag.retriever``) over the in-process ONNX model."""
 
     embedder: OnnxSentenceEmbedder
 

@@ -74,11 +74,9 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(1, len(calls))
 
     def test_executors_come_from_the_kind_never_from_the_plan(self) -> None:
-        rag = commands_for(unit("rag-pipeline", "rag-rehearsal", {"rag-ingestion": ref("rag")}), PLAN, self.evidence)
-        self.assertEqual("scripts/ci/deploy/rag_pipeline.sh", rag[0][0])
         bounded = commands_for(PLAN["units"][0], PLAN, self.evidence)[0]
         self.assertIn("scripts.ci.bounded_cd", bounded)
-        for kind in ("helm-image-promotion", "fleet-image-promotion", "kubectl-apply"):
+        for kind in ("rag-rehearsal", "helm-image-promotion", "fleet-image-promotion", "kubectl-apply"):
             with self.subTest(kind), self.assertRaises(DispatchError):
                 commands_for(unit("x", kind, {}), PLAN, self.evidence)
 

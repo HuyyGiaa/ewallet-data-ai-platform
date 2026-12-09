@@ -40,8 +40,8 @@ class PathScopeTests(unittest.TestCase):
         self.assertEqual(
             set(scope.components),
             # The Feature Writer maps every feature view through FEATURE_SPECS.
-            {"feast", "ml-training", "mlflow", "fraud-serving", "fraud-api", "rag-pipeline", "mcp-agents", "agents",
-             "streaming"},
+            # RAG-V2 no longer depends on the ML Feast repository (its Feast project lives in pgvector).
+            {"feast", "ml-training", "mlflow", "fraud-serving", "fraud-api", "mcp-agents", "agents", "streaming"},
         )
 
     def test_shared_path_selects_every_active_component(self) -> None:

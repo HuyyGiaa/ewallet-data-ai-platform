@@ -1,0 +1,100 @@
+# RAG-V2 overlay for the live `llm-agent-mcp` release (namespace ewallet-mcp), layered with
+#   helm upgrade llm-agent-mcp infra/helm/llm-agent-platform -n ewallet-mcp --reuse-values -f rag-v2/mcp.yaml
+# by scripts/ci/rag_release.sh. It switches knowledge_search/chunk_lookup from the retired Redis RAG
+# project to the active revision in PostgreSQL/pgvector (Secret rag-pgvector-mcp, role rag_mcp):
+#   * null removes the retired RAG Redis keys from the reused values (Helm deletes a key set to null);
+#   * registrySnapshots keeps only the Fraud registry (lists replace, they do not merge);
+#   * crossNamespace.flows restates the release's flows (lists replace) and adds one egress, 5432 to
+#     ewallet-rag/rag-pgvector; the ingress side is infra/kubernetes/rag-v2/pgvector.yaml.
+# The Fraud Feast Redis flow, secret and DB pin are unchanged. identity.corpusRevision is left as is
+# (shared by both servers; the served revision is reported by rag_smoke and the citations).
+crossNamespace:
+  flows:
+  - direction: ingress
+    local: feature-rag-mcp
+    name: mcp-gateway-to-feature-rag-mcp
+    peer:
+      ambient: true
+      namespace: ewallet-agents
+      podLabels:
+        app.kubernetes.io/name: mcp-gateway
+      serviceAccount: mcp-gateway
+    port: 8080
+  - direction: ingress
+    local: drift-mcp
+    name: mcp-gateway-to-drift-mcp
+    peer:
+      ambient: true
+      namespace: ewallet-agents
+      podLabels:
+        app.kubernetes.io/name: mcp-gateway
+      serviceAccount: mcp-gateway
+    port: 8080
+  - direction: egress
+    local: feature-rag-mcp
+    name: feature-rag-mcp-to-feast-redis
+    peer:
+      namespace: feature-store
+      podLabels:
+        app.kubernetes.io/name: redis
+    peerIngress: true
+    port: 6379
+  - direction: egress
+    local: feature-rag-mcp
+    name: feature-rag-mcp-to-kserve-fraud-detector
+    peer:
+      namespace: fraud-serving
+      podLabels:
+        serving.kserve.io/inferenceservice: fraud-detector
+    peerIngress: true
+    port: 8080
+  - direction: egress
+    local: feature-rag-mcp
+    name: feature-rag-mcp-to-shared-otel
+    peer:
+      ambient: true
+      namespace: ewallet-agents
+      podLabels:
+        app.kubernetes.io/name: otel-collector
+    peerAuthorization: true
+    peerIngress: true
+    port: 4317
+  - direction: egress
+    local: drift-mcp
+    name: drift-mcp-to-shared-otel
+    peer:
+      ambient: true
+      namespace: ewallet-agents
+      podLabels:
+        app.kubernetes.io/name: otel-collector
+    peerAuthorization: true
+    peerIngress: true
+    port: 4317
+  - name: feature-rag-mcp-to-rag-pgvector
+    direction: egress
+    local: feature-rag-mcp
+    peer:
+      namespace: ewallet-rag
+      podLabels:
+        app.kubernetes.io/name: rag-pgvector
+    port: 5432
+mcpServices:
+  services:
+    feature-rag-mcp:
+      ragRedisSecret: null
+      ragPgSecret:
+        name: rag-pgvector-mcp
+        key: dsn
+      registrySnapshots:
+      - configMap: feast-registry-fraud-online
+        mountPath: /feast/fraud
+        name: fraud-registry
+      env:
+        EWALLET_RAG_EMBEDDER: null
+        EWALLET_RAG_FEAST_PROJECT: null
+        EWALLET_RAG_FEAST_REGISTRY: null
+        EWALLET_RAG_MANIFEST: null
+        EWALLET_RAG_ONLINE_DB: null
+        EWALLET_RAG_ONLINE_STORE: null
+        EWALLET_RAG_RETRIEVER: null
+        EWALLET_RAG_CORPUS_ID: ewallet-fraud-policy

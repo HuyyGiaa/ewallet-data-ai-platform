@@ -71,11 +71,6 @@ class RepositoryCatalogTests(unittest.TestCase):
         catalog = load_catalog(CATALOG)
         catalog.validate(ROOT)
         self.assertGreaterEqual(len(catalog.active_components), 8)
-        self.assertIn("python3", " ".join(
-            command
-            for component in catalog.components.values()
-            for command in component.commands
-        ))
         matrix = catalog.matrix_markdown()
         self.assertIn("| Component | Source paths | Dependencies | Tests | Build artifact | Deployment target |", matrix)
         self.assertIn("ai_platform/inference", matrix)
@@ -129,10 +124,8 @@ class CommandEnvironmentTests(unittest.TestCase):
     ``python3`` command only works for stdlib-only tests (N9 dry-run 2026-11-04).
     """
 
-    # rag-pipeline#2: tests.llm_agent.test_phase_c is stdlib-only.
-    BARE_PYTHON3_ALLOWED = {
-        ("rag-pipeline", "python3 -m unittest tests.llm_agent.test_phase_c"),
-    }
+    # Every component command runs in a locked uv project (the RAG-V2 rewrite removed the last bare one).
+    BARE_PYTHON3_ALLOWED: set[tuple[str, str]] = set()
 
     def setUp(self) -> None:
         self.catalog = load_catalog(CATALOG)
