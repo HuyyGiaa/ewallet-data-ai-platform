@@ -72,6 +72,7 @@ pipeline {
             | tee "$EVIDENCE_DIR/release.txt"'''
       }
     }
+  }
   post {
     always {
       junit allowEmptyResults: true, testResults: "${EVIDENCE_DIR}/junit-*.xml"

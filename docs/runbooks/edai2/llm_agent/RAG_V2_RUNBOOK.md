@@ -159,6 +159,60 @@ creates during startup does not start its SCM trigger, and no `scm-polling.log` 
 second restart the first poll prints `no previous build to compare to` and starts build #1. To
 trigger a build, push a commit to the watched branch. The evidence is the build's archived `evidence/rag-v2/<build>/`.
 
+## 12a. Shared Airflow on GKE (RAG DAG release)
+
+**Architecture.** Namespace `ewallet-airflow` (`infra/kubernetes/airflow/shared-airflow.yaml`):
+
+* One Deployment `airflow` (1 replica, `Recreate`). It runs `api-server` (UI, REST and execution API), `scheduler` (LocalExecutor, so RAG tasks run in this container) and `dag-processor`. Init containers copy the auth file and run `airflow db migrate`.
+* Metadata lives in its own StatefulSet `airflow-postgres` (PVC `data-airflow-postgres-0`). It is separate from the RAG database.
+* Task logs and RAG run directories live on PVC `airflow-data`.
+* The image is the `airflow` target of `infra/docker/rag-ingestion/Dockerfile`. The Airflow 3.3.1 base gets `/opt/venv` from the same `uv.lock` (`uv sync --locked`), the ONNX model and the RAG modules. The DAG, the modules and the venv therefore come from one Git SHA. The DAG carries the tag `release:<sha12>`.
+* GCS access uses Workload Identity: KSA `ewallet-airflow/airflow` holds `roles/storage.objectUser` on the managed folder `rag-v2/` only. Tasks reach pgvector as `rag_writer` (Secret `rag-pgvector-writer`).
+* The only Service is the ClusterIP `airflow-api:8080`. NetworkPolicies admit Jenkins only. There is no Ingress or LoadBalancer.
+* Only the RAG DAG is onboarded. Data/ML DAGs stay on their local Airflow runtimes until a separate migration.
+
+**First start (owner, once per cluster):**
+```bash
+scripts/llm_agent/rag_v2_gke.sh airflow-iam                    # managed folder + WI binding
+scripts/llm_agent/rag_v2_gke.sh airflow-apply                  # Secrets, manifest, rollout, retain-pv
+kubectl apply -f infra/kubernetes/rag-v2/pgvector.yaml          # pgvector ingress admits Airflow
+kubectl apply -f infra/kubernetes/jenkins/rbac/rag-v2-release.yaml
+```
+It starts with the bare `apache/airflow` image, which has no DAG. The first Jenkins release puts in the real image.
+
+**UI:** run `scripts/llm_agent/rag_v2_gke.sh airflow-ui start` and open http://127.0.0.1:18095 as user `admin` (the command prints how to read the password). Stop it with `airflow-ui stop`.
+
+**Jenkins DAG release (`scripts/ci/rag_release.sh release`):**
+
+1. Record the previous Helm revision and MCP image, the Airflow image and its `ewallet.io/release-sha`, and the active index revision (from smoke).
+2. Run a DagBag validation Job with the new image: 7 tasks, tag `release:<sha12>`, no import errors. Nothing has changed yet.
+3. Upgrade MCP with Helm and verify it.
+4. Wait until no RAG DAG run is queued or running, so code never switches under a run. Then patch every container of `airflow` to the new image.
+5. **DAG revision check:** the Airflow API (`/api/v2/dags/rag_fraud_policy_ingestion`) must report `release:<sha12>`, not paused, and `importErrors` must be 0 (`python3 -m scripts.ci.airflow_api release --sha <sha>`).
+6. Ingestion runs only if the commits since the last successful build touch `INGEST_PATHS` (`Jenkinsfile.rag`). It triggers `rag-release-<sha12>-<time>` with the approved corpus `RAG_APPROVED_CORPUS`, waits for it to finish, and reads the revision and the decision (`SWITCHED` or `ALREADY_ACTIVE`) from the task logs.
+7. MCP smoke runs with `--expect-revision <that revision>`. Any other change logs `INGESTION_SKIPPED`.
+
+An unchanged corpus is an idempotent no-op: `created=false`, the parquet is `REUSED`, and the log says `ALREADY_ACTIVE`. Only a Git push triggers a release. A file changed directly in GCS is **not** detected. While the cluster sleeps, a push is built at the next wake.
+
+**Failure handling:** the release undoes its changes in this order, verifying each one:
+
+1. Index: a Job `rag_ingest rollback --to <previous>`, then smoke on that revision. This runs only if the active revision moved.
+2. Airflow image and its release SHA.
+3. `helm rollback`.
+
+The result is `FAILED_ROLLED_BACK` (exit 1), or `ROLLBACK_UNVERIFIED` (exit 2) if a compensation could not be verified. This is not atomic. Candidates are never deleted, and Airflow history is kept because only the image changes.
+
+**Manual DAG rollback:** pass the previous image and SHA to `airflow_deploy` from the Jenkins pod:
+`kubectl -n ewallet-airflow patch deployment airflow ...`. Simpler: run the release with the previous build's digests from its `images.json`.
+
+**Manual index rollback:** `python -m ops.llm_agent.rag_ingest rollback --to <revision>` (section 10). On GKE, run it from the rag-ingestion image as a Job with the label `ewallet.io/rag-client=true` and Secret `ewallet-rag/rag-pgvector-writer`.
+
+## 12b. PostgreSQL PV retention
+
+`scripts/llm_agent/rag_v2_gke.sh retain-pv` runs on every `apply` and `airflow-apply`. It patches only the bound PVs of `ewallet-rag/data-rag-pgvector-0`, `ewallet-airflow/data-airflow-postgres-0` and `ewallet-airflow/airflow-data` to `Retain`, then reads them back. It is idempotent and prints `PV_RETAIN ... before= after= pvc_phase=`. The StorageClass stays `Delete`. Jenkins has no PV permission, so the owner runs this step.
+
+**Retain is not a backup.** It only keeps the disk when the PVC is deleted. A dropped table, bad SQL or zone loss still loses data. The rebuildable sources are the corpus in Git/GCS and the parquet publications in `rag-v2/publications/`. If a released PV must ever be re-bound, clear its `claimRef` by hand (owner).
+
 ## 13. Deploy to GKE (first time)
 
 ```bash
@@ -195,6 +249,8 @@ CLOUD_LAB_APPROVED=yes python3 ops/gcp/cloud_lab.py sleep --execute --confirm-cl
 python3 ops/gcp/cloud_lab.py status               # 0 nodes
 ```
 
+Shared Airflow sleeps with the cluster. Its pod returns on wake, and so do its metadata and logs, which live on Retain PVs. A sleeping cluster processes no push and no DAG run. Wake with a plain resize to 5 nodes and label 3 nodes `ewallet.io/g3-llm=true`. Before `plan-sleep`, scale `airflow` to 0 if it blocks (`kubectl -n ewallet-airflow scale deploy/airflow --replicas=0`; scale it to 1 after wake).
+
 Before `plan-sleep`, scale `feature-rag-mcp` and `drift-mcp` back to 0
 (`kubectl -n ewallet-mcp scale deploy/feature-rag-mcp deploy/drift-mcp --replicas=0`). Every Helm
 upgrade or rollback restores the chart's 2 replicas, and their PDBs then block a plain sleep.
@@ -215,4 +271,7 @@ The pgvector data survives the sleep on its PVC.
 | port-forward stalls | `rag_v2_gke.sh forward stop && rag_v2_gke.sh forward start`. |
 | release `feature-rag-mcp has 0 replicas` | the cloud-lab sleep scaled it to 0 and Helm keeps that; `kubectl -n ewallet-mcp scale deploy/feature-rag-mcp --replicas=1`, and scale back to 0 before sleep |
 | new Jenkins job never polls | restart Jenkins once after the job exists (see 12) |
+| `AIRFLOW_RELEASE_MISMATCH` | the scheduler has not parsed the new DAG (wait for the 60 s refresh) or the image is from another SHA; the release restores the previous image |
+| api-server `Permission denied: passwords.json` | the SimpleAuthManager opens it read-write; it must come from the `auth-file` init container (emptyDir), not the Secret mount |
+| Jenkins `ROLLBACK_UNVERIFIED` | stop releases; compare `release.env` (previous state) with the live Helm revision, Airflow image and `rag_v2_gke.sh status`, and restore by hand |
 | Jenkins `FAILED_ROLLED_BACK` | the new image failed verification and the previous Helm revision is serving again; see `release/` in the build artifacts. |
