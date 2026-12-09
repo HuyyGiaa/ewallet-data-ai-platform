@@ -14,9 +14,178 @@
   },
   "panels": [
     {
+      "id": 7,
+      "type": "stat",
+      "title": "Fraud API total requests (time range)",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "telemetryStatus": "source-verified",
+      "description": "Row 46: number of Fraud API requests in the selected range: counter value at the end minus its value at the range start (0 for a series created inside the range). increase() would miss the requests made before the first scrape of a new pod's counter.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fraud_inference_requests_total{job=\"fraud-api-pods\"} - (fraud_inference_requests_total{job=\"fraud-api-pods\"} offset $__range or fraud_inference_requests_total{job=\"fraud-api-pods\"} * 0)) or vector(0)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Fraud API failed requests (time range)",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "telemetryStatus": "source-verified",
+      "description": "Row 46: Fraud API requests that ended in an error inside inference (e.g. 424 missing_feature, 5xx), same exact range count as the total. Requests rejected by validation (422) never start an inference request; they are counted in fraud_inference_errors_total{error_code=\"invalid_request\"}.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(fraud_inference_requests_total{job=\"fraud-api-pods\",outcome=\"error\"} - (fraud_inference_requests_total{job=\"fraud-api-pods\",outcome=\"error\"} offset $__range or fraud_inference_requests_total{job=\"fraud-api-pods\",outcome=\"error\"} * 0)) or vector(0)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "MLflow and KFP health",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "telemetryStatus": "runtime-pending",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (http_url, http_status_code) (ewallet_httpcheck_status{http_status_class=\"2xx\"})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
       "id": 6,
       "type": "timeseries",
       "title": "Fraud API requests per second",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 9
+      },
       "telemetryStatus": "source-verified",
       "description": "Row 46: req/s of the Fraud API web endpoint (job fraud-api), by outcome.",
       "targets": [
@@ -34,47 +203,39 @@
       }
     },
     {
-      "id": 7,
-      "type": "stat",
-      "title": "Fraud API total requests (time range)",
-      "telemetryStatus": "source-verified",
-      "description": "Row 46: number of Fraud API requests in the selected range: counter value at the end minus its value at the range start (0 for a series created inside the range). increase() would miss the requests made before the first scrape of a new pod's counter.",
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(fraud_inference_requests_total{job=\"fraud-api-pods\"} - (fraud_inference_requests_total{job=\"fraud-api-pods\"} offset $__range or fraud_inference_requests_total{job=\"fraud-api-pods\"} * 0)) or vector(0)"
-        }
-      ]
-    },
-    {
-      "id": 8,
-      "type": "stat",
-      "title": "Fraud API failed requests (time range)",
-      "telemetryStatus": "source-verified",
-      "description": "Row 46: Fraud API requests that ended in an error inside inference (e.g. 424 missing_feature, 5xx), same exact range count as the total. Requests rejected by validation (422) never start an inference request; they are counted in fraud_inference_errors_total{error_code=\"invalid_request\"}.",
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum(fraud_inference_requests_total{job=\"fraud-api-pods\",outcome=\"error\"} - (fraud_inference_requests_total{job=\"fraud-api-pods\",outcome=\"error\"} offset $__range or fraud_inference_requests_total{job=\"fraud-api-pods\",outcome=\"error\"} * 0)) or vector(0)"
-        }
-      ]
-    },
-    {
       "id": 1,
       "type": "timeseries",
       "title": "Fraud API request outcomes",
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 9
+      },
       "telemetryStatus": "runtime-pending",
       "targets": [
         {
           "refId": "A",
           "expr": "sum by (outcome) (rate(fraud_inference_requests_total{job=\"fraud-api-pods\"}[5m]))"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      }
     },
     {
       "id": 2,
       "type": "timeseries",
       "title": "Feast and KServe client latency p95",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 9
+      },
       "telemetryStatus": "source-verified",
       "targets": [
         {
@@ -87,12 +248,24 @@
           "expr": "histogram_quantile(0.95, sum by (le, backend, operation) (rate(ewallet_backend_client_latency_seconds_bucket[5m])))",
           "legendFormat": "agent tools {{backend}} {{operation}}"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
     },
     {
       "id": 3,
       "type": "timeseries",
       "title": "Backend errors",
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 9
+      },
       "telemetryStatus": "source-verified",
       "targets": [
         {
@@ -105,12 +278,24 @@
           "expr": "sum by (backend, operation) (rate(ewallet_backend_client_requests_total{outcome=\"error\"}[5m]))",
           "legendFormat": "agent tools {{backend}} {{operation}}"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      }
     },
     {
       "id": 4,
       "type": "timeseries",
       "title": "Feast feature freshness",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 8
+      },
       "telemetryStatus": "source-verified",
       "targets": [
         {
@@ -123,19 +308,13 @@
           "expr": "histogram_quantile(0.95, sum by (le) (rate(ewallet_feast_feature_freshness_seconds_bucket[5m])))",
           "legendFormat": "agent tools"
         }
-      ]
-    },
-    {
-      "id": 5,
-      "type": "stat",
-      "title": "MLflow and KFP health",
-      "telemetryStatus": "runtime-pending",
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "max by (http_url, http_status_code) (ewallet_httpcheck_status{http_status_class=\"2xx\"})"
-        }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
     }
   ]
 }
