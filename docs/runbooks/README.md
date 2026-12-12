@@ -40,7 +40,7 @@ runbook. They are not part of the current 5GB workflow.
 | EDAI-2 UI evidence | [UI replay](edai2/UI_REPLAY.md) | Read-only port-forwards, runtime renders, Grafana panels | GKE access from an authorized network | Read-only access to the cloud UIs |
 | B1 testing quality | [B1 testing runbook](edai2/B1_TESTING_RUNBOOK.md) | Coverage, Hypothesis, mutmut and Locust runs and evidence capture | uv; local only, no cloud access | Final results come from the owner's runs |
 
-RAG ingestion: [RAG runbook](edai2/llm_agent/rag_runbook.md). DataHub and schema evidence: [owner evidence runbook](edai1/DATAHUB_SCHEMA_OWNER_EVIDENCE.md).
+RAG ingestion (RAG-V2: Feast + pgvector, shared Airflow, DataHub and CI/CD on GKE): [RAG-V2 runbook](edai2/llm_agent/RAG_V2_RUNBOOK.md); owner evidence and acceptance: [RAG-V2 evidence runbook](edai2/llm_agent/RAG_V2_EVIDENCE_RUNBOOK.md). DataHub and schema evidence: [owner evidence runbook](edai1/DATAHUB_SCHEMA_OWNER_EVIDENCE.md).
 
 ## Operating rules
 
