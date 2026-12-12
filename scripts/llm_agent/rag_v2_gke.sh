@@ -114,6 +114,8 @@ airflow_apply() {
   [[ -n "${image}" ]] || image=$(kc -n "${AIRFLOW_NS}" get deployment airflow \
     -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)
   image="${image:-${AIRFLOW_BOOTSTRAP_IMAGE}}"
+  # keep the live release record (rag_release.sh restores to it); "bootstrap" only for the first apply
+  local sha; sha=$(kc -n "${AIRFLOW_NS}" get deployment airflow -o jsonpath='{.metadata.annotations.ewallet\.io/release-sha}' 2>/dev/null || true)
   kc apply -f - <<< "$(python3 -c 'import sys,yaml; print(yaml.safe_dump(next(d for d in yaml.safe_load_all(open(sys.argv[1])) if d["kind"]=="Namespace")))' "${manifest}")"
   if ! kc -n "${AIRFLOW_NS}" get secret airflow-core >/dev/null 2>&1; then
     local pg; pg="$(pw)"
@@ -131,7 +133,7 @@ airflow_apply() {
     echo "created Secret ${AIRFLOW_NS}/airflow-users"
   fi
   secrets
-  sed "s|image: IMAGE|image: ${image}|" "${manifest}" | kc apply -f -
+  sed -e "s|image: IMAGE|image: ${image}|" -e "s|ewallet.io/release-sha: bootstrap|ewallet.io/release-sha: ${sha:-bootstrap}|" "${manifest}" | kc apply -f -
   kc -n "${AIRFLOW_NS}" rollout status statefulset/airflow-postgres --timeout=300s
   kc -n "${AIRFLOW_NS}" rollout status deployment/airflow --timeout=900s
   retain_pv
