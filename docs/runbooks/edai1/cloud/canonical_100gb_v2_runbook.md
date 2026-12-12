@@ -36,10 +36,12 @@ UV=~/miniconda3/envs/fintech/bin/uv
 mkdir -p ~/ewallet-evidence/100gb-v2/gen ~/ewallet-gen-staging
 ```
 
-**G-01 configuration.** Open `settings_merchant_history.yaml` in the editor
-showing `schema_evolution` (cutover 2026-03-15), `skew_ratio_hour`,
-`skew_ratio_channel`, `duplicate_rate_offline: 0.02`, `merchant_skew_*`,
-`late_arrival_rate` and `duplicate_rate_stream`. Use two shots if it does not fit.
+**G-01 configuration (context only).** Open `settings_merchant_history.yaml` in
+the editor showing the offline knobs: `schema_evolution`, `skew_ratio_hour`,
+`skew_ratio_channel`, `channel_loyal_weight`, `duplicate_rate_offline`,
+`merchant_skew_*`, `fraud.prevalence` and `merchant_history`. The proof that the
+data follows them is G-09b. Streaming knobs (`late_arrival_rate`,
+`duplicate_rate_stream`, bursts) are shot in the streaming phase, not here.
 
 **G-02 profile and calibration.** In one terminal:
 
@@ -106,6 +108,23 @@ or prefix the paths.
 - **G-09 volume and duplicates at source.** Shows `profile.json`: physical bytes,
   logical vs physical transactions, added duplicates (expected 7,442,000 = 2.00%),
   and the V1/V2 schema-evolution split.
+
+- **G-09b configured properties on the real data.** Reads every shard's Parquet
+  columns from GCS and judges each property against the config: 13 checks
+  covering duplicate count and rate, duplicates repeating the transaction, V1/V2
+  schema and cutover, event-time range, hour, channel and merchant skew, fraud
+  prevalence, and SCD2 merchant-history change rates. It takes about 2–3 hours
+  with 16 workers (about 45 GB read, under 1 GB RAM). Shoot the final table and
+  `STATUS: PASS`.
+
+  ```bash
+  $UV run --locked --project data_platform/generation python -m ops.gcp.verify_dataset_properties \
+    --dataset-version canonical-100gb-v2 --workers 16 \
+    --output ~/ewallet-evidence/100gb-v2/gen/properties.json 2>&1 | tee ~/ewallet-evidence/100gb-v2/gen/properties.log
+  ```
+
+  For a quick look first, `--sample-every 20` reads 187 shards in about 10 minutes.
+  The evidence run is the full one.
 
 Tell Claude the `manifest_sha256`. Claude then switches the campaign defaults
 (`KNOWN_SOURCE_MANIFESTS`, DAG params, Feast and ML) to v2 and seals v2
