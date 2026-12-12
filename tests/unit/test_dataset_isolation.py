@@ -15,7 +15,9 @@ import yaml
 from data_platform.config.dataset_identity import (
     APPROVED_DATASETS,
     CANONICAL_100GB,
+    CANONICAL_100GB_V2,
     CANONICAL_DATA_BUCKET,
+    REHEARSAL_DATA_BUCKET,
     REHEARSAL_5GB,
     refuse_misplaced_dataset,
     require_approved_dataset,
@@ -43,11 +45,11 @@ def runtime(bucket: str) -> CloudRuntime:
 
 class DatasetIdentityTest(unittest.TestCase):
     def test_both_identities_are_explicit(self):
-        self.assertEqual({CANONICAL_100GB, REHEARSAL_5GB}, set(APPROVED_DATASETS))
+        self.assertEqual({CANONICAL_100GB, CANONICAL_100GB_V2, REHEARSAL_5GB}, set(APPROVED_DATASETS))
         self.assertEqual("canonical", require_approved_dataset(CANONICAL_100GB).role)
         self.assertEqual("rehearsal", require_approved_dataset(REHEARSAL_5GB).role)
         with self.assertRaises(ValueError):
-            require_approved_dataset("canonical-100gb-v2")
+            require_approved_dataset("canonical-100gb-v3")
 
     def test_rehearsal_is_refused_in_the_canonical_bucket(self):
         with self.assertRaisesRegex(ValueError, "must not use bucket"):
@@ -118,7 +120,7 @@ class Dp1PairManifestTest(unittest.TestCase):
 
     def test_unknown_or_mismatched_datasets_are_refused(self):
         with self.assertRaises(ValueError):
-            validate_pair_manifest(self.manifest("canonical-100gb-v2", ("canonical-100gb-v2",)))
+            validate_pair_manifest(self.manifest("canonical-100gb-v3", ("canonical-100gb-v3",)))
         with self.assertRaises(ValueError):
             validate_pair_manifest(self.manifest(REHEARSAL_5GB, (CANONICAL_100GB,)))
 
@@ -140,7 +142,7 @@ class Dp2DatasetTest(unittest.TestCase):
             dp2_method2.main(self.argv(root, CANONICAL_100GB, CANONICAL_DATA_BUCKET))
             dp2_method2.main(self.argv(root, REHEARSAL_5GB, REHEARSAL_BUCKET))
             self.assertEqual(2, action.call_count)
-            for version, bucket in ((REHEARSAL_5GB, CANONICAL_DATA_BUCKET), ("canonical-100gb-v2", REHEARSAL_BUCKET)):
+            for version, bucket in ((REHEARSAL_5GB, CANONICAL_DATA_BUCKET), ("canonical-100gb-v3", REHEARSAL_BUCKET)):
                 with self.subTest(version), self.assertRaises(ValueError):
                     dp2_method2.main(self.argv(root, version, bucket))
             self.assertEqual(2, action.call_count)
@@ -194,3 +196,14 @@ class GenerationProfileTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CanonicalV2Tests(unittest.TestCase):
+    def test_v2_is_publishable_in_the_canonical_bucket_only(self):
+        from data_platform.config.dataset_identity import require_publishable_dataset
+        identity = require_publishable_dataset(CANONICAL_100GB_V2, CANONICAL_DATA_BUCKET)
+        self.assertEqual((3721, 7001, True), (identity.source_shard_count, identity.global_seed, identity.merchant_history))
+        with self.assertRaises(ValueError):
+            require_publishable_dataset(CANONICAL_100GB, CANONICAL_DATA_BUCKET)
+        with self.assertRaises(ValueError):
+            require_publishable_dataset(CANONICAL_100GB_V2, REHEARSAL_DATA_BUCKET)

@@ -31,7 +31,7 @@ def test_inventory_equals_the_campaign_stage_inventory(stage, zone):
 
 def test_an_unapproved_dataset_is_refused():
     with pytest.raises(ValueError, match="not an approved"):
-        zone_inventory("canonical-100gb-v2")
+        zone_inventory("canonical-100gb-v3")
 
 
 def test_a_missing_table_is_named():

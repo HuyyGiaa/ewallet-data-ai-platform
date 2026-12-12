@@ -18,8 +18,12 @@ it and stays that way; the rehearsal is generated with it. The stage submitters
 read this flag so Silver and Gold include the extension exactly when the source
 dataset carries it.
 
-Adding a version (for example a fresh final 100 GB campaign) is a reviewed code
-change, not a runtime parameter.
+* ``canonical-100gb-v2``: the final 100 GB campaign dataset (owner decision
+  2026-12-12), generated with the merchant_history extension into the canonical
+  data bucket under its own source prefix. It stays publishable until its
+  publication is verified; then ``publishable`` is turned off in a reviewed change.
+
+Adding a version is a reviewed code change, not a runtime parameter.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ from urllib.parse import unquote, urlsplit
 
 
 CANONICAL_100GB = "canonical-100gb-v1"
+CANONICAL_100GB_V2 = "canonical-100gb-v2"
 REHEARSAL_5GB = "rehearsal-5gb-v1"
 CANONICAL_DATA_BUCKET = "ewallet-data-ai-platform-hg26-data"
 # The rehearsal's dedicated bucket; provisioned by ops/gcp/rehearsal_storage.py.
@@ -52,12 +57,24 @@ class DatasetIdentity:
     global_seed: int | None = None
     source_shard_count: int | None = None
     size_tolerance_ratio: float | None = None
+    # A canonical dataset may be published only while this is True.
+    publishable: bool = False
 
 
 APPROVED_DATASETS: dict[str, DatasetIdentity] = {
     CANONICAL_100GB: DatasetIdentity(
         CANONICAL_100GB, "canonical", 100_000_000_000, frozenset({REHEARSAL_DATA_BUCKET}),
         data_bucket=CANONICAL_DATA_BUCKET,
+    ),
+    CANONICAL_100GB_V2: DatasetIdentity(
+        CANONICAL_100GB_V2, "canonical", 100_000_000_000, frozenset({REHEARSAL_DATA_BUCKET}),
+        merchant_history=True,
+        data_bucket=CANONICAL_DATA_BUCKET,
+        generator_config="data_platform/generation/config/settings_merchant_history.yaml",
+        global_seed=7001,
+        source_shard_count=3721,
+        size_tolerance_ratio=0.05,
+        publishable=True,
     ),
     REHEARSAL_5GB: DatasetIdentity(
         REHEARSAL_5GB, "rehearsal", 5_000_000_000, frozenset({CANONICAL_DATA_BUCKET}),
@@ -123,7 +140,7 @@ def require_publishable_dataset(version: str, bucket: str) -> DatasetIdentity | 
 
     refuse_misplaced_dataset(version, bucket)
     identity = APPROVED_DATASETS.get(version)
-    if identity is not None and identity.role == "canonical":
+    if identity is not None and identity.role == "canonical" and not identity.publishable:
         raise ValueError(f"{version} is an immutable canonical dataset and cannot be published again")
     return identity
 
