@@ -115,7 +115,8 @@ def wait(api: Api, run_id: str, evidence: Path, timeout: int) -> int:
     states = {t["task_id"]: {"state": t["state"], "try": t.get("try_number"), "start": t.get("start_date"),
                              "end": t.get("end_date")} for t in tasks}
     logs = {task: _log_text(api, run_id, task, max(1, int(info["try"] or 1)))
-            for task, info in states.items() if task in ("build_candidate_index", "activate_revision")}
+            for task, info in states.items()
+            if task in ("build_candidate_index", "activate_revision", "publish_datahub_lineage")}
     build, activate = logs.get("build_candidate_index", ""), logs.get("activate_revision", "")
     summary = {
         "dag_run_id": run_id, "state": run.get("state"), "start": run.get("start_date"), "end": run.get("end_date"),
@@ -124,13 +125,16 @@ def wait(api: Api, run_id: str, evidence: Path, timeout: int) -> int:
         "created": _field(build, "[rag:build] candidate", "created"),
         "active_before": _field(build, "[rag:build] candidate", "active"),
         "activation": next((s for s in ("SWITCHED", "ALREADY_ACTIVE") if f"[rag:activate] {s}" in activate), None),
+        # publish_with_readback + search/lineage visibility (ops.llm_agent.rag_ingest datahub)
+        "datahub": ("PUBLISHED_AND_READ_BACK" if "[rag:datahub] published with readback" in logs.get("publish_datahub_lineage", "")
+                    else "PLAN_ONLY_NOT_PUBLISHED" if "[rag:datahub] PLAN_ONLY" in logs.get("publish_datahub_lineage", "") else None),
     }
     evidence.mkdir(parents=True, exist_ok=True)
     (evidence / "dag-run.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     for task, text in logs.items():
         (evidence / f"{task}.log").write_text(text, encoding="utf-8")
     print("AIRFLOW_DAG_RUN " + json.dumps({k: summary[k] for k in ("dag_run_id", "state", "revision_id", "created",
-                                                                     "active_before", "activation")}))
+                                                                     "active_before", "activation", "datahub")}))
     return 0 if run.get("state") == "success" else 1
 
 

@@ -17,6 +17,9 @@
 #   scripts/llm_agent/rag_v2_gke.sh airflow-apply [IMAGE] shared Airflow: namespace, generated Secrets, manifest,
 #                                                         rollout, retain-pv (IMAGE default: running or bootstrap)
 #   scripts/llm_agent/rag_v2_gke.sh airflow-ui start|stop port-forward 127.0.0.1:${AIRFLOW_LOCAL_PORT} (login: admin)
+#   scripts/llm_agent/rag_v2_gke.sh datahub-apply         DataHub (same design as the local quickstart): Secret,
+#                                                         MySQL/OpenSearch/Kafka, SystemUpdate Job, GMS/UI/actions
+#   scripts/llm_agent/rag_v2_gke.sh datahub-ui start|stop port-forward 127.0.0.1:${DATAHUB_LOCAL_PORT} (login: datahub)
 #
 # Nothing here deletes the PVC, the database or GCS objects. Passwords live only in Kubernetes Secrets
 # and in the 0600 env file outside the checkout.
@@ -33,6 +36,8 @@ RAG_ENV_FILE="${RAG_ENV_FILE:-$HOME/.config/ewallet-rag/runtime-v2-gke.env}"
 STATE_DIR="${RAG_STATE_DIR:-$HOME/.cache/ewallet-rag-v2}"
 AIRFLOW_NS=ewallet-airflow
 AIRFLOW_LOCAL_PORT="${AIRFLOW_LOCAL_PORT:-18095}"
+DATAHUB_NS=ewallet-datahub
+DATAHUB_LOCAL_PORT="${DATAHUB_LOCAL_PORT:-19002}"
 # Bootstrap image (no DAG): the official base of the airflow build target; Jenkins replaces it.
 AIRFLOW_BOOTSTRAP_IMAGE="apache/airflow:3.3.1-python3.11@sha256:9417c2bba39de23e375f1fe98f284aee1561cedafd521edf1171b26c3b1e46e5"
 GCP_PROJECT="${GCP_PROJECT:-ewallet-data-ai-platform-hg26}"
@@ -78,7 +83,8 @@ secrets() {
 
 retain_pv() {   # ns/pvc ... : Retain on the bound PV only; the StorageClass and the PVC are untouched
   local item ns pvc pv phase before after
-  for item in "${NS}/data-rag-pgvector-0" "${AIRFLOW_NS}/data-airflow-postgres-0" "${AIRFLOW_NS}/airflow-data"; do
+  for item in "${NS}/data-rag-pgvector-0" "${AIRFLOW_NS}/data-airflow-postgres-0" "${AIRFLOW_NS}/airflow-data" \
+              "${DATAHUB_NS}/data-datahub-mysql-0" "${DATAHUB_NS}/data-datahub-opensearch-0" "${DATAHUB_NS}/data-datahub-broker-0"; do
     ns="${item%%/*}"; pvc="${item##*/}"
     pv=$(kc -n "${ns}" get pvc "${pvc}" -o jsonpath='{.spec.volumeName}' 2>/dev/null) || { echo "skip ${item} (no PVC)"; continue; }
     phase=$(kc -n "${ns}" get pvc "${pvc}" -o jsonpath='{.status.phase}')
@@ -129,6 +135,43 @@ airflow_apply() {
   kc -n "${AIRFLOW_NS}" rollout status statefulset/airflow-postgres --timeout=300s
   kc -n "${AIRFLOW_NS}" rollout status deployment/airflow --timeout=900s
   retain_pv
+}
+
+datahub_apply() {   # order of the local quickstart: storage -> SystemUpdate -> GMS -> frontend/actions
+  local manifest="${ROOT}/infra/kubernetes/datahub/datahub.yaml" job
+  split() { python3 -c 'import sys,yaml; d=[x for x in yaml.safe_load_all(open(sys.argv[1])) if x]; dep=sys.argv[2]=="deployments"
+print(yaml.safe_dump_all([x for x in d if (x["kind"]=="Deployment")==dep]))' "${manifest}" "$1"; }
+  kc apply -f - <<< "$(python3 -c 'import sys,yaml; print(yaml.safe_dump(next(d for d in yaml.safe_load_all(open(sys.argv[1])) if d["kind"]=="Namespace")))' "${manifest}")"
+  if ! kc -n "${DATAHUB_NS}" get secret datahub-core >/dev/null 2>&1; then
+    local ui; ui="$(pw)"
+    kc -n "${DATAHUB_NS}" create secret generic datahub-core --from-literal=mysql-root-password="$(pw)" \
+      --from-literal=system-client-secret="$(pw)" --from-literal=frontend-secret="$(python3 -c 'import secrets; print(secrets.token_hex(32))')" \
+      --from-literal=token-signing-key="$(python3 -c 'import base64,os; print(base64.b64encode(os.urandom(32)).decode())')" \
+      --from-literal=token-salt="$(python3 -c 'import base64,os; print(base64.b64encode(os.urandom(32)).decode())')" \
+      --from-literal=user.props="datahub:${ui}" --from-literal=ui-password="${ui}" >/dev/null
+    echo "created Secret ${DATAHUB_NS}/datahub-core"
+  fi
+  split other | kc apply -f -
+  for sts in datahub-mysql datahub-opensearch datahub-broker; do kc -n "${DATAHUB_NS}" rollout status "statefulset/${sts}" --timeout=600s; done
+  job="datahub-system-update-$(date +%s)"
+  kc -n "${DATAHUB_NS}" get configmap datahub-system-update-template -o jsonpath='{.data.job\.yaml}' | sed "s/name: NAME/name: ${job}/" | kc apply -f -
+  kc -n "${DATAHUB_NS}" wait --for=condition=complete "job/${job}" --timeout=1200s || { kc -n "${DATAHUB_NS}" logs "job/${job}" --tail=40; die "SystemUpdate failed"; }
+  echo "SystemUpdate ${job} complete"
+  split deployments | kc apply -f -
+  for d in datahub-gms datahub-frontend datahub-actions; do kc -n "${DATAHUB_NS}" rollout status "deployment/${d}" --timeout=900s; done
+  retain_pv
+}
+
+datahub_ui() {
+  local pidfile="${STATE_DIR}/datahub-ui.pid"
+  case "${1:-}" in
+    start)
+      kc -n "${DATAHUB_NS}" port-forward svc/datahub-frontend --address 127.0.0.1 "${DATAHUB_LOCAL_PORT}:9002" \
+        > "${STATE_DIR}/datahub-ui.log" 2>&1 & echo $! > "${pidfile}"
+      echo "DataHub UI http://127.0.0.1:${DATAHUB_LOCAL_PORT} (user datahub; password: kubectl -n ${DATAHUB_NS} get secret datahub-core -o jsonpath='{.data.ui-password}' | base64 -d)" ;;
+    stop) [[ -f "${pidfile}" ]] && kill "$(cat "${pidfile}")" 2>/dev/null; rm -f "${pidfile}"; echo "datahub-ui stopped" ;;
+    *) die "datahub-ui start|stop" ;;
+  esac
 }
 
 airflow_ui() {
@@ -248,5 +291,7 @@ case "${1:-}" in
   airflow-iam) airflow_iam ;;
   airflow-apply) shift; airflow_apply "$@" ;;
   airflow-ui) shift; airflow_ui "$@" ;;
-  *) sed -n 2,24p "$0"; exit 2 ;;
+  datahub-apply) datahub_apply ;;
+  datahub-ui) shift; datahub_ui "$@" ;;
+  *) sed -n 2,27p "$0"; exit 2 ;;
 esac

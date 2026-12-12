@@ -2,7 +2,8 @@
 // (SCM polling of the public GitHub repository), no manual approval.
 // test -> Cloud Build (mcp-tools, rag-ingestion, rag-airflow) -> Artifact Registry digests -> DAG validation
 // -> deploy feature-rag-mcp -> deploy the RAG DAG release on the shared Airflow -> trigger and wait for
-// rag_fraud_policy_ingestion on the approved GCS corpus -> MCP smoke on the expected revision; on failure,
+// rag_fraud_policy_ingestion on the approved GCS corpus (lineage published to DataHub on GKE and read back)
+// -> MCP smoke on the expected revision; on failure,
 // ordered compensations (index, Airflow image, Helm) in scripts/ci/rag_release.sh.
 // Ingestion runs only when the commit range touches the ingestion pipeline (INGEST_PATHS); a GKE cluster
 // that sleeps processes the push at its next wake. Direct GCS edits without a push are not detected.

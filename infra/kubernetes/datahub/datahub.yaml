@@ -1,0 +1,366 @@
+# DataHub on GKE for RAG-V2 lineage: the same design as the local quickstart (v1.7.0.1, ~/.datahub/quickstart):
+# GMS (internal schema registry + embedded MCE/MAE/PE consumers), frontend (UI), actions, MySQL 8.2,
+# OpenSearch 2.19.3 single node, Kafka 8.2.2 single broker in KRaft mode, and the SystemUpdate Job.
+# Applied by scripts/llm_agent/rag_v2_gke.sh datahub-apply, which generates Secret datahub-core (no quickstart
+# default secrets), runs SystemUpdate (Job, rendered from the "system-update" template below) before GMS.
+# Not exposed: ClusterIP only; UI by port-forward. GMS admits only the DataHub pods and the shared Airflow.
+# Every pod sets enableServiceLinks: false (Confluent turns any KAFKA_* env var into a broker property).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ewallet-datahub
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: datahub-env, namespace: ewallet-datahub}
+data:
+  # shared by GMS, SystemUpdate and actions (values of the local quickstart, hosts renamed)
+  DATAHUB_GMS_HOST: datahub-gms
+  DATAHUB_GMS_PORT: "8080"
+  DATAHUB_GMS_BASE_PATH: /
+  DATAHUB_BASE_PATH: /
+  KAFKA_BOOTSTRAP_SERVER: datahub-broker:29092
+  SCHEMA_REGISTRY_TYPE: INTERNAL
+  KAFKA_SCHEMAREGISTRY_URL: http://datahub-gms:8080/schema-registry/api/
+  ELASTICSEARCH_HOST: datahub-opensearch
+  ELASTICSEARCH_PORT: "9200"
+  ELASTICSEARCH_PROTOCOL: http
+  ELASTICSEARCH_USE_SSL: "false"
+  ELASTICSEARCH_IMPLEMENTATION: opensearch
+  ELASTICSEARCH_INDEX_BUILDER_SETTINGS_REINDEX: "true"
+  ELASTICSEARCH_INDEX_BUILDER_MAPPINGS_REINDEX: "true"
+  GRAPH_SERVICE_IMPL: elasticsearch
+  EBEAN_DATASOURCE_HOST: datahub-mysql:3306
+  EBEAN_DATASOURCE_URL: jdbc:mysql://datahub-mysql:3306/datahub?verifyServerCertificate=false&useSSL=true&useUnicode=yes&characterEncoding=UTF-8&enabledTLSProtocols=TLSv1.2
+  EBEAN_DATASOURCE_DRIVER: com.mysql.jdbc.Driver
+  EBEAN_DATASOURCE_USERNAME: root
+  ENTITY_REGISTRY_CONFIG_PATH: /datahub/datahub-gms/resources/entity-registry.yml
+  ENTITY_VERSIONING_ENABLED: "true"
+  DATAHUB_TELEMETRY_ENABLED: "false"
+  METADATA_SERVICE_AUTH_ENABLED: "false"
+  DATAHUB_SERVER_TYPE: quickstart
+---
+apiVersion: v1
+kind: Service
+metadata: {name: datahub-mysql, namespace: ewallet-datahub}
+spec:
+  selector: {app.kubernetes.io/name: datahub-mysql}
+  ports: [{port: 3306}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: datahub-mysql, namespace: ewallet-datahub}
+spec:
+  serviceName: datahub-mysql
+  replicas: 1
+  selector: {matchLabels: {app.kubernetes.io/name: datahub-mysql}}
+  persistentVolumeClaimRetentionPolicy: {whenDeleted: Retain, whenScaled: Retain}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: datahub-mysql, app.kubernetes.io/part-of: datahub}}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext: {fsGroup: 999}
+      containers:
+        - name: mysql
+          # --datadir: a subdirectory, the disk root holds lost+found
+          image: mysql@sha256:212fe73edca5df6ff14826d5eb975c914bfb91f82a2e923f9050568f99525da1   # 8.2
+          args: [--datadir=/var/lib/mysql/data, --character-set-server=utf8mb4, --collation-server=utf8mb4_bin, --default-authentication-plugin=caching_sha2_password]
+          env:
+            - {name: MYSQL_DATABASE, value: datahub}
+            - {name: MYSQL_ROOT_HOST, value: "%"}
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom: {secretKeyRef: {name: datahub-core, key: mysql-root-password}}
+          ports: [{containerPort: 3306}]
+          readinessProbe: {exec: {command: [sh, -c, 'mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD"']}, periodSeconds: 10, timeoutSeconds: 5}
+          resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {cpu: "1", memory: 1Gi}}
+          volumeMounts: [{name: data, mountPath: /var/lib/mysql}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec: {accessModes: [ReadWriteOnce], storageClassName: standard-rwo, resources: {requests: {storage: 5Gi}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: datahub-opensearch, namespace: ewallet-datahub}
+spec:
+  selector: {app.kubernetes.io/name: datahub-opensearch}
+  ports: [{port: 9200}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: datahub-opensearch, namespace: ewallet-datahub}
+spec:
+  serviceName: datahub-opensearch
+  replicas: 1
+  selector: {matchLabels: {app.kubernetes.io/name: datahub-opensearch}}
+  persistentVolumeClaimRetentionPolicy: {whenDeleted: Retain, whenScaled: Retain}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: datahub-opensearch, app.kubernetes.io/part-of: datahub}}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext: {fsGroup: 1000, runAsUser: 1000}
+      containers:
+        - name: opensearch
+          image: opensearchproject/opensearch@sha256:e96cc6ae1500a073d973c0906f30f7cf4d9c461f32f855f9242a2da933660cdd   # 2.19.3
+          env:
+            - {name: discovery.type, value: single-node}   # single node: production bootstrap checks skipped
+            - {name: DISABLE_SECURITY_PLUGIN, value: "true"}
+            - {name: OPENSEARCH_JAVA_OPTS, value: "-Xms768m -Xmx1024m -Dlog4j2.formatMsgNoLookups=true"}
+          ports: [{containerPort: 9200}]
+          readinessProbe: {httpGet: {path: /_cluster/health, port: 9200}, periodSeconds: 10, timeoutSeconds: 5}
+          resources: {requests: {cpu: 300m, memory: 1536Mi}, limits: {cpu: "1500m", memory: 2Gi}}
+          volumeMounts: [{name: data, mountPath: /usr/share/opensearch/data}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec: {accessModes: [ReadWriteOnce], storageClassName: standard-rwo, resources: {requests: {storage: 10Gi}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: datahub-broker, namespace: ewallet-datahub}
+spec:
+  selector: {app.kubernetes.io/name: datahub-broker}
+  ports: [{name: broker, port: 29092}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: datahub-broker, namespace: ewallet-datahub}
+spec:
+  serviceName: datahub-broker
+  replicas: 1
+  selector: {matchLabels: {app.kubernetes.io/name: datahub-broker}}
+  persistentVolumeClaimRetentionPolicy: {whenDeleted: Retain, whenScaled: Retain}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: datahub-broker, app.kubernetes.io/part-of: datahub}}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext: {fsGroup: 1000, runAsUser: 1000}
+      containers:
+        - name: kafka
+          image: confluentinc/cp-kafka@sha256:8e01c0305844d6c05bfb8e86479f5f363bb6a53497625395943a9da780de67ce   # 8.2.2, KRaft
+          command:
+            - bash
+            - -c
+            - |
+              # as the local quickstart: one KRaft cluster id, generated once and kept on the PVC; the image's
+              # ensure step formats KAFKA_LOG_DIRS with it (a subdirectory: the disk root holds lost+found)
+              file_path=/var/lib/kafka/data/clusterID
+              [ -f "$file_path" ] || /bin/kafka-storage random-uuid > "$file_path"
+              export CLUSTER_ID=$(cat "$file_path")
+              exec /etc/confluent/docker/run
+          env:
+            - {name: KAFKA_NODE_ID, value: "1"}
+            - {name: KAFKA_BROKER_ID, value: "1"}
+            - {name: KAFKA_PROCESS_ROLES, value: "controller, broker"}
+            - {name: KAFKA_CONTROLLER_QUORUM_VOTERS, value: "1@localhost:39092"}
+            - {name: KAFKA_CONTROLLER_LISTENER_NAMES, value: CONTROLLER}
+            - {name: KAFKA_LISTENERS, value: "BROKER://0.0.0.0:29092,CONTROLLER://localhost:39092"}
+            - {name: KAFKA_ADVERTISED_LISTENERS, value: "BROKER://datahub-broker:29092"}
+            - {name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP, value: "CONTROLLER:PLAINTEXT,BROKER:PLAINTEXT"}
+            - {name: KAFKA_INTER_BROKER_LISTENER_NAME, value: BROKER}
+            - {name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1"}
+            - {name: KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS, value: "0"}
+            - {name: KAFKA_MESSAGE_MAX_BYTES, value: "5242880"}
+            - {name: KAFKA_MAX_MESSAGE_BYTES, value: "5242880"}
+            - {name: KAFKA_CONFLUENT_SUPPORT_METRICS_ENABLE, value: "false"}
+            - {name: KAFKA_LOG4J_LOGGERS, value: "org.apache.kafka.image.loader.MetadataLoader=WARN"}
+            - {name: KAFKA_HEAP_OPTS, value: "-Xms512m -Xmx512m"}
+            - {name: KAFKA_LOG_DIRS, value: /var/lib/kafka/data/logs}
+          ports: [{containerPort: 29092}]
+          readinessProbe: {tcpSocket: {port: 29092}, periodSeconds: 10}
+          resources: {requests: {cpu: 200m, memory: 768Mi}, limits: {cpu: "1", memory: 1Gi}}
+          volumeMounts: [{name: data, mountPath: /var/lib/kafka/data}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec: {accessModes: [ReadWriteOnce], storageClassName: standard-rwo, resources: {requests: {storage: 5Gi}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: datahub-gms, namespace: ewallet-datahub}
+spec:
+  selector: {app.kubernetes.io/name: datahub-gms}
+  ports: [{name: http, port: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: datahub-gms, namespace: ewallet-datahub}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app.kubernetes.io/name: datahub-gms}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: datahub-gms, app.kubernetes.io/part-of: datahub}}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: gms
+          image: acryldata/datahub-gms@sha256:74e15e982b94d0e147de41d05133ef3df48f74a1004a9c997805e0aa7e010173   # v1.7.0.1
+          envFrom: [{configMapRef: {name: datahub-env}}]
+          env: &coreSecrets
+            - name: EBEAN_DATASOURCE_PASSWORD
+              valueFrom: {secretKeyRef: {name: datahub-core, key: mysql-root-password}}
+            - name: DATAHUB_SYSTEM_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: datahub-core, key: system-client-secret}}
+            - name: DATAHUB_TOKEN_SERVICE_SIGNING_KEY
+              valueFrom: {secretKeyRef: {name: datahub-core, key: token-signing-key}}
+            - name: DATAHUB_TOKEN_SERVICE_SALT
+              valueFrom: {secretKeyRef: {name: datahub-core, key: token-salt}}
+            - {name: JAVA_OPTS, value: "-Xms1g -Xmx1536m"}
+            - {name: MAE_CONSUMER_ENABLED, value: "true"}
+            - {name: MCE_CONSUMER_ENABLED, value: "true"}
+            - {name: PE_CONSUMER_ENABLED, value: "true"}
+            - {name: UI_INGESTION_ENABLED, value: "true"}
+            - {name: ENTITY_SERVICE_ENABLE_RETENTION, value: "true"}
+            - {name: MCP_CONSUMER_BATCH_ENABLED, value: "true"}
+            - {name: MCL_CONSUMER_BATCH_ENABLED, value: "true"}
+            - {name: STRICT_URN_VALIDATION_ENABLED, value: "true"}
+            - {name: THEME_V2_DEFAULT, value: "true"}
+            - {name: DATAHUB_UPGRADE_HISTORY_KAFKA_CONSUMER_GROUP_ID, value: generic-duhe-consumer-job-client-gms}
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /health, port: 8080}, periodSeconds: 15, timeoutSeconds: 5}
+          livenessProbe: {httpGet: {path: /health, port: 8080}, initialDelaySeconds: 240, periodSeconds: 30, timeoutSeconds: 10, failureThreshold: 6}
+          resources: {requests: {cpu: 500m, memory: 2Gi}, limits: {cpu: "2", memory: 2560Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: datahub-frontend, namespace: ewallet-datahub}
+spec:
+  selector: {app.kubernetes.io/name: datahub-frontend}
+  ports: [{name: http, port: 9002}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: datahub-frontend, namespace: ewallet-datahub}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app.kubernetes.io/name: datahub-frontend}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: datahub-frontend, app.kubernetes.io/part-of: datahub}}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: frontend
+          image: acryldata/datahub-frontend-react@sha256:99513cc1c45e4cc053ceb0f9aeb04a3263a8a747907bb0e85cac2eb03461310d   # v1.7.0.1
+          env:
+            - {name: DATAHUB_GMS_HOST, value: datahub-gms}
+            - {name: DATAHUB_GMS_PORT, value: "8080"}
+            - {name: DATAHUB_GMS_BASE_PATH, value: /}
+            - {name: DATAHUB_BASE_PATH, value: /}
+            - {name: PLAY_HTTP_CONTEXT, value: /}
+            - {name: KAFKA_BOOTSTRAP_SERVER, value: "datahub-broker:29092"}
+            - {name: ELASTIC_CLIENT_HOST, value: datahub-opensearch}
+            - {name: ELASTIC_CLIENT_PORT, value: "9200"}
+            - {name: DATAHUB_TRACKING_TOPIC, value: DataHubUsageEvent_v1}
+            - {name: THEME_V2_DEFAULT, value: "true"}
+            - {name: SERVER_PORT, value: "9002"}
+            - {name: JAVA_OPTS, value: "-Xms256m -Xmx640m"}
+            - name: DATAHUB_SECRET
+              valueFrom: {secretKeyRef: {name: datahub-core, key: frontend-secret}}
+            - name: DATAHUB_SYSTEM_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: datahub-core, key: system-client-secret}}
+          ports: [{containerPort: 9002}]
+          readinessProbe: {httpGet: {path: /admin, port: 9002}, periodSeconds: 15, timeoutSeconds: 5}
+          resources: {requests: {cpu: 100m, memory: 768Mi}, limits: {cpu: "1", memory: 1Gi}}
+          volumeMounts:
+            # login user "datahub" with a generated password (replaces the image's datahub:datahub)
+            - {name: users, mountPath: /datahub-frontend/conf/user.props, subPath: user.props, readOnly: true}
+      volumes:
+        - name: users
+          secret: {secretName: datahub-core, items: [{key: user.props, path: user.props}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: datahub-actions, namespace: ewallet-datahub}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app.kubernetes.io/name: datahub-actions}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: datahub-actions, app.kubernetes.io/part-of: datahub}}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: actions
+          image: acryldata/datahub-actions@sha256:e55fbb8938b7b33791d554c3eb10c79fde0e88720d7a4d010f88bdd68b062bd3   # v1.7.0.1-slim
+          env:
+            - {name: DATAHUB_GMS_HOST, value: datahub-gms}
+            - {name: DATAHUB_GMS_PORT, value: "8080"}
+            - {name: DATAHUB_GMS_PROTOCOL, value: http}
+            - {name: DATAHUB_SYSTEM_CLIENT_ID, value: __datahub_system}
+            - {name: KAFKA_BOOTSTRAP_SERVER, value: "datahub-broker:29092"}
+            - {name: KAFKA_PROPERTIES_SECURITY_PROTOCOL, value: PLAINTEXT}
+            - {name: SCHEMA_REGISTRY_URL, value: "http://datahub-gms:8080/schema-registry/api/"}
+            - {name: METADATA_AUDIT_EVENT_NAME, value: MetadataAuditEvent_v4}
+            - {name: METADATA_CHANGE_LOG_VERSIONED_TOPIC_NAME, value: MetadataChangeLog_Versioned_v1}
+            - {name: ELASTICSEARCH_HOST, value: datahub-opensearch}
+            - {name: ELASTICSEARCH_PORT, value: "9200"}
+            - {name: ELASTICSEARCH_PROTOCOL, value: http}
+            - {name: ELASTICSEARCH_USE_SSL, value: "false"}
+            - name: DATAHUB_SYSTEM_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: datahub-core, key: system-client-secret}}
+          resources: {requests: {cpu: 50m, memory: 256Mi}, limits: {cpu: 500m, memory: 768Mi}}
+---
+# Network: everything inside the namespace talks freely; from outside only the shared Airflow reaches GMS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: datahub-ingress, namespace: ewallet-datahub}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {}}]
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ewallet-airflow}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: airflow}}
+      ports: [{port: 8080, protocol: TCP}]
+---
+# Template only (kind is rewritten by rag_v2_gke.sh datahub-apply into a uniquely named Job).
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: datahub-system-update-template, namespace: ewallet-datahub}
+data:
+  job.yaml: |
+    apiVersion: batch/v1
+    kind: Job
+    metadata: {name: NAME, namespace: ewallet-datahub, labels: {app.kubernetes.io/name: datahub-system-update}}
+    spec:
+      backoffLimit: 3
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata: {labels: {app.kubernetes.io/name: datahub-system-update, app.kubernetes.io/part-of: datahub}}
+        spec:
+          restartPolicy: OnFailure
+          enableServiceLinks: false
+          automountServiceAccountToken: false
+          containers:
+            - name: system-update
+              image: acryldata/datahub-upgrade@sha256:c3db54d8fb94bc761be611c014c5ede3fd02daac1f15c8c177d69eceee79a24c   # v1.7.0.1
+              args: [-u, SystemUpdate]
+              envFrom: [{configMapRef: {name: datahub-env}}]
+              env:
+                - name: EBEAN_DATASOURCE_PASSWORD
+                  valueFrom: {secretKeyRef: {name: datahub-core, key: mysql-root-password}}
+                - name: DATAHUB_SYSTEM_CLIENT_SECRET
+                  valueFrom: {secretKeyRef: {name: datahub-core, key: system-client-secret}}
+                - name: DATAHUB_TOKEN_SERVICE_SIGNING_KEY
+                  valueFrom: {secretKeyRef: {name: datahub-core, key: token-signing-key}}
+                - name: DATAHUB_TOKEN_SERVICE_SALT
+                  valueFrom: {secretKeyRef: {name: datahub-core, key: token-salt}}
+                - {name: DATAHUB_SQL_SETUP_ENABLED, value: "true"}
+                - {name: DATAHUB_PRECREATE_TOPICS, value: "true"}
+                - {name: USE_CONFLUENT_SCHEMA_REGISTRY, value: "false"}
+                - {name: SCHEMA_REGISTRY_SYSTEM_UPDATE, value: "true"}
+                - {name: SPRING_KAFKA_PROPERTIES_AUTO_REGISTER_SCHEMAS, value: "true"}
+                - {name: SPRING_KAFKA_PROPERTIES_USE_LATEST_VERSION, value: "true"}
+                - {name: BACKFILL_BROWSE_PATHS_V2, value: "true"}
+                - {name: REPROCESS_DEFAULT_BROWSE_PATHS_V2, value: "false"}
+                - {name: ELASTICSEARCH_BUILD_INDICES_CLONE_INDICES, value: "false"}
+                - {name: ELASTICSEARCH_INDEX_BUILDER_REFRESH_INTERVAL_SECONDS, value: "3"}
+                - {name: PARTITIONS, value: "3"}
+                - {name: JAVA_OPTS, value: "-Xms512m -Xmx1g"}
+              resources: {requests: {cpu: 300m, memory: 1Gi}, limits: {cpu: "1500m", memory: 1536Mi}}

@@ -183,6 +183,8 @@ data:
   EWALLET_RAG_ENV_FILE: ""
   EWALLET_RAG_EVIDENCE_ROOT: /opt/airflow/data/rag-runs
   EWALLET_RAG_PUBLICATION_BASE: gs://ewallet-data-ai-platform-hg26-data/rag-v2/publications
+  # DataHub on GKE (infra/kubernetes/datahub/datahub.yaml); the publish task reads back every aspect.
+  DATAHUB_GMS_URL: http://datahub-gms.ewallet-datahub.svc.cluster.local:8080
 ---
 # Ingress: only Jenkins (release API calls) reaches the api-server; port-forward goes through the API server.
 apiVersion: networking.k8s.io/v1
@@ -205,6 +207,10 @@ spec:
       ports: [{port: 5432, protocol: TCP}]
     - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}}, {ipBlock: {cidr: 34.118.224.10/32}}, {ipBlock: {cidr: 169.254.20.10/32}}]
       ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ewallet-datahub}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: datahub-gms}}
+      ports: [{port: 8080, protocol: TCP}]
     # GCS (Workload Identity token from the GKE metadata server).
     - to: [{ipBlock: {cidr: 0.0.0.0/0}}]
       ports: [{port: 443, protocol: TCP}]

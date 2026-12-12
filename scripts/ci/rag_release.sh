@@ -249,7 +249,7 @@ sys.exit(0 if dag and not bag.import_errors and len(result["tasks"]) == 7 and wa
   if [[ -n "${corpus}" ]]; then
     local run_id="rag-release-${sha:0:12}-$(date -u +%Y%m%dt%H%M%S)" expected
     (cd "${ROOT}" && airflow_api trigger --run-id "${run_id}" \
-       --conf "{\"source_location\": \"${corpus}\", \"min_recall\": \"${min_recall}\", \"datahub_mode\": \"plan_only\"}") \
+       --conf "{\"source_location\": \"${corpus}\", \"min_recall\": \"${min_recall}\", \"datahub_mode\": \"publish\"}") \
       || fail "trigger" "${evidence}" "" "${prev_af_image}" "${prev_af_sha}" "${prev_helm}"
     if ! (cd "${ROOT}" && airflow_api wait --run-id "${run_id}" --evidence-dir "${evidence}/dag-run" --timeout 2700); then
       # nothing was activated unless activate_revision succeeded; prove the index did not move
@@ -259,6 +259,8 @@ sys.exit(0 if dag and not bag.import_errors and len(result["tasks"]) == 7 and wa
       fail "DAG run ${run_id} did not succeed" "${evidence}" "" "${prev_af_image}" "${prev_af_sha}" "${prev_helm}"
     fi
     expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["revision_id"] or "")' "${evidence}/dag-run/dag-run.json")
+    [[ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["datahub"])' "${evidence}/dag-run/dag-run.json")" == PUBLISHED_AND_READ_BACK ]] \
+      || fail "DataHub lineage was not published and read back" "${evidence}" "" "${prev_af_image}" "${prev_af_sha}" "${prev_helm}"
     [[ -n "${expected}" ]] || fail "no revision in the DAG run" "${evidence}" "" "${prev_af_image}" "${prev_af_sha}" "${prev_helm}"
     if ! smoke "${RAG_IMAGE}" "${evidence}/after" --expect-revision "${expected}"; then
       cat "${evidence}/after-smoke.txt"
