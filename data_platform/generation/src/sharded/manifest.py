@@ -227,8 +227,9 @@ class DatasetPublisher:
     def finalize(self) -> dict[str, Any]:
         shards: list[ShardManifest] = []
         missing: list[int] = []
-        for shard_id in range(self.plan.shard_count):
-            manifest = self.completed_shard(shard_id)
+        with ThreadPoolExecutor(max_workers=16) as executor:
+            completed = list(executor.map(self.completed_shard, range(self.plan.shard_count)))
+        for shard_id, manifest in enumerate(completed):
             if manifest is None:
                 missing.append(shard_id)
             else:

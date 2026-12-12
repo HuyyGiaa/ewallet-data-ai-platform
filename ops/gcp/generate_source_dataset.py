@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 from collections import deque
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Iterable, TextIO
 from urllib.parse import urlsplit
@@ -73,6 +73,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--shard-start", type=int, default=0)
     parser.add_argument("--shard-end", type=int)
     parser.add_argument("--workers", type=_positive_worker_count, default=1)
+    parser.add_argument("--publish-workers", type=_positive_worker_count, default=1,
+                        help="Shards uploaded concurrently (each upload is a chain of gcloud calls)")
     parser.add_argument("--staging-dir", type=Path, default=Path("tmp/source-datasets"))
     parser.add_argument("--terraform-output-json", type=Path)
     parser.add_argument(
@@ -103,9 +105,13 @@ def find_missing_shards(
     stdout: TextIO,
 ) -> list[int]:
     """Let the coordinator validate resume state before scheduling any work."""
+    # Each check is a few gcloud calls; run them concurrently, report in order.
+    shard_ids = list(shard_ids)
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        completed = list(pool.map(publisher.completed_shard, shard_ids))
     missing: list[int] = []
-    for shard_id in shard_ids:
-        if publisher.completed_shard(shard_id) is not None:
+    for shard_id, done in zip(shard_ids, completed):
+        if done is not None:
             print(
                 f"shard {shard_id:05d}: verified remote COMPLETE; skip",
                 file=stdout,
@@ -125,6 +131,7 @@ def generate_and_publish_shards(
     workers: int,
     stdout: TextIO,
     executor_factory: Callable[..., ProcessPoolExecutor] = ProcessPoolExecutor,
+    publish_workers: int = 1,
 ) -> None:
     """Generate with bounded processes; publish manifests only in the coordinator."""
     requested = list(shard_ids)
@@ -178,19 +185,36 @@ def generate_and_publish_shards(
         pending.append((shard_id, future))
         return True
 
+    # Publishing is a chain of gcloud calls (about 10 s per shard). With
+    # publish_workers > 1 several shards upload at once; each shard writes only its
+    # own objects and manifest, so order does not change the published content.
+    # At most 2 x publish_workers shards wait for upload in local staging.
+    uploader = ThreadPoolExecutor(max_workers=publish_workers) if publish_workers > 1 else None
+    uploading: deque = deque()
     try:
         for _ in range(min(workers, len(requested))):
             submit_next()
         while pending:
             shard_id, future = pending.popleft()
             manifest = future.result()
-            publish(shard_id, manifest)
+            if uploader is None:
+                publish(shard_id, manifest)
+            else:
+                uploading.append(uploader.submit(publish, shard_id, manifest))
+                while uploading and (len(uploading) >= 2 * publish_workers or uploading[0].done()):
+                    uploading.popleft().result()
             submit_next()
+        while uploading:
+            uploading.popleft().result()
     except BaseException:
         executor.shutdown(wait=True, cancel_futures=True)
+        if uploader is not None:
+            uploader.shutdown(wait=True, cancel_futures=True)
         raise
     else:
         executor.shutdown(wait=True)
+        if uploader is not None:
+            uploader.shutdown(wait=True)
 
 
 def validate_publication_target(
@@ -293,6 +317,7 @@ def main(argv: list[str] | None = None, *, stdout: TextIO = sys.stdout) -> int:
     )
     print(f"requested_shards: [{args.shard_start}, {shard_end})", file=stdout)
     print(f"workers: {args.workers}", file=stdout)
+    print(f"publish_workers: {args.publish_workers}", file=stdout)
     if not args.execute:
         print("DRY RUN - no local shard generated and no GCS object written", file=stdout)
         return 0
@@ -327,6 +352,7 @@ def main(argv: list[str] | None = None, *, stdout: TextIO = sys.stdout) -> int:
         staging_root=staging_root,
         publisher=publisher,
         workers=args.workers,
+        publish_workers=args.publish_workers,
         stdout=stdout,
     )
 

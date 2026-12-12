@@ -168,6 +168,23 @@ class ParallelSourceGenerationTest(unittest.TestCase):
         self.assertEqual([0, 1, 2, 3, 4], executor.submitted)
         self.assertEqual([0, 1, 2, 3, 4], publisher.published)
 
+    def test_concurrent_uploads_publish_every_shard_once(self) -> None:
+        publisher = RecordingPublisher()
+
+        def fake_worker(base_config, plan, shard_id, staging_root):
+            (Path(staging_root) / f"shard-{shard_id:05d}").mkdir(parents=True)
+            return FakeManifest(shard_id)
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            with patch.object(source_cli, "_generate_shard_worker", fake_worker):
+                source_cli.generate_and_publish_shards(
+                    base_config={}, plan=object(), shard_ids=list(range(20)),
+                    staging_root=Path(temporary_directory), publisher=publisher, workers=3,
+                    stdout=StringIO(), executor_factory=ImmediateExecutor, publish_workers=4,
+                )
+            self.assertEqual([], list(Path(temporary_directory).iterdir()))
+        self.assertEqual(list(range(20)), sorted(publisher.published))
+
     def test_duplicate_shard_ids_are_rejected_before_scheduling(self) -> None:
         with self.assertRaisesRegex(ValueError, "duplicate shard IDs"):
             source_cli.generate_and_publish_shards(
