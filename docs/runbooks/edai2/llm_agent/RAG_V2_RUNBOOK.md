@@ -213,6 +213,40 @@ The result is `FAILED_ROLLED_BACK` (exit 1), or `ROLLBACK_UNVERIFIED` (exit 2) i
 
 **Retain is not a backup.** It only keeps the disk when the PVC is deleted. A dropped table, bad SQL or zone loss still loses data. The rebuildable sources are the corpus in Git/GCS and the parquet publications in `rag-v2/publications/`. If a released PV must ever be re-bound, clear its `claimRef` by hand (owner).
 
+## 12c. DataHub on GKE (RAG lineage)
+
+**Design** is the same as the local quickstart (v1.7.0.1); see `infra/kubernetes/datahub/datahub.yaml`, namespace `ewallet-datahub`.
+
+| Component | Role |
+|---|---|
+| `datahub-gms` | metadata service; also the internal schema registry and the MCE/MAE/PE consumers |
+| `datahub-frontend` | UI |
+| `datahub-actions` | DataHub actions |
+| `datahub-mysql` | MySQL 8.2, primary metadata store |
+| `datahub-opensearch` | OpenSearch 2.19.3, single node; search and the lineage graph |
+| `datahub-broker` | Kafka 8.2.2, one broker in KRaft mode |
+| SystemUpdate Job | runs once per apply, before GMS |
+
+* Images are pinned by digest.
+* The quickstart default secrets are **not** used. `datahub-apply` generates Secret `datahub-core`: MySQL root, system client, token signing key and salt, frontend secret, and the UI user `datahub` with a generated password.
+* There is no external exposure: GMS admits only the DataHub pods and the shared Airflow.
+* The 3 PVs are Retain (`retain-pv`).
+
+**Start:**
+```bash
+scripts/llm_agent/rag_v2_gke.sh datahub-apply     # storage -> SystemUpdate -> GMS -> UI/actions -> retain-pv
+scripts/llm_agent/rag_v2_gke.sh airflow-apply     # Airflow gets DATAHUB_GMS_URL + egress to GMS
+kubectl -n ewallet-airflow rollout restart deploy/airflow
+```
+
+**UI:** run `scripts/llm_agent/rag_v2_gke.sh datahub-ui start` and open http://127.0.0.1:19002 as user `datahub`. The command prints how to read the password. Stop it with `datahub-ui stop`.
+
+**Publishing:** Jenkins triggers the DAG with `datahub_mode=publish`. `publish_datahub_lineage` emits lineage and quality assertions, reads every aspect back, and checks search/lineage visibility. If anything is missing, the task fails. The release then also requires `dag-run.json` to show `"datahub": "PUBLISHED_AND_READ_BACK"`. If DataHub is down, the run fails before MCP is declared verified, the release rolls back, and the active index is kept: lineage is never skipped silently.
+
+To find the lineage in the UI, search `ewallet_rag_v2_fraud_policy_chunks`. The dataset `postgres rag.public.ewallet_rag_v2_fraud_policy_chunks_<hash>` shows its upstream corpus and its assertions.
+
+**Sleep and wake:** DataHub sleeps with the cluster and its data stays on Retain PVs. After a wake, wait until `kubectl -n ewallet-datahub get pods` shows GMS ready before pushing. Otherwise the release fails at publish and rolls back. DataHub needs the 6th node (about 1.6 vCPU and 7 GiB requested), so wake with `--num-nodes 6`.
+
 ## 13. Deploy to GKE (first time)
 
 ```bash
@@ -271,6 +305,7 @@ The pgvector data survives the sleep on its PVC.
 | port-forward stalls | `rag_v2_gke.sh forward stop && rag_v2_gke.sh forward start`. |
 | release `feature-rag-mcp has 0 replicas` | the cloud-lab sleep scaled it to 0 and Helm keeps that; `kubectl -n ewallet-mcp scale deploy/feature-rag-mcp --replicas=1`, and scale back to 0 before sleep |
 | new Jenkins job never polls | restart Jenkins once after the job exists (see 12) |
+| `DataHub lineage was not published and read back` | GMS not ready (after wake) or unreachable from Airflow; check `kubectl -n ewallet-datahub get pods` and the `publish_datahub_lineage` log, then push again |
 | `AIRFLOW_RELEASE_MISMATCH` | the scheduler has not parsed the new DAG (wait for the 60 s refresh) or the image is from another SHA; the release restores the previous image |
 | api-server `Permission denied: passwords.json` | the SimpleAuthManager opens it read-write; it must come from the `auth-file` init container (emptyDir), not the Secret mount |
 | Jenkins `ROLLBACK_UNVERIFIED` | stop releases; compare `release.env` (previous state) with the live Helm revision, Airflow image and `rag_v2_gke.sh status`, and restore by hand |
