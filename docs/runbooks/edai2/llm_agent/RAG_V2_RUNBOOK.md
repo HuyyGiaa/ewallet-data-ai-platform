@@ -266,6 +266,9 @@ Activate a revision before switching MCP; otherwise feature-rag-mcp readiness re
 
 ## 14. Evidence
 
+The owner's step-by-step evidence and acceptance run (wake, release, DataHub, drill, screenshots,
+sleep, checklist A1–A9) is in [`RAG_V2_EVIDENCE_RUNBOOK.md`](RAG_V2_EVIDENCE_RUNBOOK.md).
+
 * Copy each run directory (`candidate.json`, `validation.json`, `activation.json`, `datahub.json`)
   to `~/ewallet-evidence/rag-v2/gke/rag-lifecycle/`.
 * Save `rag_v2_gke.sh status` before and after each step, and the smoke summary.
