@@ -270,7 +270,26 @@ helm --kube-context $CTX -n default history llm-agent --max 2
 
 The NL request and the verdict are archived under *Build Artifacts* → `evidence/coordinator/<tag>/release/`.
 
-### 4.4 After the run
+### 4.4 RAG last (`edai2-rag-v2`, needs DataHub)
+
+RAG runs last because its ingestion publishes lineage to DataHub and reads it back, and DataHub does not fit
+next to vLLM on 6 nodes. The Coordinator run is over by then, so vLLM may give way.
+
+1. DataHub up, and wait until GMS is Ready (3–5 min; a push before that fails at publish and rolls back):
+   ```bash
+   kubectl --context $CTX -n ewallet-agents scale deploy vllm-primary --replicas=0      # frees 2 CPU / 6 GiB
+   kubectl --context $CTX -n ewallet-datahub scale deploy,sts --all --replicas=1
+   kubectl --context $CTX -n ewallet-datahub rollout status deploy/datahub-gms --timeout=15m
+   ```
+2. **One-time:** the job was last built from the retired branch `feature/edai2-rag-v2`, and Jenkins polls the
+   branch of the last build. Click *Build Now* on `edai2-rag-v2` once; from then on it polls `main`. This
+   build already ingests (its previous successful commit is on the old branch) and is a valid full run.
+3. Evidence run: a comment change in `Jenkinsfile.rag` pushed to `main` (*Started by an SCM change*). What to
+   accept and what to capture: [RAG_V2_EVIDENCE_RUNBOOK.md](llm_agent/RAG_V2_EVIDENCE_RUNBOOK.md) §2–§4,
+   screenshot names in its §9.
+4. Afterwards: DataHub back to 0 and vLLM back to 1 (section 2, *Capacity*).
+
+### 4.5 After the run
 
 * Record the three build numbers, `main` SHA and the released digests in the evidence folder (`notes.txt`).
 * Leave GKE awake only as long as needed; before sleep run `streaming_release.sh stop` (section 2).

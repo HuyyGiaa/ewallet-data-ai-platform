@@ -77,7 +77,7 @@ The command is idempotent: on this run every line shows `before=Retain`. Retain 
 Push a commit that touches the ingestion pipeline. `INGEST_PATHS` in `Jenkinsfile.rag` includes `Jenkinsfile.rag` itself. For example, change the header comment of `Jenkinsfile.rag`, or apply a real fix of your own:
 
 ```bash
-git commit -am "<your message>" && git push origin feature/edai2-rag-v2
+git add Jenkinsfile.rag && git commit -m "<your message>" && git push origin main   # the job polls main
 ```
 
 Within about 2 minutes, Jenkins job `edai2-rag-v2` starts build #N. It takes about 20–30 minutes. Then save its console:
