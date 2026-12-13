@@ -1,0 +1,132 @@
+{
+  "dataset_version": "canonical-100gb-v2",
+  "source_root": "gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2",
+  "generator_config": "data_platform/generation/config/settings_merchant_history.yaml",
+  "scope": "3721 of 3721 shards",
+  "started_utc": "2026-12-13T02:52:35.790204+00:00",
+  "finished_utc": "2026-12-13T04:19:58.410222+00:00",
+  "totals": {
+    "duplicates_identical": true,
+    "v1_has_channel": false,
+    "v2_has_channel": true,
+    "channels": {
+      "app": 128707484,
+      "web": 31766611,
+      "atm": 31752237
+    },
+    "history_versions": {
+      "1": 781329,
+      "2": 225826,
+      "3": 109145
+    },
+    "shards": 3721,
+    "physical": 379542000,
+    "logical": 372100000,
+    "duplicates": 7442000,
+    "v1_rows": 183469563,
+    "v2_rows": 196072437,
+    "v1_max_ts": "2026-03-14 23:59:59.833477",
+    "v2_min_ts": "2026-03-15 00:00:00.000271",
+    "min_ts": "2026-01-01 00:00:00.060750",
+    "max_ts": "2026-05-31 23:59:58.877690",
+    "merchant_rows": 148833052,
+    "top_merchant_rows": 117669613,
+    "fraud_rows": 372100000,
+    "fraud_positive": 7442000,
+    "history_merchants": 1116300
+  },
+  "hour_distribution": {
+    "0": 3995697,
+    "1": 3994046,
+    "2": 3991511,
+    "3": 3989653,
+    "4": 3996749,
+    "5": 3990647,
+    "6": 3994869,
+    "7": 43461205,
+    "8": 43459581,
+    "9": 43455857,
+    "10": 3989001,
+    "11": 3988966,
+    "12": 43448713,
+    "13": 3995870,
+    "14": 3994460,
+    "15": 3993575,
+    "16": 3993246,
+    "17": 3993850,
+    "18": 43464549,
+    "19": 43462637,
+    "20": 43469812,
+    "21": 3989058,
+    "22": 3993271,
+    "23": 3993177
+  },
+  "checks": {
+    "duplicate_rows": {
+      "configured": "2.00% of logical = 7,442,000",
+      "observed": 7442000,
+      "pass": true
+    },
+    "duplicate_rate": {
+      "configured": 0.02,
+      "observed": 0.02,
+      "pass": true
+    },
+    "duplicates_repeat_the_transaction": {
+      "configured": "only ingested_at differs",
+      "observed": true,
+      "pass": true
+    },
+    "schema_v1_without_channel": {
+      "configured": false,
+      "observed": false,
+      "pass": true
+    },
+    "schema_v2_with_channel": {
+      "configured": true,
+      "observed": true,
+      "pass": true
+    },
+    "schema_cutover": {
+      "configured": "V1 < 2026-03-15 00:00:00 <= V2",
+      "observed": "V1 max 2026-03-14 23:59:59.833477, V2 min 2026-03-15 00:00:00.000271",
+      "pass": true
+    },
+    "event_time_range": {
+      "configured": "2026-01-01 00:00:00 .. 2026-05-31 23:59:59",
+      "observed": "2026-01-01 00:00:00.060750 .. 2026-05-31 23:59:58.877690",
+      "pass": true
+    },
+    "hour_skew_peak_share": {
+      "configured": ">= 0.75 (about 0.823)",
+      "observed": 0.817582,
+      "pass": true
+    },
+    "channel_skew_app_share": {
+      "configured": "about 0.673 (+-0.03)",
+      "observed": 0.669562,
+      "pass": true
+    },
+    "merchant_skew_top_share": {
+      "configured": "top 5% merchants about 80% (+-0.03)",
+      "observed": 0.790615,
+      "pass": true
+    },
+    "fraud_prevalence": {
+      "configured": "about 0.02 (+-0.005)",
+      "observed": 0.02,
+      "pass": true
+    },
+    "merchant_history_one_change": {
+      "configured": "about 0.2 (+-0.03)",
+      "observed": 0.202299,
+      "pass": true
+    },
+    "merchant_history_two_changes": {
+      "configured": "about 0.1 (+-0.03)",
+      "observed": 0.097774,
+      "pass": true
+    }
+  },
+  "status": "PASS"
+}

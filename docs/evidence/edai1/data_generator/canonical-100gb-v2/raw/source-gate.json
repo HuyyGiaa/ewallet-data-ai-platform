@@ -1,0 +1,31 @@
+{
+  "dataset_version": "canonical-100gb-v2",
+  "logical_transactions": 372100000,
+  "manifest_sha256": "5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b",
+  "manifest_uri": "gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/_control/dataset_manifest.json",
+  "merchant_history_rows": 6697800,
+  "parquet_objects": 37210,
+  "physical_bytes": 100050931097,
+  "physical_transactions": 379542000,
+  "plan_digest": "3614d6f6c8ba71537fda77dbdf782e5572c13fba1167837706af70a59525094a",
+  "schema_version": "campaign-source-gate-v1",
+  "shard_count": 3721,
+  "shard_manifests": 3721,
+  "source_extensions": [
+    "merchant_history"
+  ],
+  "source_root": "gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2",
+  "status": "PASS",
+  "tables": [
+    "accounts",
+    "balance_snapshots",
+    "devices",
+    "fraud_labels",
+    "login_events",
+    "merchant_history",
+    "merchants",
+    "transactions_v1",
+    "transactions_v2",
+    "users"
+  ]
+}
