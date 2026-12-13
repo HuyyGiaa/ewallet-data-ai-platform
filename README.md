@@ -142,12 +142,14 @@ logic, and runtime claims are tied to preserved reports and evidence.
 | External gateway acceptance (G3-B) | **4 routes over HTTPS, cleanup COMPLETE** | Supervised campaign `g3b-owner-evidence-20261124T083106Z`; DNS back offline, GKE back to 0 nodes; [gateway evidence](docs/edai2/gateway/EXTERNAL_GATEWAY_EVIDENCE.md) |
 | Point-in-time validation (5GB) | **0 mismatches** | Feast historical retrieval vs an independent oracle (155 comparisons, 0 ambiguous); streaming Offline verification 26/26; an earlier direct-Gold run on the 100 GB snapshot matched 310/310; [PIT report](docs/edai1/novel_ideas/02_PIT_LEAKAGE_PREVENTION.md) |
 
-The DP1–DP3 batch pipelines ran end to end on Dataproc under Airflow for the
-5 GB campaign `ab-20261110225456`, once per Spark profile. All validations passed,
-and the Baseline and Optimised outputs are semantically equivalent across all 34
-tables. The Optimised profile was not faster in this single trial: application
-runtime rose 6.7–47.7 % per stage, within the run-to-run variation measured on
-unchanged validators, while AQE cut Gold shuffle by 20.5 %. See
+The DP1–DP3 batch pipelines ran end to end on Dataproc under Airflow on the
+100 GB dataset `canonical-100gb-v2` in campaign `ab-20261213065156`, once per
+Spark profile. All 260 validation rules passed in both runs with identical
+observed values. The Optimised profile (larger shuffle partition counts, AQE and
+salted writes for the transaction-grain tables) took 19.7 % less DagRun time and
+25.7 % fewer DCU-hours in this single trial, most of it in Gold, where disk
+spill fell from 248.9 to 28.5 GB. Row-level equality of the two outputs was not
+compared. See
 [Batch Processing and Orchestration](docs/edai1/BATCH_PROCESSING_AND_ORCHESTRATION.md).
 
 All data-engineering, storage, governance, schema and Feature Store results

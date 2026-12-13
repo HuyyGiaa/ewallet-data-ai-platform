@@ -1,0 +1,37 @@
+# Sanitized excerpt of task_id=gold.submit_transformation/attempt=1.log for DagRun ab-20261213065156-baseline-dp2; source sha256 34c9daca83de38b2…; keeps table phase lines, runtimes, fetch failures and the batch result; FetchFailed lines are cut at 260 characters
+2026-12-13 08:59:12 | INFO     | [dim_user] Writing Gold: <gcs-path>
+2026-12-13 09:00:16 | INFO     | [dim_user] Runtime: 64.25 seconds
+2026-12-13 09:00:16 | INFO     | [dim_account] Writing Gold: <gcs-path>
+2026-12-13 09:00:55 | INFO     | [dim_account] Runtime: 39.09 seconds
+2026-12-13 09:00:55 | INFO     | [dim_merchant] Writing Gold: <gcs-path>
+2026-12-13 09:00:58 | INFO     | [dim_merchant] Runtime: 3.31 seconds
+2026-12-13 09:01:13 | INFO     | [dim_merchant_scd2] Writing Gold: <gcs-path>
+2026-12-13 09:01:26 | INFO     | [dim_merchant_scd2] Runtime: 12.96 seconds
+2026-12-13 09:01:26 | INFO     | [dim_device] Writing Gold: <gcs-path>
+2026-12-13 09:01:59 | INFO     | [dim_device] Runtime: 33.13 seconds
+2026-12-13 09:01:59 | INFO     | [dim_date] Writing Gold: <gcs-path>
+2026-12-13 09:02:36 | INFO     | [dim_date] Runtime: 37.04 seconds
+2026-12-13 09:02:37 | INFO     | [fact_transactions] Writing Gold: <gcs-path>
+2026-12-13 09:17:05 | INFO     | [fact_transactions] Runtime: 868.02 seconds
+2026-12-13 09:17:05 | INFO     | [fact_login_events] Writing Gold: <gcs-path>
+2026-12-13 09:22:18 | INFO     | [fact_login_events] Runtime: 313.41 seconds
+2026-12-13 09:22:18 | INFO     | [fact_balance_snapshot] Writing Gold: <gcs-path>
+2026-12-13 09:24:22 | INFO     | [fact_balance_snapshot] Runtime: 124.08 seconds
+2026-12-13 09:24:23 | INFO     | [obt_transaction_enriched] Writing Gold: <gcs-path>
+26/12/13 10:50:31 WARN TaskSetManager: Lost task 88.0 in stage 127.0 (TID 8146) (10.20.0.59 executor 6): FetchFailed(BlockManagerId(0, 10.20.0.51, 46847, None), shuffleId=41, mapIndex=97, mapId=7955, reduceId=88, message=
+26/12/13 10:52:35 WARN TaskSetManager: Lost task 61.0 in stage 127.0 (TID 8119) (10.20.0.57 executor 4): FetchFailed(BlockManagerId(0, 10.20.0.51, 46847, None), shuffleId=41, mapIndex=104, mapId=7962, reduceId=61, message=
+26/12/13 10:54:25 WARN TaskSetManager: Lost task 45.0 in stage 127.0 (TID 8103) (10.20.0.52 executor 1): FetchFailed(BlockManagerId(0, 10.20.0.51, 46847, None), shuffleId=41, mapIndex=63, mapId=7921, reduceId=45, message=
+26/12/13 10:54:55 WARN TaskSetManager: Lost task 91.0 in stage 127.0 (TID 8149) (10.20.0.59 executor 6): FetchFailed(BlockManagerId(0, 10.20.0.51, 46847, None), shuffleId=41, mapIndex=9, mapId=7867, reduceId=91, message=
+26/12/13 10:55:10 WARN TaskSetManager: Lost task 80.0 in stage 127.0 (TID 8138) (10.20.0.57 executor 4): FetchFailed(BlockManagerId(0, 10.20.0.51, 46847, None), shuffleId=41, mapIndex=147, mapId=8005, reduceId=80, message=
+26/12/13 10:55:25 WARN TaskSetManager: Lost task 52.0 in stage 127.0 (TID 8110) (10.20.0.59 executor 6): FetchFailed(BlockManagerId(0, 10.20.0.51, 46847, None), shuffleId=41, mapIndex=23, mapId=7881, reduceId=52, message=
+26/12/13 11:00:33 WARN TaskSetManager: Lost task 57.0 in stage 127.0 (TID 8115) (10.20.0.52 executor 1): FetchFailed(BlockManagerId(0, 10.20.0.51, 46847, None), shuffleId=41, mapIndex=193, mapId=8051, reduceId=57, message=
+2026-12-13 11:24:24 | INFO     | [obt_transaction_enriched] Runtime: 7200.97 seconds
+2026-12-13 11:26:21 | INFO     | [feat_user_90d] Writing Gold: <gcs-path>
+2026-12-13 11:30:04 | INFO     | [feat_user_90d] Runtime: 222.76 seconds
+2026-12-13 11:30:04 | INFO     | [opt_merchant_performance] Writing Gold: <gcs-path>
+2026-12-13 11:32:56 | INFO     | [opt_merchant_performance] Runtime: 171.63 seconds
+2026-12-13 11:32:56 | INFO     | DP2 Silver -> core Gold completed successfully.
+2026-12-13 11:32:56 | INFO     | Total core Gold runtime: 9264.54 seconds
+Batch [ab-20261213065156-baseline-gold-r261213065158] finished.
+# Fetch-failure causes in the same log (distinct messages, truncated after the wait):
+# 12 TimeoutException: Waited 30000 milliseconds

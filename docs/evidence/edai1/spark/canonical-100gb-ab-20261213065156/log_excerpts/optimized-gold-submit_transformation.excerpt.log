@@ -1,0 +1,28 @@
+# Sanitized excerpt of task_id=gold.submit_transformation/attempt=1.log for DagRun ab-20261213065156-optimized-dp2; source sha256 0ab9c4b65d69dcd3…; keeps table phase lines, runtimes, fetch failures and the batch result; FetchFailed lines are cut at 260 characters
+2026-12-13 14:50:15 | INFO     | [dim_user] Writing Gold: <gcs-path>
+2026-12-13 14:51:13 | INFO     | [dim_user] Runtime: 58.18 seconds
+2026-12-13 14:51:13 | INFO     | [dim_account] Writing Gold: <gcs-path>
+2026-12-13 14:51:51 | INFO     | [dim_account] Runtime: 37.85 seconds
+2026-12-13 14:51:51 | INFO     | [dim_merchant] Writing Gold: <gcs-path>
+2026-12-13 14:51:54 | INFO     | [dim_merchant] Runtime: 3.03 seconds
+2026-12-13 14:52:17 | INFO     | [dim_merchant_scd2] Writing Gold: <gcs-path>
+2026-12-13 14:52:37 | INFO     | [dim_merchant_scd2] Runtime: 19.51 seconds
+2026-12-13 14:52:37 | INFO     | [dim_device] Writing Gold: <gcs-path>
+2026-12-13 14:53:09 | INFO     | [dim_device] Runtime: 32.38 seconds
+2026-12-13 14:53:09 | INFO     | [dim_date] Writing Gold: <gcs-path>
+2026-12-13 14:53:47 | INFO     | [dim_date] Runtime: 37.68 seconds
+2026-12-13 14:53:48 | INFO     | [fact_transactions] Writing Gold: <gcs-path>
+2026-12-13 15:08:15 | INFO     | [fact_transactions] Runtime: 867.63 seconds
+2026-12-13 15:08:15 | INFO     | [fact_login_events] Writing Gold: <gcs-path>
+2026-12-13 15:13:45 | INFO     | [fact_login_events] Runtime: 329.36 seconds
+2026-12-13 15:13:45 | INFO     | [fact_balance_snapshot] Writing Gold: <gcs-path>
+2026-12-13 15:15:34 | INFO     | [fact_balance_snapshot] Runtime: 109.44 seconds
+2026-12-13 15:15:34 | INFO     | [obt_transaction_enriched] Writing Gold: <gcs-path>
+2026-12-13 16:10:33 | INFO     | [obt_transaction_enriched] Runtime: 3298.96 seconds
+2026-12-13 16:14:32 | INFO     | [feat_user_90d] Writing Gold: <gcs-path>
+2026-12-13 16:22:10 | INFO     | [feat_user_90d] Runtime: 458.02 seconds
+2026-12-13 16:22:10 | INFO     | [opt_merchant_performance] Writing Gold: <gcs-path>
+2026-12-13 16:27:44 | INFO     | [opt_merchant_performance] Runtime: 333.28 seconds
+2026-12-13 16:27:44 | INFO     | DP2 Silver -> core Gold completed successfully.
+2026-12-13 16:27:44 | INFO     | Total core Gold runtime: 5889.84 seconds
+Batch [ab-20261213065156-optimized-gold-r261213065158] finished.

@@ -1,0 +1,11 @@
+# Sanitized excerpt of task_id=features.submit_transformation/attempt=1.log for DagRun ab-20261213065156-baseline-dp3; source sha256 ffd30f9bf6f60d7d…; keeps table phase lines, runtimes, fetch failures and the batch result; FetchFailed lines are cut at 260 characters
+2026-12-13 12:06:07 | INFO     | [feat_user_behavior] Writing Gold: <gcs-path>
+2026-12-13 12:13:30 | INFO     | [feat_user_behavior] Runtime: 443.29 seconds
+2026-12-13 12:13:30 | INFO     | [feat_account_behavior] Writing Gold: <gcs-path>
+2026-12-13 12:19:34 | INFO     | [feat_account_behavior] Runtime: 364.09 seconds
+2026-12-13 12:19:34 | INFO     | [feat_device_behavior] Writing Gold: <gcs-path>
+2026-12-13 12:25:26 | INFO     | [feat_device_behavior] Runtime: 351.58 seconds
+2026-12-13 12:25:26 | INFO     | [feat_merchant_behavior] Writing Gold: <gcs-path>
+2026-12-13 12:28:55 | INFO     | [feat_merchant_behavior] Runtime: 209.47 seconds
+2026-12-13 12:28:55 | INFO     | DP3 historical features completed in 1392.72 seconds
+Batch [ab-20261213065156-baseline-feat-r261213065159] finished.

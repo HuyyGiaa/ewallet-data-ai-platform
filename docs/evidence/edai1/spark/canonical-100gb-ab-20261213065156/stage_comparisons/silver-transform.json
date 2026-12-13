@@ -1,0 +1,63 @@
+{
+  "baseline_application_id": "app-20261213073342201-0474",
+  "input_identity": "ab-20261213065156/canonical-100gb-v2/5bf0b66c",
+  "metrics": {
+    "disk_spill_bytes": {
+      "baseline": 73780537993,
+      "change_percent": -64.84,
+      "optimized": 25938213919
+    },
+    "executor_core_seconds": {
+      "baseline": 91907.1,
+      "change_percent": -7.03,
+      "optimized": 85444.1
+    },
+    "executor_utilization": {
+      "baseline": 0.8185,
+      "change_percent": 4.54,
+      "optimized": 0.8557
+    },
+    "failed_task_count": {
+      "baseline": 0,
+      "change_percent": null,
+      "optimized": 0
+    },
+    "input_bytes": {
+      "baseline": 245936573880,
+      "change_percent": 31.09,
+      "optimized": 322388157261
+    },
+    "memory_spill_bytes": {
+      "baseline": 118380007872,
+      "change_percent": -65.19,
+      "optimized": 41204832672
+    },
+    "runtime_seconds": {
+      "baseline": 3350.036,
+      "change_percent": -7.12,
+      "optimized": 3111.398
+    },
+    "shuffle_read_bytes": {
+      "baseline": 380484362666,
+      "change_percent": 0.52,
+      "optimized": 382478041995
+    },
+    "shuffle_write_bytes": {
+      "baseline": 380484362666,
+      "change_percent": 0.52,
+      "optimized": 382478041995
+    },
+    "skewed_stages": {
+      "baseline": 3,
+      "change_percent": 66.67,
+      "optimized": 5
+    },
+    "task_count": {
+      "baseline": 7451,
+      "change_percent": 6.31,
+      "optimized": 7921
+    }
+  },
+  "optimized_application_id": "app-20261213132822720-0721",
+  "schema_version": "spark-stage-comparison-v1"
+}

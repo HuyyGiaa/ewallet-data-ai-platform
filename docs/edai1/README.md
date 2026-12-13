@@ -47,7 +47,7 @@ Each module report ends with a *Traceability* section that links every result to
 |---|---|---|
 | **Docker & Compose** | [Docker Optimization](docker/DOCKER_OPTIMIZATION.md) | [`docker/5gb/`](../evidence/edai1/docker/5gb/MANIFEST.md) |
 | Data generation | [Data Generation and Simulation](data_generator/DATA_GENERATION_AND_SIMULATION.md) | [`data_generator/`](../evidence/edai1/data_generator/) |
-| **Batch Processing & Orchestration — DP1/DP2/DP3** | [Batch Processing and Orchestration](BATCH_PROCESSING_AND_ORCHESTRATION.md): Spark DP1–DP3, the three Airflow DAGs and the 5GB Baseline/Optimised campaign `ab-20261110225456` | [`spark/rehearsal-5gb-ab-20261110225456/`](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/README.md) |
+| **Batch Processing & Orchestration — DP1/DP2/DP3** | [Batch Processing and Orchestration](BATCH_PROCESSING_AND_ORCHESTRATION.md): Spark DP1–DP3, the three Airflow DAGs and the 100 GB Baseline/Optimised campaign `ab-20261213065156` | [`spark/canonical-100gb-ab-20261213065156/`](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/README.md) |
 | Stream processing | [Flink Streaming](streaming/FLINK_STREAMING.md) | [`streaming/`](../evidence/edai1/streaming/) |
 | **Storage optimization** | [Lakehouse and Warehouse Storage Optimization](storage/STORAGE_OPTIMIZATION.md) | [`storage/5gb/`](../evidence/edai1/storage/5gb/MANIFEST.md) |
 | **Data Governance** | [DataHub Governance](datahub/DATAHUB_GOVERNANCE.md): DP1–DP3 lineage and executed-rule assertions of the 5GB campaign | [`datahub/rehearsal-5gb/`](../evidence/edai1/datahub/rehearsal-5gb/MANIFEST.md) |
@@ -62,9 +62,9 @@ Owner procedures: [Docker and storage](../runbooks/edai1/DOCKER_STORAGE_5GB_OWNE
 | Area | Result | Interpretation |
 |---|---|---|
 | Docker (5GB workload) | Campaign-verifier image 396.9 MB → 44.2 MB content (−88.87 %); 95.8 % of the reduction from the slim base, 4.2 % from multi-stage packaging; identical 45-check fingerprint in all four variants; non-root hardened Compose run exit 0 | No run-time gain is claimed (start-up dominated). The October 88.44 % result is historical |
-| Dataset `rehearsal-5gb-v1` | **5,000,608,241 bytes** in 186 shards: 18.6 M logical transactions, 18,972,000 physical rows after a controlled 2.00 % duplicate rate | A deterministic, resumable publication with a final manifest; every DP1–DP3, storage, governance and schema result in this index uses this dataset. The same generator earlier published a 100 GB dataset (3,696 shards), kept as history |
-| DP1–DP3 on Dataproc, 5GB (`ab-20261110225456`) | 6 DagRuns and 16 batches succeeded; 260 validation rules per profile passed; Baseline and Optimised outputs `SEMANTIC_EQUIVALENT` across all 34 tables | The pipeline is correct and traceable end to end |
-| Spark Baseline vs Optimised, 5GB | Application runtime 165.1/197.9/314.9/160.2 s → 213.8/292.3/335.8/196.7 s (DP1/Silver/Gold/DP3); Gold shuffle −20.5 % | Not faster in one trial. The validator control varied 6–54 %, so the runtime differences are not attributable; plan-level AQE effects are |
+| Dataset `rehearsal-5gb-v1` | **5,000,608,241 bytes** in 186 shards: 18.6 M logical transactions, 18,972,000 physical rows after a controlled 2.00 % duplicate rate | A deterministic, resumable publication with a final manifest; the stable lakehouse and every storage, governance and schema result in this index use this dataset. The same generator earlier published a 100 GB dataset (3,696 shards), kept as history |
+| DP1–DP3 on Dataproc, 100 GB (`ab-20261213065156`, dataset `canonical-100gb-v2`) | 6 DagRuns and 16 batches succeeded on the first try; 260 validation rules per profile passed with identical observed values | Runs end to end at full volume, validated and traceable; row-level equality of the two profiles was not compared |
+| Spark Baseline vs Optimised, 100 GB | Application runtime Baseline 976/3,350/9,270/1,397 s, Optimised 947/3,111/5,895/1,247 s (DP1/Silver/Gold/DP3); DagRuns −19.7 %, DCU-hours −25.7 %; Gold disk spill 248.9 to 28.5 GB, 7 failed tasks to 0 | One trial. The Gold gain (−36.4 %) is well above the validator variation (up to 19 %); the other stages are within it. The earlier 5 GB campaign `ab-20261110225456` is historical |
 | Flink (100 events/s, 120 s) | Both profiles accepted 12,000 unique events out of 12,180 raw arrivals; the optimised profile lowered p95 latency from 10.9 s to 7.3 s | Deduplication and late-event routing behave identically in both profiles |
 | Storage (5GB) | Lakehouse (`storage-5gb-20261112t142522`): compaction a true no-op (one ~24 MiB file per daily partition); Z-order rewrote 7.9 GB but read the same files and bytes, so DO_NOT_ADOPT; partition pruning 7 of 151 files, 3.0–3.3× faster in Spark. Warehouse: covering index 174.073 → 0.108 ms median on 3.8 M real Gold rows, +17 % WAL | An identical-layout A/A arm showed 5–18 % drift, which bounds the Z-order effect. Earlier 500k-row and synthetic 2M-row results are historical |
 | Data Governance (5GB) | 44 datasets, 3 DataFlows, 8 DataJobs and 34 lineage aspects published to DataHub with 141/141 readback `MATCH`; 260 executed validation rules published as 263 assertions with 263 run events, all `SUCCESS` | Everything in DataHub traces to a verified campaign run; nothing is inferred |
@@ -77,7 +77,8 @@ Screenshots and raw artifacts are organised under [`docs/evidence/edai1/`](../ev
 
 | Folder | Content |
 |---|---|
-| `spark/rehearsal-5gb-ab-20261110225456/` | DP1–DP3 campaign: manifests, validation and comparison reports, Spark metrics, Airflow and Spark UI screenshots |
+| `spark/canonical-100gb-ab-20261213065156/` | DP1–DP3 100 GB campaign: manifests, validation reports, Spark metrics, log excerpts, Airflow and Spark UI screenshots |
+| `spark/rehearsal-5gb-ab-20261110225456/` | Historical 5 GB campaign, including its semantic comparison report |
 | `streaming/` | Flink Dashboard captures |
 | `datahub/rehearsal-5gb/`, `schema/rehearsal-5gb/` | Owner captures and publication or Trino artifacts of the 5GB governance and schema runs, with `MANIFEST.md` and `SHA256SUMS`; other files in `datahub/` and `schema/` are historical |
 | `datahub/`, `schema/` (top level) | Historical 100GB-era captures and logs, kept for provenance only |

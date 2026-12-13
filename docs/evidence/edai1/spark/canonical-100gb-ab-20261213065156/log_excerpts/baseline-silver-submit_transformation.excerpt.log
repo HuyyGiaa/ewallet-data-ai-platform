@@ -1,0 +1,23 @@
+# Sanitized excerpt of task_id=silver.submit_transformation/attempt=1.log for DagRun ab-20261213065156-baseline-dp2; source sha256 9494ed76ceffb668…; keeps table phase lines, runtimes, fetch failures and the batch result; FetchFailed lines are cut at 260 characters
+2026-12-13 07:33:45 | INFO     | [users] Reading Bronze: <gcs-path>
+2026-12-13 07:34:34 | INFO     | [users] Writing Silver: <gcs-path>
+2026-12-13 07:35:45 | INFO     | [accounts] Reading Bronze: <gcs-path>
+2026-12-13 07:36:09 | INFO     | [accounts] Writing Silver: <gcs-path>
+2026-12-13 07:37:18 | INFO     | [merchants] Reading Bronze: <gcs-path>
+2026-12-13 07:37:23 | INFO     | [merchants] Writing Silver: <gcs-path>
+2026-12-13 07:37:27 | INFO     | [devices] Reading Bronze: <gcs-path>
+2026-12-13 07:37:46 | INFO     | [devices] Writing Silver: <gcs-path>
+2026-12-13 07:38:43 | INFO     | [transactions] Reading Bronze: <gcs-path>
+2026-12-13 07:53:36 | INFO     | Silver duplicated tx IDs : 0
+2026-12-13 07:53:36 | INFO     | [transactions] Writing Silver: <gcs-path>
+2026-12-13 08:11:00 | INFO     | [balance_snapshots] Reading Bronze: <gcs-path>
+2026-12-13 08:12:12 | INFO     | [balance_snapshots] Writing Silver: <gcs-path>
+2026-12-13 08:15:03 | INFO     | [login_events] Reading Bronze: <gcs-path>
+2026-12-13 08:16:34 | INFO     | [login_events] Writing Silver: <gcs-path>
+2026-12-13 08:27:19 | INFO     | [fraud_labels] Reading Bronze: <gcs-path>
+2026-12-13 08:27:21 | INFO     | [fraud_labels] Writing Silver: <gcs-path>
+2026-12-13 08:29:09 | INFO     | [merchant_history] Reading Bronze: <gcs-path>
+2026-12-13 08:29:18 | INFO     | [merchant_history] Writing Silver: <gcs-path>
+2026-12-13 08:29:29 | INFO     | DP2 Bronze -> Silver completed successfully.
+2026-12-13 08:29:29 | INFO     | Total DP2 runtime: 3343.78 seconds
+Batch [ab-20261213065156-baseline-silver-r261213065157] finished.

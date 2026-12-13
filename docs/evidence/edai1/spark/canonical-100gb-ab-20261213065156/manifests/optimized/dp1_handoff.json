@@ -1,0 +1,135 @@
+{
+  "benchmark_id": "ab-20261213065156",
+  "completed_at": "2026-12-13T13:23:24.821424+00:00",
+  "data_bucket": "ewallet-data-ai-platform-hg26-data",
+  "dataset_version": "canonical-100gb-v2",
+  "git_sha": "49d3117143efbd6830bdb4b1061657dc53c4667d",
+  "pipeline": "dp1",
+  "producer": {
+    "dag_id": "dp1_source_to_bronze",
+    "dag_run_id": "ab-20261213065156-optimized-dp1"
+  },
+  "project_id": "ewallet-data-ai-platform-hg26",
+  "region": "asia-southeast1",
+  "run_ids": {
+    "bronze": "ab-20261213065156-optimized-bronze-r261213065156"
+  },
+  "schema_version": "edai1-pipeline-handoff-v1",
+  "source": {
+    "manifest_sha256": "5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b",
+    "manifest_uri": "gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/_control/dataset_manifest.json",
+    "physical_bytes": 100050931097,
+    "plan_digest": "3614d6f6c8ba71537fda77dbdf782e5572c13fba1167837706af70a59525094a"
+  },
+  "source_manifest_sha256": "5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b",
+  "spark_profile": "optimized",
+  "stages": {
+    "bronze": {
+      "execution_metadata": {
+        "campaign_id": "ab-20261213065156-optimized",
+        "dataproc_batch_found": true,
+        "dataproc_batch_id": "ab-20261213065156-optimized-bronze-r261213065156",
+        "dataproc_batch_state": "SUCCEEDED",
+        "dataproc_endpoints": {},
+        "dataset_version": "canonical-100gb-v2",
+        "driver_output_uri": "gs://ewallet-data-ai-platform-hg26-temp/google-cloud-dataproc-metainfo/39024698-79e9-4257-85fa-cca08b275ccf/jobs/srvls-batch-ef64fe5c-fb1f-4a93-8f0b-656a2bc9163c/driveroutput",
+        "git_sha": "49d3117143efbd6830bdb4b1061657dc53c4667d",
+        "history_server_uri": null,
+        "input_roots": [
+          "gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/_control/dataset_manifest.json"
+        ],
+        "job_duration_seconds": 966.407084,
+        "job_end_timestamp": "2026-12-13T13:12:11.199986Z",
+        "job_start_timestamp": "2026-12-13T12:56:04.792902Z",
+        "kind": "transformation",
+        "output_roots": [
+          "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze"
+        ],
+        "project_id": "ewallet-data-ai-platform-hg26",
+        "region": "asia-southeast1",
+        "runtime_version": "2.2.93",
+        "source_manifest_sha256": "5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b",
+        "spark_application_id": "app-20261213125622632-0524",
+        "spark_event_log_dir": "gs://ewallet-data-ai-platform-hg26-data/spark-events",
+        "spark_event_log_uri": "gs://ewallet-data-ai-platform-hg26-data/spark-events/app-20261213125622632-0524.zstd",
+        "spark_execution_record_uri": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/evidence/spark_execution-ab-20261213065156-optimized-bronze-r261213065156.json",
+        "spark_profile": "optimized",
+        "stage_name": "bronze",
+        "validation_report_uri": null,
+        "validation_status": null
+      },
+      "output_root": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze",
+      "run_id": "ab-20261213065156-optimized-bronze-r261213065156",
+      "validation": {
+        "attempts": [
+          {
+            "campaign_id": "ab-20261213065156-optimized",
+            "dataproc_batch_found": true,
+            "dataproc_batch_id": "v1-20261213065156-optimized-bronze-r261213065156",
+            "dataproc_batch_state": "SUCCEEDED",
+            "dataproc_endpoints": {},
+            "dataset_version": "canonical-100gb-v2",
+            "driver_output_uri": "gs://ewallet-data-ai-platform-hg26-temp/google-cloud-dataproc-metainfo/b484767d-1c4b-4a36-90d9-d2316bdef677/jobs/srvls-batch-bdf3fceb-c52a-4c7b-ac6b-0a9c9cf6bbd5/driveroutput",
+            "git_sha": "49d3117143efbd6830bdb4b1061657dc53c4667d",
+            "history_server_uri": null,
+            "input_roots": [
+              "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze"
+            ],
+            "job_duration_seconds": 543.525423,
+            "job_end_timestamp": "2026-12-13T13:23:00.943349Z",
+            "job_start_timestamp": "2026-12-13T13:13:57.417926Z",
+            "kind": "validation",
+            "output_roots": [],
+            "project_id": "ewallet-data-ai-platform-hg26",
+            "region": "asia-southeast1",
+            "runtime_version": "2.2.93",
+            "source_manifest_sha256": "5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b",
+            "spark_application_id": "app-20261213131409146-0786",
+            "spark_event_log_dir": "gs://ewallet-data-ai-platform-hg26-data/spark-events",
+            "spark_event_log_uri": "gs://ewallet-data-ai-platform-hg26-data/spark-events/app-20261213131409146-0786.zstd",
+            "spark_execution_record_uri": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/evidence/spark_execution-v1-20261213065156-optimized-bronze-r261213065156.json",
+            "spark_profile": "optimized",
+            "stage_name": "bronze",
+            "validation_report_uri": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/evidence/validation-bronze-a1.json",
+            "validation_status": "PASS"
+          }
+        ],
+        "execution_metadata": {
+          "campaign_id": "ab-20261213065156-optimized",
+          "dataproc_batch_found": true,
+          "dataproc_batch_id": "v1-20261213065156-optimized-bronze-r261213065156",
+          "dataproc_batch_state": "SUCCEEDED",
+          "dataproc_endpoints": {},
+          "dataset_version": "canonical-100gb-v2",
+          "driver_output_uri": "gs://ewallet-data-ai-platform-hg26-temp/google-cloud-dataproc-metainfo/b484767d-1c4b-4a36-90d9-d2316bdef677/jobs/srvls-batch-bdf3fceb-c52a-4c7b-ac6b-0a9c9cf6bbd5/driveroutput",
+          "git_sha": "49d3117143efbd6830bdb4b1061657dc53c4667d",
+          "history_server_uri": null,
+          "input_roots": [
+            "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze"
+          ],
+          "job_duration_seconds": 543.525423,
+          "job_end_timestamp": "2026-12-13T13:23:00.943349Z",
+          "job_start_timestamp": "2026-12-13T13:13:57.417926Z",
+          "kind": "validation",
+          "output_roots": [],
+          "project_id": "ewallet-data-ai-platform-hg26",
+          "region": "asia-southeast1",
+          "runtime_version": "2.2.93",
+          "source_manifest_sha256": "5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b",
+          "spark_application_id": "app-20261213131409146-0786",
+          "spark_event_log_dir": "gs://ewallet-data-ai-platform-hg26-data/spark-events",
+          "spark_event_log_uri": "gs://ewallet-data-ai-platform-hg26-data/spark-events/app-20261213131409146-0786.zstd",
+          "spark_execution_record_uri": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/evidence/spark_execution-v1-20261213065156-optimized-bronze-r261213065156.json",
+          "spark_profile": "optimized",
+          "stage_name": "bronze",
+          "validation_report_uri": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/evidence/validation-bronze-a1.json",
+          "validation_status": "PASS"
+        },
+        "report_uri": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/evidence/validation-bronze-a1.json",
+        "status": "PASS"
+      }
+    }
+  },
+  "status": "SUCCESS",
+  "upstream": null
+}

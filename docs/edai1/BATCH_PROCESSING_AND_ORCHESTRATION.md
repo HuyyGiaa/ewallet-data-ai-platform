@@ -3,14 +3,15 @@
 This document covers the Spark batch pipelines DP1–DP3 and their Airflow orchestration as they are implemented today. The pipelines run on Dataproc Serverless in two modes:
 
 - **Stable lakehouse.** This is the operational path. DP1–DP3 maintain one Delta lakehouse, `lakehouse-v2`. They are loaded once in full and then advanced incrementally from CDC changes, under the manual Airflow DAG `lakehouse_incremental`.
-- **Run-scoped campaign.** This is the benchmark path. Three campaign DAGs rebuild every table under a new run ID. It was used once with a Baseline and once with an Optimised Spark profile on the 5 GB rehearsal dataset (§6.1).
+- **Run-scoped campaign.** This is the benchmark path. Three campaign DAGs rebuild every table under a new run ID. The final campaign, `ab-20261213065156`, ran it once with a Baseline and once with an Optimised Spark profile on the 100 GB dataset `canonical-100gb-v2` (§6.1).
 
-Both modes use the same transformations (§2). They differ in what they recompute, where they write, and how a run is controlled.
+Both modes use the same transformations (§2). They differ in what they recompute, where they write, and how a run is controlled. The two modes also use different data: the stable lakehouse was built and advanced on the 5 GB rehearsal dataset, and the final campaign ran on the 100 GB dataset (§1.4).
 
 **Evidence.**
 
-- Campaign: [`docs/evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/`](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/README.md), called `evidence/` from here on. Each of its screenshots has a source identity in the [screenshot manifest](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/MANIFEST.md).
+- Campaign: [`docs/evidence/edai1/spark/canonical-100gb-ab-20261213065156/`](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/README.md), called `evidence/` from here on. Its screenshots appear here as Figures C1 to C15 (others are linked from the captions), and each of the 31 has a source identity in the [screenshot manifest](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/MANIFEST.md).
 - Stable lakehouse: [`docs/evidence/edai1/lakehouse/w3-20261208/`](../evidence/edai1/lakehouse/w3-20261208/SHA256SUMS), called `w3/` from here on. It holds byte-identical copies of the owner's console captures (Figures W1–W12), sanitized excerpts of the stage logs, and the raw reports (§8).
+- Historical: the earlier 5 GB campaign `ab-20261110225456` keeps its own evidence in [`rehearsal-5gb-ab-20261110225456/`](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/README.md). It ran an earlier revision of the Optimised profile and is summarised only where it explains the current one (§6.1.8).
 
 **Times.** All times are UTC. The Google Cloud console and the local Airflow UI display UTC+7, so a capture shows the time seven hours later than the text. Batch IDs carry the local date: `lh-dp1-inc-20261206-f0` ran on 2026-12-05 UTC.
 
@@ -44,16 +45,16 @@ Both modes use the same transformations (§2). They differ in what they recomput
 
 ```mermaid
 flowchart LR
-    SRC[("Source<br/>186 Parquet shards<br/>+ manifest")] -->|"DP1 full"| BR
-    PG[(PostgreSQL)] --> DBZ[Debezium] --> RAW[[raw topic]]
-    RAW --> CDCL["CDC landing job<br/>(Flink SQL + Delta connector)"]
-    CDCL --> LAND[("bronze/transactions_cdc<br/>append-only landing")]
-    LAND -->|"DP1 incremental"| BR[("Bronze<br/>9 Delta tables")]
-    BR -->|DP2| SI[("Silver<br/>9 Delta tables")]
-    SI -->|DP2| GO[("Gold<br/>12 Delta tables")]
-    SI -->|DP3| FE[("Features<br/>4 Delta tables")]
-    FW["Streaming feature writer"] -.->|"reconciled, not overwritten"| FE
-    BR & SI & GO & FE -.-> PROG[("_control/progress")]
+    SRC[("Source<br/>Parquet shards<br/>+ manifest")] ---|"DP1 full"| BR
+    PG[(PostgreSQL)] --- DBZ[Debezium] --- RAW[[raw topic]]
+    RAW --- CDCL["CDC landing job<br/>(Flink SQL + Delta connector)"]
+    CDCL --- LAND[("bronze/transactions_cdc<br/>append-only landing")]
+    LAND ---|"DP1 incremental"| BR[("Bronze<br/>9 Delta tables")]
+    BR ---|DP2| SI[("Silver<br/>9 Delta tables")]
+    SI ---|DP2| GO[("Gold<br/>12 Delta tables")]
+    SI ---|DP3| FE[("Features<br/>4 Delta tables")]
+    FW["Streaming feature writer"] -.-|"reconciled, not overwritten"| FE
+    BR & SI & GO & FE -.- PROG[("_control/progress")]
 ```
 
 *Diagram 1. Stable-lakehouse data flow. The CDC landing table is written only by the Flink landing job, and Bronze only by DP1. The streaming feature writer also adds rows to the feature tables; DP3 reconciles a tail of them instead of overwriting them (§3.5). Each stage appends one row to the progress table after its gates pass.*
@@ -71,12 +72,14 @@ The run-scoped campaign has the same zones, without the CDC landing table, the f
 
 ### 1.4 Dataset
 
-| Item | Value |
-|---|---|
-| Dataset | `rehearsal-5gb-v1`: 186 Parquet shards, 5,000,608,241 bytes |
-| Source manifest SHA-256 | `ac2dfb0eac16e173261b3c3f65e83a03d388528538daefd9ec669bef7123eb80` |
-| Platform | Dataproc Serverless, Standard tier, `asia-southeast1`. Spark 3.5, Scala 2.13, Java 17. Runtime 2.2.90 (campaign), 2.2.91 (A2–A4), 2.2.92 (P1) |
-| Delta | `delta-spark` 3.2.0 for Spark; `delta-flink` 3.2.1 for the CDC landing job |
+| Item | Campaign (§6.1) | Stable lakehouse (§6.2–6.7) |
+|---|---|---|
+| Dataset | `canonical-100gb-v2`: 3,721 Parquet shards, 100,050,931,097 bytes | `rehearsal-5gb-v1`: 186 Parquet shards, 5,000,608,241 bytes |
+| Source manifest SHA-256 | `5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b` | `ac2dfb0eac16e173261b3c3f65e83a03d388528538daefd9ec669bef7123eb80` |
+| Bronze `transactions` | 379,542,000 rows (372,100,000 logical transactions plus 2 % redeliveries) | 18,972,000 rows |
+| Dataproc runtime | 2.2.92 and 2.2.93 (§6.1.1) | 2.2.91 (A2–A4), 2.2.92 (P1) |
+
+Both run on Dataproc Serverless, Standard tier, `asia-southeast1`: Spark 3.5, Scala 2.13, Java 17, `delta-spark` 3.2.0. The CDC landing job uses `delta-flink` 3.2.1. How the 100 GB dataset was generated and verified is documented in [Data Generation and Simulation](data_generator/DATA_GENERATION_AND_SIMULATION.md).
 
 ## 2. Implementation
 
@@ -105,25 +108,24 @@ The job's docstring says the Delta `txn` records "(app id, checkpoint id)". The 
 
 ### 2.3 DP1 — Source and landing to Bronze
 
-**Full mode** reads each entity's Parquet shards and the dataset manifest and writes 9 Bronze Delta tables: `users`, `accounts`, `merchants`, `devices`, `transactions`, `balance_snapshots`, `login_events`, `fraud_labels`, `merchant_history`. The largest is `transactions`: 18,972,000 rows (duplicates included), 3.26 GB. The campaign uses [`source_to_bronze.py`](../../data_platform/ingestion/spark/source_to_bronze.py); the stable lakehouse uses [`dp1_full`](../../data_platform/processing/spark/lakehouse/stages.py#L226) with the same readers. Full mode refuses to replace existing tables unless `overwrite_existing` is set.
+**Full mode** reads each entity's Parquet shards and the dataset manifest and writes 9 Bronze Delta tables: `users`, `accounts`, `merchants`, `devices`, `transactions`, `balance_snapshots`, `login_events`, `fraud_labels`, `merchant_history`. The largest is `transactions`: 379,542,000 rows on the 100 GB dataset and 18,972,000 on the 5 GB dataset, duplicates included. The campaign uses [`source_to_bronze.py`](../../data_platform/ingestion/spark/source_to_bronze.py); the stable lakehouse uses [`dp1_full`](../../data_platform/processing/spark/lakehouse/stages.py#L226) with the same readers. Full mode refuses to replace existing tables unless `overwrite_existing` is set.
 
 **Incremental mode** appends the new landing commits to Bronze (§3.3).
 
-**Schema evolution.** Transactions before 2026-03-15 (V1) have no `channel` column; later ones (V2) do. DP1 aligns the two versions explicitly instead of relying on a permissive merge:
+**Schema evolution.** Transactions before 2026-03-15 (V1) have no `channel` column; later ones (V2) do. DP1 aligns the two versions explicitly instead of relying on a permissive merge. The body of [`combine_transaction_versions`](../../data_platform/ingestion/spark/source_to_bronze.py#L184-L186):
 
 ```python
-def combine_transaction_versions(v1: DataFrame, v2: DataFrame) -> DataFrame:
     v1_with_channel = v1.withColumn("channel", F.lit(None).cast("string"))
     return v1_with_channel.unionByName(v2, allowMissingColumns=False)
 ```
 
 `allowMissingColumns=False` makes any other, unexpected schema difference fail the job rather than silently produce nulls. Silver then maps a missing channel to `UNKNOWN`, and trims and lower-cases present values ([`silver/transactions.py`](../../data_platform/processing/spark/silver/transactions.py)). For CDC rows, DP1 [requires](../../data_platform/processing/spark/lakehouse/stages.py#L153) the landing columns to match Bronze exactly; it adds the `_cdc_*` and `_kafka_*` columns to Bronze `transactions` with a schema merge only on first use.
 
-**Result** (campaign).
+**Result** (100 GB campaign, both profiles).
 
 - Bronze rule `transactions.channel_schema`: `channel` exists and is a string. PASS.
 - Silver rules `channel_not_null` and `valid_channel`: 0 violations.
-- The Silver plan filters `channel IN (app, web, atm, UNKNOWN)` (image in §2.4).
+- The Silver plan filters `channel IN (app, web, atm, UNKNOWN)` (Figure C1).
 
 ### 2.4 DP2 — Bronze to Silver and Gold
 
@@ -133,7 +135,7 @@ def combine_transaction_versions(v1: DataFrame, v2: DataFrame) -> DataFrame:
 - deduplication (below);
 - merchant history kept as point-in-time snapshots.
 
-Date-partitioned tables are written with a fixed task count per table ([`common/write_layout.py`](../../data_platform/processing/spark/common/write_layout.py)): `transactions` 128 tasks, `balance_snapshots` and `login_events` 48.
+Date-partitioned tables are written with a fixed task count per table ([`SILVER_WRITE_LAYOUTS`](../../data_platform/processing/spark/common/write_layout.py#L43-L47)): `transactions` 128 tasks, `balance_snapshots` and `login_events` 48. The Optimised profile replaces the layout of `transactions` with a salted one (§2.6).
 
 **Deduplication.** 2 % of transactions are delivered twice with the same `transaction_id` (at-least-once delivery). Silver keeps the most recently ingested copy:
 
@@ -145,31 +147,30 @@ df = (df.withColumn("_row_number", F.row_number().over(window_spec))
 
 ([`silver/transactions.py`](../../data_platform/processing/spark/silver/transactions.py)). The other entities use `dropDuplicates` on their business keys ([`silver/cleaners.py`](../../data_platform/processing/spark/silver/cleaners.py)). For CDC rows the order is the source LSN, not the ingestion time: [`resolve_transaction_changes`](../../data_platform/processing/spark/lakehouse/stages.py#L126) keeps the highest `_cdc_version` per `transaction_id` and turns a delete into a key to remove.
 
-**Result** (campaign).
+**Result** (100 GB campaign, both profiles).
 
-- Bronze `transactions` had 18,972,000 rows and Silver has 18,600,000, so 372,000 duplicate deliveries were removed.
+- Bronze `transactions` had 379,542,000 rows and Silver has 372,100,000, so 7,442,000 duplicate deliveries were removed.
 - `duplicate_key` = 0 on all 8 keyed Silver tables.
-- Fraud labels: 18,600,000 in Bronze and Silver, equal to the Silver transactions.
+- Fraud labels: 372,100,000 in Bronze and Silver, equal to the Silver transactions.
 
-![Silver dedup plan](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/16_dp2_silver_baseline_physical_plan_dedup.png)
+![Silver dedup plan](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/16_dp2_silver_baseline_physical_plan_dedup.png)
 
-*SQL plan of the Silver `transactions` write (Baseline batch `ab-20261110225456-baseline-silver-r261110225457`, URL visible). From bottom to top:*
-
-- *type casts;*
-- *the domain filter, including `channel IN (app, web, atm, UNKNOWN)` and `currency = VND`;*
-- *`Window row_number()` partitioned by `transaction_id` and ordered by `ingested_at DESC`, then `Filter (_row_number = 1)`;*
-- *`RepartitionByExpression [event_date], 128` before the Delta write.*
+*Figure C1. SQL plan of the Silver `transactions` write, Baseline batch `ab-20261213065156-baseline-silver-r261213065157` (URL visible). From bottom to top: type casts; the domain filter on `type`, `status` and `channel IN (app, web, atm, UNKNOWN)` (the rest of the line is cut off in the image); `Window row_number()` partitioned by `transaction_id` and ordered by `ingested_at DESC`, then `Filter (_row_number = 1)`; and `RepartitionByExpression [event_date], 128` before the Delta write. The Optimised write of the same table is Figure C4 (§2.6).*
 
 **Gold** ([`gold/gold_pipeline.py`](../../data_platform/processing/spark/gold/gold_pipeline.py)) writes 12 tables:
 
 | Group | Tables | Builder |
 |---|---|---|
 | Dimensions | `dim_user`, `dim_account`, `dim_merchant`, `dim_device`, `dim_date` | `dimension_builder.py` |
-| SCD Type 2 | `dim_merchant_scd2` (78,294 versions of 55,800 merchants) | `scd2.py` |
+| SCD Type 2 | `dim_merchant_scd2`, one row per merchant version (1,116,300 merchants at 100 GB) | `scd2.py` |
 | Facts | `fact_transactions`, `fact_login_events`, `fact_balance_snapshot` | `fact_builder.py` |
 | Wide table and aggregates | `obt_transaction_enriched`, `feat_user_90d`, `opt_merchant_performance` | `obt_builder.py`, `feature_builder.py`, `analytics_builder.py` |
 
-Write layout: `fact_transactions` 128 tasks, the other two facts 48, and `obt_transaction_enriched` 160.
+Write layout: `fact_transactions` 128 tasks, the other two facts 48, and `obt_transaction_enriched` 160. In the Optimised profile `fact_transactions` and `obt_transaction_enriched` use the salted layout (§2.6).
+
+![Gold fact plan](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/17_dp2_gold_baseline_physical_plan_fact_transactions.png)
+
+*Figure C2. SQL plan of the Gold `fact_transactions` write, Baseline batch `ab-20261213065156-baseline-gold-r261213065158` (URL visible). The physical plan ends in `RepartitionByExpression [event_date], 128` under a Delta `SaveIntoDataSourceCommand` with the options `maxrecordsperfile` 2500000 and partition column `event_date`.*
 
 ### 2.5 DP3 — Historical feature engineering
 
@@ -177,7 +178,7 @@ Write layout: `fact_transactions` 128 tasks, the other two facts 48, and `obt_tr
 |---|---|
 | Input | Silver `transactions` and `devices`, and the Gold dimensions for the integrity rules (campaign: the runs named in the DP2 handoff) |
 | Code | [`gold/historical_feature_pipeline.py`](../../data_platform/processing/spark/gold/historical_feature_pipeline.py) and [`gold/features/`](../../data_platform/processing/spark/gold/features/) (user, account, device and merchant builders) |
-| Output | 4 tables, one row per entity per event: `feat_user_behavior` and `feat_account_behavior` (18,599,553 rows each in the campaign), `feat_device_behavior` (18,599,560), `feat_merchant_behavior` (7,439,478; payments only) |
+| Output | 4 tables, one row per entity per event. In the 100 GB campaign: `feat_user_behavior` and `feat_account_behavior` 372,090,877 rows each, `feat_device_behavior` 372,091,044, `feat_merchant_behavior` 148,826,880 (payments only) |
 | Write layout | 64 tasks per table |
 
 Each row holds windowed aggregates (counts, sums, failure rates over 5 minutes to 30 days) of the entity's **earlier** events, plus `event_timestamp` (the event time) and `created` (the materialisation time).
@@ -191,21 +192,37 @@ def historical_window(entity_column: str, seconds: int):
             .rangeBetween(-seconds * MICROSECONDS_PER_SECOND, -1))
 ```
 
-![DP3 window plan](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/18_dp3_baseline_physical_plan_historical_window.png)
+![DP3 window plan](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/18_dp3_baseline_physical_plan_historical_window.png)
 
-*SQL plan of an account-feature write (DP3 Baseline, from the owner's capture label). The window is `RangeFrame(-300000000, -1)` over `_event_micros`: 5 minutes ending 1 µs before the event. Below it are `Deduplicate [account_id, event_timestamp]` and `Repartition 64`.*
+*Figure C3. SQL plan of the user-feature write, Baseline batch `ab-20261213065156-baseline-feat-r261213065159` (URL visible). The window is `count(1)` over `user_id` ordered by `_event_micros` with `RangeFrame, -300000000, -1`: 5 minutes ending 1 µs before the event. Above it are `Deduplicate [user_id, event_timestamp]` and `Repartition 64, true` before the Delta write.*
 
-### 2.6 Data skew: what the implementation does
+### 2.6 Data skew and the write layout
 
-The synthetic data is skewed by design: payment traffic concentrates on a few merchants and on peak hours. The implementation handles skew with three mechanisms:
+The synthetic data is skewed by design: payment traffic concentrates on a few merchants and on peak hours. The implementation addresses skew and partition size with four mechanisms:
 
-| Mechanism | Where | Effect on skew |
+| Mechanism | Where | Effect |
 |---|---|---|
-| AQE in the Optimised profile | `spark_profiles.py` | Re-plans each shuffle from measured sizes: coalesces small partitions and converts joins to broadcast when one side turns out small |
-| Broadcast threshold 192 MB (both profiles) | resource contract | A join side estimated below 192 MB is broadcast instead of shuffled, so a skewed key on the large side does not need a shuffle join. The final campaign plans contain 3 (Baseline) and 8 (Optimised) broadcast joins in Gold; the event log does not show which tables |
-| Fixed write layout | `write_layout.py` | Bounds output file count and size per table; this is not a skew remedy (§6.1.6) |
+| AQE in the Optimised profile | [`spark_profiles.py`](../../data_platform/config/spark_profiles.py#L268-L307) | Re-plans each shuffle from measured sizes: coalesces small partitions toward the advisory size and converts joins to broadcast when one side turns out small |
+| Larger initial shuffle partition counts in the Optimised profile | same | Silver 800, Gold 1,000, DP3 400 instead of 200, so the largest shuffles start near 100 MB per partition instead of about 400 MB |
+| Broadcast threshold 192 MB (both profiles) | resource contract | A join side estimated below 192 MB is broadcast instead of shuffled, so a skewed key on the large side does not need a shuffle join |
+| Salted write layout for transaction-grain tables (Optimised only) | [`OPTIMIZED_WRITE_LAYOUTS`](../../data_platform/processing/spark/common/write_layout.py#L58-L72), [`apply_write_layout`](../../data_platform/processing/spark/common/write_layout.py#L92-L112) | Splits each `event_date` into 8 slices before the Delta write |
 
-AQE skew-join handling is off in both profiles. It only splits oversized *join* partitions, and the measured skew is in write repartitions (§6.1.6), where it would not apply. The incremental stages rewrite only affected date partitions (§3.4), so their writes are much smaller than a full rebuild.
+**Why the write layout needed salting.** Every date-partitioned table is repartitioned by its date column into a fixed number of writer tasks before the Delta write, which bounds the number and size of output files. With 151 event dates hashed into 128 or 160 tasks, some tasks receive no date and others receive several whole dates. At 100 GB one date holds about 2.46 million transactions, and in the Baseline the largest writer task of `fact_transactions` held six dates (14.8 million rows) and that of `obt_transaction_enriched` four dates (9.9 million rows) (§6.1.3). AQE cannot help here: it neither coalesces nor splits a repartition with an explicit task count, and its skew-join handling applies only to joins, which is why it is off in both profiles.
+
+The Optimised profile therefore writes the three transaction-grain tables (Silver `transactions`, Gold `fact_transactions` and `obt_transaction_enriched`) with 512 tasks, hashing on the date and on a salt derived from the transaction key:
+
+```python
+salt = F.pmod(F.xxhash64(F.col(layout.salt_column)), F.lit(layout.salt_buckets))
+return dataframe.repartition(layout.target_tasks, *partition_columns, salt)
+```
+
+The salt only changes which writer task handles a row, so the table content and its `event_date` partitioning are unchanged; each date directory receives up to 8 files instead of one per task. The evidence of each write records the strategy as `fixed_hash_tasks_by_partition_columns_and_salt` ([`WriteLayout.evidence`](../../data_platform/processing/spark/common/write_layout.py#L30-L40)). The layout is selected by [`resolve_write_layout`](../../data_platform/processing/spark/common/write_layout.py#L78-L89) only when the stage runs with the Optimised profile, so the Baseline keeps the original layout and the two runs differ only in the profile.
+
+![Salted Silver write](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/23_dp2_silver_optimized_physical_plan_salted_write.png)
+
+*Figure C4. SQL plan of the Silver `transactions` write in the Optimised batch `ab-20261213065156-optimized-silver-r261213065157` (URL visible). The repartition is `RepartitionByExpression [event_date, pmod(xxhash64(transaction_id, 42), cast(8 as bigint))], 512` (attribute IDs omitted); `42` is Spark's default seed for `xxhash64`. The deduplication window and filter below it are the same as in the Baseline (Figure C1).*
+
+Hashing (date, salt) pairs into 512 tasks still leaves some collisions: in the Optimised OBT write the busiest task read 3.5 times the median number of rows (§6.1.3). Salting bounds the largest task; it does not make tasks equal. The incremental stages of the stable lakehouse rewrite only affected date partitions (§3.4) and use the shared layout.
 
 ## 3. Incremental processing
 
@@ -296,10 +313,10 @@ The stage result records what it touched, for example `changed_bronze_rows: 3` a
 
 ```mermaid
 flowchart LR
-    T["Manual trigger<br/>(params, dry run by default)"] --> D1["dp1<br/>lakehouse_task --stage dp1"]
-    D1 --> D2["dp2<br/>lakehouse_task --stage dp2"]
-    D2 --> D3["dp3<br/>lakehouse_task --stage dp3"]
-    D3 -.->|outlet| A[["Asset<br/>ewallet://lakehouse/features"]]
+    T["Manual trigger<br/>(params, dry run by default)"] --- D1["dp1<br/>lakehouse_task --stage dp1"]
+    D1 --- D2["dp2<br/>lakehouse_task --stage dp2"]
+    D2 --- D3["dp3<br/>lakehouse_task --stage dp3"]
+    D3 -.-|outlet| A[["Asset<br/>ewallet://lakehouse/features"]]
 ```
 
 *Diagram 2. `lakehouse_incremental`. Each task renders, or with `execute=true` submits, one Dataproc batch.*
@@ -332,25 +349,25 @@ It takes no lock, builds no package and calls no Dataproc API. A dry run therefo
 ```mermaid
 flowchart LR
     subgraph DP1 [dp1_source_to_bronze]
-      p1[preflight] --> b1[bronze] --> f1[publish dp1_handoff]
+      p1[preflight] --- b1[bronze] --- f1[publish dp1_handoff]
     end
     subgraph DP2 [dp2_bronze_to_curated]
-      p2[verify dp1_handoff] --> s2[silver] --> g2[gold] --> f2[publish dp2_handoff]
+      p2[verify dp1_handoff] --- s2[silver] --- g2[gold] --- f2[publish dp2_handoff]
     end
     subgraph DP3 [dp3_historical_features]
-      p3[verify dp2_handoff] --> x3[features] --> f3[publish dp3_completion<br/>+ campaign_manifest]
+      p3[verify dp2_handoff] --- x3[features] --- f3[publish dp3_completion<br/>+ campaign_manifest]
     end
-    f1 -. handoff .-> p2
-    f2 -. handoff .-> p3
+    f1 -. handoff .- p2
+    f2 -. handoff .- p3
 ```
 
-*Diagram 3. Campaign control flow. Each stage group (`bronze`, `silver`, `gold`, `features`) has the same four tasks: `wait_quota` → `submit_transformation` → `physical_validation` → `semantic_validation`. The DAGs are separate and are linked only by the handoff manifests.*
+*Diagram 3. Campaign control flow. Each stage group (`bronze`, `silver`, `gold`, `features`) has the same four tasks, in this order: `wait_quota`, `submit_transformation`, `physical_validation`, `semantic_validation`. The DAGs are separate and are linked only by the handoff manifests.*
 
 | DAG | File | Task groups | Publishes |
 |---|---|---|---|
-| `dp1_source_to_bronze` | [`dags/dp1_source_to_bronze.py`](../../data_platform/orchestration/airflow/dags/dp1_source_to_bronze.py) | preflight → bronze → finalize | `dp1_handoff.json` |
-| `dp2_bronze_to_curated` | [`dags/dp2_bronze_to_curated.py`](../../data_platform/orchestration/airflow/dags/dp2_bronze_to_curated.py) | preflight → silver → gold → finalize | `dp2_handoff.json` |
-| `dp3_historical_features` | [`dags/dp3_historical_features.py`](../../data_platform/orchestration/airflow/dags/dp3_historical_features.py) | preflight → features → finalize | `dp3_completion.json`, `campaign_manifest.json` |
+| `dp1_source_to_bronze` | [`dags/dp1_source_to_bronze.py`](../../data_platform/orchestration/airflow/dags/dp1_source_to_bronze.py) | preflight, bronze, finalize | `dp1_handoff.json` |
+| `dp2_bronze_to_curated` | [`dags/dp2_bronze_to_curated.py`](../../data_platform/orchestration/airflow/dags/dp2_bronze_to_curated.py) | preflight, silver, gold, finalize | `dp2_handoff.json` |
+| `dp3_historical_features` | [`dags/dp3_historical_features.py`](../../data_platform/orchestration/airflow/dags/dp3_historical_features.py) | preflight, features, finalize | `dp3_completion.json`, `campaign_manifest.json` |
 
 All three are built by [`edai1_pipeline.py`](../../data_platform/orchestration/airflow/edai1_pipeline.py). Each task is a `BashOperator` that runs one action of [`ops/gcp/campaign_task.py`](../../ops/gcp/campaign_task.py). Parameters reach it through environment variables, never through shell text. Every DAG is manual (`schedule=None`), with `catchup=False`, `max_active_runs=1` and `max_active_tasks=1`. Dependencies are strictly linear.
 
@@ -401,37 +418,30 @@ The campaign runs these rules as separate validator batches. The stable lakehous
 
 **Bronze (54 rules).**
 
-| Check | Observed in the campaign (both profiles) |
+| Check | Observed in the 100 GB campaign (both profiles) |
 |---|---|
-| Source integrity: preflight re-reads the manifest, its SHA-256 and the shard listing before any paid job | 186 shards, SHA-256 `ac2dfb0e…` |
+| Source integrity: preflight re-reads the manifest, its SHA-256 and the shard listing before any paid job | 3,721 shards, SHA-256 `5bf0b66c…` |
 | All 9 tables: Delta readable, required columns, compatible types, full scan, non-empty | 45 PASS |
 | Fraud labels: domain {0,1}; `fraud_type` present only when label = 1; unique `transaction_id` | 0 violations |
-| Labels against transactions: every label has a transaction, and every distinct transaction has a label | 18,600,000 labels = 18,600,000 distinct transactions |
+| Labels against transactions: every label has a transaction, and every distinct transaction has a label | 372,100,000 labels = 372,100,000 distinct transactions |
 | Schema evolution: `transactions.channel_schema` (`channel` exists and is a string) | PASS |
 
 Report: `evidence/validation_reports/<profile>-bronze.json`.
 
-![DP1 Bronze validation](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/07_dp1_baseline_semantic_validation_pass.png)
+![DP1 Bronze validation](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/07_dp1_baseline_semantic_validation_pass.png)
 
-*Task log of `bronze.semantic_validation` (Baseline):*
-
-- *the fraud-label relationship rules;*
-- *the report URI;*
-- *`Validation summary: 54 PASS | 0 FAIL`;*
-- *validator batch `v1-20261110225456-baseline-bronze-r261110225456`.*
-
-*The red cells in the left grid are earlier DagRuns and DAG versions, not this run.*
+*Figure C5. Task log of `bronze.semantic_validation` in DagRun `ab-20261213065156-baseline-dp1`: `Validation summary: 54 PASS | 0 FAIL`, `Bronze Data Quality validation PASSED.`, and the labels of validator batch `v1-20261213065156-baseline-bronze-r261213065156`, cut off at the right edge of the image (`git_sha 49d3117…`, `scope bronze`, `spark_profile baseline`). The task took 00:12:47. The log shows the summary line, not the individual rules; those are in the report.*
 
 **Silver (60 rules) and Gold (93 rules).**
 
-| Check | How | Observed in the campaign (both profiles) |
+| Check | How | Observed in the 100 GB campaign (both profiles) |
 |---|---|---|
 | Silver keys and domains | Duplicate keys, NOT NULL, the domain rules of §2.4, `merchant_id` required for payments and `counterparty_account_id` for transfers; `channel_not_null`, `valid_channel` | 0 violations |
-| Silver referential integrity | 11 orphan-key checks: transactions → users, accounts, devices and merchants; balances → accounts; logins → users and devices; labels → transactions | 0 orphans |
-| Merchant history | Schema; unique `snapshot_id` and (`merchant_id`, `snapshot_ts`); synthetic provenance; latest snapshot equals `merchants` | PASS; 334,800 history rows |
+| Silver referential integrity | 11 orphan-key checks: transactions against users, accounts, devices and merchants; balances against accounts; logins against users and devices; labels against transactions | 0 orphans |
+| Merchant history | Schema; unique `snapshot_id` and (`merchant_id`, `snapshot_ts`); synthetic provenance; latest snapshot equals `merchants` | PASS; 6,697,800 history rows in Bronze |
 | Gold keys | Non-empty, required columns, unique primary key, for all 12 tables | PASS |
-| Silver-to-Gold completeness | Each dimension and fact against its Silver source; facts against the OBT | Equal, e.g. 18,600,000 = `fact_transactions` = `obt_transaction_enriched` |
-| Gold referential integrity | 15 fact→dimension and aggregate→dimension checks, including `date_key → dim_date` | 0 orphans |
+| Silver-to-Gold completeness | Each dimension and fact against its Silver source; facts against the OBT | Equal, e.g. 372,100,000 Silver transactions = `fact_transactions` = `obt_transaction_enriched` |
+| Gold referential integrity | 15 fact-to-dimension and aggregate-to-dimension checks, including `date_key` against `dim_date` | 0 orphans |
 | SCD Type 2 | 13 rules, listed below | 0 violations |
 | `feat_user_90d.created` | One value per table, equal to the clock recorded in the Delta commit | PASS |
 
@@ -445,27 +455,27 @@ The 13 SCD Type 2 rules check:
 - the current version equals `dim_merchant`;
 - every transaction with a merchant resolves to exactly one version.
 
-![Silver validation](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/08_dp2_silver_baseline_semantic_validation_pass.png)
+![Silver validation](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/08_dp2_silver_baseline_semantic_validation_pass.png)
 
-*`silver.semantic_validation` of `ab-20261110225456-baseline-dp2`. It shows the orphan-key rules (`actual=0`), the label population (`labels=18600000, transactions=18600000`), the merchant-history rules and `Silver Data Quality validation PASSED`, from batch `v1-20261110225456-baseline-silver-r261110225457`.*
+*Figure C6. `silver.semantic_validation` of `ab-20261213065156-baseline-dp2`, captured while the `gold` group was still running: the last merchant-history rule, `Silver Data Quality validation PASSED.` and `Batch [v1-20261213065156-baseline-silver-r261213065157] finished.`, with the batch labels (`scope silver`, `spark_profile baseline`). The task took 00:26:43.*
 
-![Gold validation](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/09_dp2_gold_optimized_semantic_validation_pass.png)
+![Gold validation](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/09_dp2_gold_optimized_semantic_validation_pass.png)
 
-*`gold.semantic_validation` of `ab-20261110225456-optimized-dp2`. It shows the 13 `dim_merchant_scd2` rules and `Validation summary: 93 PASS | 0 FAIL`, from batch `v1-20261110225456-optimized-gold-r261110225458`.*
+*Figure C7. `gold.semantic_validation` of `ab-20261213065156-optimized-dp2`: the last SCD2 rule `dim_merchant_scd2.transactions_resolve_to_one_version`, `Validation summary: 93 PASS | 0 FAIL`, `Gold Data Quality validation PASSED.` and batch `v1-20261213065156-optimized-gold-r261213065158` (`scope core-gold`, `spark_profile optimized`). The task took 00:25:03.*
 
 **Features (53 rules).**
 
-| Check | How | Observed in the campaign (both profiles) |
+| Check | How | Observed in the 100 GB campaign (both profiles) |
 |---|---|---|
 | Grain and completeness | Unique (entity, `event_timestamp`); one row per Silver transaction per entity | Each table equals its Silver population (§2.5) |
 | Value sanity | Non-negative metrics; rates within [0, 1]; smaller windows never exceed larger ones | 0 violations |
 | `event_timestamp` and `created` | Both typed `timestamp` and not null; one `created` per table, equal to the recorded clock and shared by all 4 tables | PASS |
-| Point-in-time correctness | For a 1/1000 sample of entities, the 1-hour count is recomputed from Silver over [T − 3600 s, T) and compared | 0 mismatches over 18,217 / 18,873 / 18,048 / 10,376 sampled rows (user / account / device / merchant) |
+| Point-in-time correctness | For a 1/1000 sample of entities, the 1-hour count is recomputed from Silver over [T − 3600 s, T) and compared | 0 mismatches over 370,797 / 371,468 / 371,646 / 144,420 sampled rows (user / account / device / merchant) |
 | Referential integrity | Each entity exists in its dimension | 0 orphans |
 
-![DP3 validation](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/10_dp3_optimized_semantic_validation_pass.png)
+![DP3 validation](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/10_dp3_optimized_semantic_validation_pass.png)
 
-*`features.semantic_validation` of `ab-20261110225456-optimized-dp3`. It shows the `created` and timestamp rules, `dp3_features.created_shared_by_run`, the four `pit_*_matches_recomputation` rules and `53 PASS | 0 FAIL`, from batch `v1-20261110225456-optimized-feat-r261110225459`.*
+*Figure C8. `features.semantic_validation` of `ab-20261213065156-optimized-dp3`: the device and merchant `pit_*_tx_count_1h_matches_recomputation` rules, `Validation summary: 53 PASS | 0 FAIL` and batch `v1-20261213065156-optimized-feat-r261213065159` (`scope features`, `spark_profile optimized`). The task took 00:19:08.*
 
 ### 5.2 In-batch gates of the stable lakehouse
 
@@ -495,197 +505,205 @@ For A4 the left root was the A3 clone after its increments (§6.5) and the right
 
 | § | Run | Root | Mode | What it shows |
 |---|---|---|---|---|
-| 6.1 | Campaign `ab-20261110225456` (2026-11-10/11) | Run-scoped | Full, Baseline vs Optimised | Spark profiles; Airflow campaign DAGs; semantic equivalence |
+| 6.1 | Campaign `ab-20261213065156` on 100 GB (2026-12-13) | Run-scoped | Full, Baseline vs Optimised | Spark profiles at full volume; Airflow campaign DAGs; validation of both profiles |
 | 6.2 | A2 (2026-12-04) | `lakehouse-v2` | Full | The canonical root's initial load |
 | 6.3 | P1 round 1 (2026-12-05) | `lakehouse-v2` | CDC landing + incremental DP1 | CDC changes reach Bronze through the landing table |
-| 6.4 | P1 final `f0` (2026-12-05) | `lakehouse-v2` | Incremental DP1 → DP2 → DP3 | The canonical incremental chain on real CDC changes |
+| 6.4 | P1 final `f0` (2026-12-05) | `lakehouse-v2` | Incremental DP1, DP2, DP3 | The canonical incremental chain on real CDC changes |
 | 6.5 | A3 (2026-12-04) | Shallow clone `lakehouse-v2-a3-acceptance-ir20261204` | Incremental, no-op, replay | Affected dates and entities at scale; no-op; replay |
 | 6.6 | A4 (2026-12-04) | A3 clone vs full reference | Parity | Incremental equals full, within float summation order |
 | 6.7 | D-02 (2026-12-08) | `lakehouse-v2`, dry run | Airflow `lakehouse_incremental` | The DAG renders all three stages; nothing submitted |
 
-### 6.1 Spark Baseline and Optimised campaign
+### 6.1 Spark Baseline and Optimised campaign at 100 GB
 
 #### 6.1.1 Setup
 
 | Item | Value |
 |---|---|
-| Benchmark | `ab-20261110225456` |
-| Code | Git `aae22b08eee20fa055c4aefc8d23c14cc3ae5f8c`, pinned before the first run and recorded on every batch |
-| Platform | Dataproc Serverless runtime 2.2.90 |
-| Orchestration | Airflow 3 (local scheduler), three campaign DAGs, six DagRuns |
+| Benchmark | `ab-20261213065156` |
+| Dataset | `canonical-100gb-v2`, Source manifest SHA-256 `5bf0b66c…` (§1.4) |
+| Code | Git `49d3117143efbd6830bdb4b1061657dc53c4667d`, pinned before the first run and recorded as a label on every batch |
+| Platform | Dataproc Serverless, runtime 2.2.92 or 2.2.93 (below) |
+| Orchestration | Airflow 3 (local scheduler), three campaign DAGs, six DagRuns on 2026-12-13 between 06:53 and 17:41 UTC |
 
 The experiment has two goals:
 
-1. Prove the pipeline is correct and traceable end to end on Dataproc: every stage validated, every hand-over verified.
+1. Run DP1 to DP3 end to end on the full 100 GB dataset on Dataproc, with every stage validated and every hand-over verified.
 2. Measure how the Optimised Spark profile changes execution compared with the Baseline on the same immutable input.
 
-It is **one trial per profile**, so it describes behaviour. It does not rank configurations (§6.1.8).
+It is **one trial per profile**. The Baseline ran first (DP1, DP2, DP3), then the Optimised profile (06:53 to 12:51 and 12:53 to 17:41 UTC). Both read the same Source and run the same code; each is a separate set of three DagRuns, `ab-20261213065156-baseline-dp{1,2,3}` and `ab-20261213065156-optimized-dp{1,2,3}`.
 
-Both profiles run the same code on the same Source. Each is a separate set of three DagRuns: `ab-20261110225456-baseline-dp{1,2,3}` and `…-optimized-dp{1,2,3}`. The profile only changes Spark SQL settings. The resources are identical: 4-core driver and executors, 9,600 MB heap plus 3,840 MB overhead, dynamic allocation 2 / 6 / 7 (min / initial / max) executors, and a 192 MB broadcast threshold.
-
-Profiles are defined in [`data_platform/config/spark_profiles.py`](../../data_platform/config/spark_profiles.py) and applied both to the Dataproc batch properties and to the SparkSession ([`common/spark_session.py`](../../data_platform/processing/spark/common/spark_session.py)).
+**Profiles.** Profiles are defined in [`_STAGE_PROFILES`](../../data_platform/config/spark_profiles.py#L268-L307) and applied both to the Dataproc batch properties and to the SparkSession ([`common/spark_session.py`](../../data_platform/processing/spark/common/spark_session.py)). The resources are identical in both: 4-core driver and executors, 9,600 MB heap plus 3,840 MB overhead, dynamic allocation 2 / 6 / 7 (min / initial / max) executors, and a 192 MB broadcast threshold. AQE skew-join handling is off in both.
 
 | Pipeline | Baseline | Optimised |
 |---|---|---|
-| DP1 Bronze | AQE off, 200 shuffle partitions | AQE on, 200 partitions, `dynamicAllocation.profile=performance` |
-| DP2 Silver | AQE off, 200 | AQE on, 200, coalescing on, `parallelismFirst=false`, advisory 64 MiB |
-| DP2 Gold | AQE off, 200 | AQE on, 400 (coalescing at Spark default: on) |
-| DP3 features | AQE off, 200 | AQE on, 200, coalescing on, `parallelismFirst=false`, advisory 64 MiB |
+| DP1 Bronze | AQE off, 200 shuffle partitions | AQE on, 200 |
+| DP2 Silver | AQE off, 200; write layout 128 tasks | AQE on, 800, coalescing on, `parallelismFirst=false`, advisory 128 MiB; salted write, 512 tasks |
+| DP2 Gold | AQE off, 200; write layout 128 and 160 tasks | AQE on, 1,000, same AQE settings as Silver; salted writes, 512 tasks |
+| DP3 features | AQE off, 200; write layout 64 tasks | AQE on, 400, same AQE settings as Silver; write layout 64 tasks |
 
-These are the properties the batches actually received (`evidence/dataproc_usage.json`). AQE skew-join handling is off everywhere. The validators use one fixed session (AQE on) in both campaigns, which makes them a control for run-to-run variation (§6.1.7). Silver Environment captures of both profiles ([13](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/13_dp2_silver_baseline_spark_environment_01.png), [14](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/14_dp2_silver_optimized_environment_01.png)) confirm the Silver settings: AQE `false` against `true`, and advisory size 67108864.
+These are the properties the batches actually received (`evidence/dataproc_usage.json`). The partition counts were sized from the 5 GB rehearsal and the earlier 100 GB attempt (§6.1.8): each count puts the largest shuffle of the stage near 100 MB per partition, and the 128 MiB advisory size lets AQE merge the smaller shuffles of the same job. The comments next to each profile in `spark_profiles.py` record these estimates.
 
-#### 6.1.2 DP1
+![Silver Baseline environment](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/13_dp2_silver_baseline_spark_environment_01.png)
 
-![DP1 Baseline DagRun](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/01_dp1_baseline_airflow_success.png)
+*Figure C9. Spark Environment of the Silver Baseline application `app-20261213073342201-0474` (batch `ab-20261213065156-baseline-silver-r261213065157`): `spark.sql.adaptive.enabled` false, `spark.sql.shuffle.partitions` 200, driver 4 cores and 9600m. The second capture of the same page is [13_02](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/13_dp2_silver_baseline_spark_environment_02.png).*
 
-*DagRun `ab-20261110225456-baseline-dp1`: preflight (2 tasks) → `bronze` (wait_quota → submit_transformation → physical_validation → semantic_validation) → finalize. All Success, 00:09:23 (563.9 s in the Airflow metadata). The Optimised run, `…-optimized-dp1`, took 00:11:33 ([screenshot 02](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/02_dp1_optimized_airflow_success.png)).*
+![Silver Optimised environment](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/14_dp2_silver_optimized_spark_environment_01.png)
 
-![DP1 Optimised environment](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/12_dp1_optimized_spark_environment_01.png)
+*Figure C10. Spark Environment of the Silver Optimised batch `ab-20261213065156-optimized-silver-r261213065157`: `spark.sql.shuffle.partitions` 800 and the same dynamic-allocation settings as the Baseline. The next captures of the same page show `coalescePartitions.enabled` true, `parallelismFirst` false, executor overhead 3840m and at most 7 executors ([14_02](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/14_dp2_silver_optimized_spark_environment_02.png)), and the AQE and advisory settings ([14_03](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/14_dp2_silver_optimized_spark_environment_03.png)). The same view exists for DP1 ([12a](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/12a_dp1_optimized_spark_environment_aqe.png), [12b](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/12b_dp1_optimized_spark_environment_resources.png)), Gold ([15_01](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/15_dp2_gold_optimized_spark_environment_01.png), 1,000 partitions; [15_02](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/15_dp2_gold_optimized_spark_environment_02.png), [15_03](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/15_dp2_gold_optimized_spark_environment_03.png)) and DP3 ([22_01](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/22_dp3_optimized_spark_environment_01.png), [22_02](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/22_dp3_optimized_spark_environment_02.png), [22_03](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/22_dp3_optimized_spark_environment_03.png)).*
 
-*Spark Environment of the Optimised Bronze application `app-20261111071153068-0019` (its `spark.app.id` is visible): `spark.sql.adaptive.enabled=true`, 200 shuffle partitions. This shows the profile was actually applied. In the Baseline application the same key is `false`.*
+**Runtime patch level.** Dataproc picks the 2.2 patch release at submission. Baseline Bronze and Optimised Gold ran on 2.2.92; the other six transformation batches and all eight validator batches ran on 2.2.93. The two profiles therefore did not run on identical runtimes in DP1 and in Gold (§7).
 
-The DP1 Baseline Stages view ([screenshot 11](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/11_dp1_baseline_spark_stages_overview.png), captured while the job was running) shows `Listing leaf files and directories for 186 paths`: the 186 Source shards.
+**Validators as a control.** Every validator builds its session from the Optimised profile of its stage, whatever profile the transformation used ([`validate_bronze.py`](../../data_platform/quality/validate_bronze.py#L466-L471), [`validate_silver.py`](../../data_platform/quality/validate_silver.py#L852-L857), [`validate_gold.py`](../../data_platform/quality/validate_gold.py#L1523-L1528)). Within this campaign the validators therefore run the same code with the same settings on the same Source, and their runtime differences measure run-to-run variation (§6.1.6). Because the Optimised profile changed after the 5 GB rehearsal, the Silver validator now runs with 800 partitions instead of 200; validator runtimes cannot be compared across the two campaigns.
 
-| DP1 | Baseline | Optimised | Change |
+#### 6.1.2 DagRuns
+
+| DagRun | Baseline | Optimised | Change |
 |---|---:|---:|---:|
-| Spark application runtime | 165.1 s | 213.8 s | +29.5 % |
-| Tasks | 3,751 | 3,202 | −14.6 % |
-| Shuffle read = write | 1.39 GB | 1.39 GB | 0 |
-| Executor run time | 1,794 s | 1,867 s | +4.1 % |
+| DP1 `dp1_source_to_bronze` | 2,019.5 s | 1,814.0 s | −10.2 % |
+| DP2 `dp2_bronze_to_curated` | 16,114.8 s | 12,424.0 s | −22.9 % |
+| DP3 `dp3_historical_features` | 2,857.6 s | 2,618.5 s | −8.4 % |
+| Total | 20,991.9 s | 16,856.5 s | −19.7 % |
 
-**Explanation.** DP1 has almost no shuffle, so AQE has little to re-plan: only 3 coalesced shuffle reads. The executor work barely changed (+4.1 %). The higher runtime is within the variation of the control (§6.1.7).
+All 54 task instances of the six DagRuns succeeded on their first try (`evidence/airflow_dagruns.json`). The DagRun time includes the validator batches and the queue wait, which are not part of the profile.
 
-#### 6.1.3 DP2
+![DP1 Baseline DagRun](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/01_dp1_baseline_airflow_success.png)
 
-![Gold Optimised environment](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/15_dp2_gold_optimized_spark_environment_aqe_shuffle.png)
+*Figure C11. DagRun `ab-20261213065156-baseline-dp1` in the Airflow UI (times shown in UTC+7): `preflight` (2 tasks), `bronze` (`wait_quota`, `submit_transformation`, `physical_validation`, `semantic_validation`) and `finalize`, all Success on try 1, duration 00:33:39. The other five DagRuns have the same view: [02](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/02_dp1_optimized_airflow_success.png) (00:30:14), [03](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/03_dp2_baseline_airflow_success.png) (04:28:34), [04](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/04_dp2_optimized_airflow_dag_success.png) (03:27:03), [05](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/05_dp3_baseline_airflow_success.png) (00:47:37) and [06](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/06_dp3_optimized_airflow_success.png). The table above uses the start and end times in the Airflow metadata.*
 
-*Spark Environment of the Gold Optimised application `app-20261111080642050-0186` (its `spark.app.id` is visible): AQE on with 400 shuffle partitions, the only two settings that differ from the Baseline.*
+![DP1 Bronze stages](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/11_dp1_baseline_spark_stages_overview.png)
 
-![DP2 Baseline DagRun](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/03_dp2_baseline_airflow_success.png)
+*Figure C12. Stages of the DP1 Baseline application `app-20261213065557018-0881`, captured while it was running (20 stages completed, the Delta `save` stage 20 active). Each entity read starts with `Listing leaf files and directories for 3721 paths`: the 3,721 Source shards of §1.4.*
 
-*DagRun `ab-20261110225456-baseline-dp2`: preflight (3 tasks) → `silver` (4) → `gold` (4) → finalize. All Success, 00:28:28 (1,708.9 s). The Optimised run took 00:32:11 ([screenshot 04](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/04_dp2_optimized_airflow_dag_success.png)).*
+#### 6.1.3 Spark applications
 
-| DP2 | Silver Baseline | Silver Optimised | Gold Baseline | Gold Optimised |
-|---|---:|---:|---:|---:|
-| Spark application runtime | 197.9 s | 292.3 s (+47.7 %) | 314.9 s | 335.8 s (+6.7 %) |
-| Tasks | 5,631 | 2,933 (−47.9 %) | 5,136 | 2,923 (−43.1 %) |
-| Shuffle read = write | 19.08 GB | 19.06 GB | 24.44 GB | **19.42 GB (−20.5 %)** |
-| Executor run time | 2,536 s | 3,426 s (+35.1 %) | 4,229 s | **4,036 s (−4.6 %)** |
-| Broadcast / sort-merge joins in final plans | 0 / 0 | 0 / 0 | 3 / 4 | 8 / 6 |
+The comparison below uses the Spark application runtime of each transformation batch, taken from its event log, and the Dataproc usage of the batch (`evidence/stage_comparisons/`, `evidence/dataproc_usage.json`).
 
-![Gold stage 173](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/21_dp2_gold_optimized_stage_173_shuffle_read.png)
-
-*Gold Optimised application `app-20261111080642050-0186`, stage 173. This is the 160-task repartition of `obt_transaction_enriched` by `event_date` before its Delta write. Median task 4.41 s, maximum 27.25 s, matching the event log (4,436.5 and 27,253 ms). The Baseline equivalent, stage 125, has median 4.3 s and maximum 20.1 s. The plan of a 128-task Gold write is [screenshot 17](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/17_dp2_gold_baseline_physical_plan_fact_transactions.png).*
-
-**Explanation.**
-
-- **Gold is the one stage where AQE reduced work.** With measured sizes, AQE broadcast 5 more join sides, which cut shuffle by 20.5 % and executor time by 4.6 %. The application was still 6.7 % slower, which is within the control's variation (§6.1.7).
-- **Silver is the one stage slower by more than its control.** Its runtime rose 47.7 % against 9.3 % for the Silver validator. Two deterministic causes are visible in the event log:
-  - coalescing reduced 5 large shuffle stages to 12–16 tasks on 24 cores;
-  - under AQE, the cached transactions frame is built by a separate job and read back (§6.1.5).
-
-#### 6.1.4 DP3
-
-![DP3 Optimised DagRun](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/06_dp3_optimized_airflow_success.png)
-
-*DagRun `ab-20261110225456-optimized-dp3`: preflight (3 tasks) → `features` (4) → finalize, all Success, 00:13:51 (831.2 s).*
-
-*In the Baseline capture ([screenshot 05](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/05_dp3_baseline_airflow_success.png), 00:10:36), the run header shows Success but the task list still shows `publish_dp3_completion` as Running. That is a UI refresh lag: the metadata records `success`, try 1.*
-
-| DP3 | Baseline | Optimised | Change |
-|---|---:|---:|---:|
-| Spark application runtime | 160.2 s | 196.7 s | +22.8 % |
-| Tasks | 1,391 | 695 | −50.0 % |
-| Shuffle read = write | 7.90 GB | 8.05 GB | +1.8 % |
-| Executor run time | 1,895 s | 2,253 s | +18.9 % |
-
-![DP3 Baseline stage 8](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/19_dp3_baseline_stage08_shuffle_read_write.png)
-
-*Baseline application `app-20261111000612449-0263`, stage 8, the largest windowed shuffle: 200 tasks, median 1.09 s, median shuffle read 1.38 MiB. These are many small partitions.*
-
-![DP3 Optimised stage 13](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/20_dp3_optimized_stage13_metrics.png)
-
-*The same shuffle in the Optimised application `app-20261111084230605-0566`, stage 13: AQE merged it into 23 tasks of about 10–12 MiB, median 14.87 s. Stage wall time was about the same (19.3 s against 18.5 s). Fewer tasks removed overhead, but 23 tasks leave cores idle.*
-
-**Explanation.** With an advisory size of 64 MiB and `parallelismFirst=false`, AQE honours the partition size even when that leaves fewer tasks than cores. At 5 GB, 4 of DP3's 8 large shuffle stages (over 256 MiB) ran with 9–23 tasks on 24 cores. The validator control also slowed by 53.8 % in the same window, so DP3's +22.8 % runtime cannot be attributed to the profile.
-
-**The six DagRuns.**
-
-| DagRun | State | Duration (metadata) | Screenshot |
-|---|---|---:|---|
-| `ab-20261110225456-baseline-dp1` | success | 563.9 s | [01](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/01_dp1_baseline_airflow_success.png) |
-| `ab-20261110225456-baseline-dp2` | success | 1,708.9 s | [03](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/03_dp2_baseline_airflow_success.png) |
-| `ab-20261110225456-baseline-dp3` | success | 636.4 s | [05](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/05_dp3_baseline_airflow_success.png) |
-| `ab-20261110225456-optimized-dp1` | success | 693.4 s | [02](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/02_dp1_optimized_airflow_success.png) |
-| `ab-20261110225456-optimized-dp2` | success | 1,931.7 s | [04](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/04_dp2_optimized_airflow_dag_success.png) |
-| `ab-20261110225456-optimized-dp3` | success | 831.2 s | [06](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/06_dp3_optimized_airflow_success.png) |
-
-All 54 task instances (7 + 12 + 8 per profile) succeeded on try 1 (`evidence/airflow_dagruns.json`).
-
-#### 6.1.5 Durations, summary and what AQE changed
-
-Four kinds of duration are measured separately and never added together:
-
-| Duration | Covers | Source |
-|---|---|---|
-| Airflow DagRun | Preflight, quota waits, the transformation and validator batches, and publication | Airflow metadata |
-| Dataproc batch | Batch creation to final state, including provisioning | `gcloud dataproc batches describe` |
-| Spark application runtime | Application start to end; the basis for comparisons | Event log (`spark_stage_report.py`) |
-| Stage and task metrics | Work inside the application | Event log |
-
-| Pipeline | DagRun B → O | Batch B → O | Spark app B → O | Change | DCU-hours B → O |
+| Stage | App runtime Baseline | App runtime Optimised | Change | DCU-hours Baseline | DCU-hours Optimised |
 |---|---:|---:|---:|---:|---:|
-| DP1 Bronze | 563.9 → 693.4 s | 245.5 → 317.1 s | 165.1 → 213.8 s | +29.5 % | 1.390 → 1.849 |
-| DP2 Silver | 1,708.9 → 1,931.7 s (DP2 total) | 260.1 → 389.8 s | 197.9 → 292.3 s | +47.7 % | 1.626 → 2.180 |
-| DP2 Gold | (same DagRun) | 389.2 → 432.0 s | 314.9 → 335.8 s | +6.7 % | 2.483 → 2.533 |
-| DP3 features | 636.4 → 831.2 s | 240.4 → 295.5 s | 160.2 → 196.7 s | +22.8 % | 1.418 → 1.680 |
+| DP1 Bronze | 976.3 s | 946.7 s | −3.0 % | 8.211 | 7.959 |
+| DP2 Silver | 3,350.0 s | 3,111.4 s | −7.1 % | 28.666 | 26.619 |
+| DP2 Gold | 9,269.9 s | 5,895.1 s | −36.4 % | 80.822 | 51.071 |
+| DP3 features | 1,397.3 s | 1,246.7 s | −10.8 % | 12.083 | 10.832 |
+| Total | 14,993.5 s | 11,199.9 s | −25.3 % | 129.782 | 96.481 |
 
-- **Resources.** Transformation DCU-hours, Dataproc's approximate usage rather than billed cost, rose from 6.917 to 8.242 (+19.2 %).
-- **No spill and no failures.** All 16 applications had 0 spill, 0 failed tasks and no executor removed.
-- **Executor utilisation** (busy over allocated core time) was 0.39–0.55 in every transformation.
-- **Per-application detail:** `evidence/stage_reports/` and `evidence/stage_comparisons/`.
+| Stage | Disk spill B / O | Memory spill B / O | Shuffle read B / O | Tasks B / O | Failed tasks B / O |
+|---|---|---|---|---|---|
+| DP1 Bronze | 0 / 0 | 0 / 0 | 27.7 / 27.7 GB | 41,534 / 41,339 | 0 / 0 |
+| DP2 Silver | 73.8 / 25.9 GB | 118.4 / 41.2 GB | 380.5 / 382.5 GB | 7,451 / 7,921 | 0 / 0 |
+| DP2 Gold | 248.9 / 28.5 GB | 471.6 / 48.2 GB | 660.2 / 503.1 GB | 11,351 / 11,637 | 7 / 0 |
+| DP3 features | 0 / 0 | 0 / 0 | 166.5 / 166.4 GB | 3,679 / 4,393 | 0 / 0 |
 
-| Pipeline | Coalesced shuffle reads | Broadcast joins B → O | Spark jobs B → O | Effect |
-|---|---:|---:|---:|---|
-| DP1 | 3 | 0 → 0 | 64 → 89 | Little to re-plan |
-| Silver | 15 | 0 → 0 | 64 → 119 | Tasks −48 %; some stages below the core count |
-| Gold | 14 | 3 → 8 | 68 → 116 | Shuffle −20.5 %, executor time −4.6 % |
-| DP3 | 4 | 1 → 2 | 14 → 26 | Tasks −50 %; 4 stages below the core count |
+(B = Baseline, O = Optimised; bytes in decimal GB.)
 
-**Cache re-reads.** Silver, Gold and DP3 each cache one large frame. Under AQE the cache is materialised by its own job, and the next stage reads it back, which adds 3.7–3.8 GB of cache reads per pipeline (2.5 GB in DP3). The Spark "input bytes" metric counts those reads, so it rose 16–31 %. GCS reads did not grow. This was checked per SQL execution (`derived_metrics.json`, `tools/derive_metrics.py`).
+**DP1.** Bronze reads 3,721 Parquet files per entity and writes them to Delta with almost no shuffle and no spill in either profile. AQE re-planned 48 times but coalesced only one shuffle read. The 3.0 % difference is smaller than the variation of the validators (§6.1.6) and is not attributed to the profile.
 
-#### 6.1.6 Skew observed
+**DP2 Silver.** The shuffle volume is the same in both profiles (380 GB), because Silver deduplicates and filters the same rows. With 800 instead of 200 partitions each shuffle partition held about a quarter of the data, and disk spill fell by 65 %. The pipeline log times each table (`evidence/log_excerpts/`):
 
-The remaining skew is in the **write layout**, in both profiles. Each date-partitioned table is repartitioned by `event_date` into a fixed number of tasks (128 or 160). The data has 151 event dates, so some tasks receive two dates. The slowest task is 4.3–6.7× the median (Silver stage 76; Gold stages 125 and 173).
-
-AQE neither coalesces nor splits a repartition with an explicit count, and skew join only applies to joins. Neither profile therefore changes this skew, and the run shows **no measured improvement of skew over the Baseline**. In DP3, the Baseline had no skew-flagged stage. The Optimised run had one short stage (stage 4, 50 tasks, slowest task 10.4 s). Merchant-window skew at full volume remains unmeasured.
-
-#### 6.1.7 Control: the validators
-
-| Validator (same code and settings in both campaigns) | App runtime B → O | Change |
+| Silver phase | Baseline | Optimised |
 |---|---:|---:|
-| Bronze | 134.1 → 166.1 s | +23.9 % |
-| Silver | 314.3 → 343.6 s | +9.3 % |
-| core Gold | 332.6 → 353.5 s | +6.3 % |
-| features | 183.0 → 281.6 s | +53.8 % |
+| Four small entities | 4 min 58 s | 4 min 02 s |
+| `transactions` read and deduplication | 14 min 53 s | 12 min 51 s |
+| `transactions` write | 17 min 24 s | 16 min 11 s |
+| `balance_snapshots` | 2 min 51 s | 2 min 01 s |
+| `login_events` | 10 min 45 s | 12 min 03 s |
+| Total (logged) | 3,343.8 s | 3,107.5 s |
 
-The Optimised campaign ran 8 hours after the Baseline. Executors also started later: 13.2–15.9 s after application start, against 7.7–12.2 s.
+Most phases were 7 to 30 % shorter, and `login_events` was 12 % longer. The salted `transactions` write (Figure C4) saved 73 s of 17 minutes. The net change, −7.1 %, is a modest gain from less spill, close to the size of run-to-run variation.
 
-Validators with nothing changed varied by 6–54 %. The transformation runtime differences are of the same size, so they **cannot be attributed to the profiles** from one trial each. What *can* be attributed are the deterministic plan changes in §6.1.5.
+AQE coalesced 15 shuffle reads in Silver. Because `parallelismFirst` is false, AQE honours the 128 MiB advisory size even when that leaves fewer tasks than cores: 10 of the 22 shuffle stages above 256 MiB ran with 6 to 19 tasks on 24 initial cores (`evidence/derived_metrics.json`). The Baseline had 5 such stages, each with 16 tasks. Under AQE each cached frame is also materialised by its own job and read back, so "input bytes" rose by 31 % although GCS reads did not change.
 
-#### 6.1.8 Correctness and semantic equivalence
+**DP2 Gold.** Gold carries the largest gain: 3,375 s less application time and 29.8 fewer DCU-hours, 36.8 % of the Gold cost. Shuffle read fell by 24 %, disk spill by 89 % and executor core time by 32 % (218,367 to 148,016 executor-seconds). AQE turned two more joins into broadcast hash joins (1 to 3) and coalesced 17 shuffle reads. Per table (log):
 
-**Per-run validation.** All 260 rules per profile passed (54 + 60 + 93 + 53), with identical observed values in both profiles (`evidence/validation_reports/`).
+| Gold table | Baseline | Optimised | Change |
+|---|---:|---:|---:|
+| Dimensions and SCD2 (6 tables) | 189.8 s | 188.6 s | −0.6 % |
+| `fact_transactions` | 868.0 s | 867.6 s | 0.0 % |
+| `fact_login_events` | 313.4 s | 329.4 s | +5.1 % |
+| `fact_balance_snapshot` | 124.1 s | 109.4 s | −11.8 % |
+| `obt_transaction_enriched` | 7,201.0 s | 3,299.0 s | −54.2 % |
+| `feat_user_90d` | 222.8 s | 458.0 s | +105.6 % |
+| `opt_merchant_performance` | 171.6 s | 333.3 s | +94.2 % |
 
-**Semantic equivalence: `SEMANTIC_EQUIVALENT`.** The read-only comparison batch `c1-20261110225456` (SUCCEEDED 2026-11-11 10:31Z, 7.20 DCU-hours) compared all 34 tables of the two campaigns:
+The OBT saved 3,902 s, more than the whole Gold difference; the two aggregates that read it afterwards took 397 s longer. The aggregates are not investigated further here: they read the OBT, whose files the salted layout split into up to 8 per date, and the extra time may come from reading more and smaller files, but the event log of one trial does not show it. The Baseline OBT ran for two hours, for two reasons that the event log separates (`evidence/gold_write_stages.json`, produced by [`tools/stage_detail.py`](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/tools/stage_detail.py) from the event logs):
 
-- Silver, Gold and features row by row on logical keys, and Bronze as an exact multiset;
-- floats within 1e-12 relative and 1e-9 absolute tolerance;
-- excluding only the `created` and `created_timestamp` audit columns.
+1. **Spill in the 200-partition shuffle.** Stage 126, the 200-task shuffle that feeds the OBT write, ran for 2,669 s. Its median task took 231 s and its slowest 2,125 s, and it spilled 76 GiB to disk.
+2. **A failed write stage and its recomputation.** Stage 127, the 160-task OBT write, spilled another 41 GiB. Seven of its tasks then failed with `FetchFailed` from executor 0 (`TimeoutException: Waited 30000 milliseconds`, ten minutes between 10:50 and 11:00 UTC), and Spark re-ran ten upstream stages (117 to 126, attempt 1, 45 to 765 s each) and then 70 tasks of the write (attempt 1, 465 s, 36 GiB more spill).
 
-Every table passed with 0 differences (`evidence/comparison.json`, `evidence/comparison_batch.json`). The Optimised plans therefore changed how the work was done, not what it produced.
+The Optimised OBT write is stage 186 (Figure C13). It ran once, with no failed task and 1.1 GiB of disk spill in total.
 
-**Conclusion.** The rehearsal shows that DP1–DP3 run end to end on Dataproc under Airflow, validated at every step and traceable from the Source manifest to each output. Both profiles produced semantically equivalent results. The Optimised profile was **not faster** in this trial. AQE reduced Gold's shuffle and halved task counts, but at 5 GB coalescing also left cores idle and caching added extra jobs. Choosing a configuration for larger data needs repeated, interleaved trials at that scale. This run does not settle it (§7).
+The fetch failures are a consequence of the Baseline configuration rather than outside noise: they happened while the executors were serving the output of 200-partition shuffles under heavy spill, and they occurred in both 100 GB Baseline runs (this one and the earlier attempt, §6.1.8) and in neither Optimised run. The event log shows the timeout and the recomputation; it does not show why executor 0 stopped answering, so the root cause is not isolated.
+
+![Gold stage 186](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/21_dp2_gold_optimized_stage_186_obt_shuffle_read.png)
+
+*Figure C13. Stage 186 (attempt 0) of the Gold Optimised application, batch `ab-20261213065156-optimized-gold-r261213065158`: the 512-task salted write of `obt_transaction_enriched`. Task duration median 37.16 s, maximum 2.85 min; shuffle read median 24.38 MiB / 616,478 records, maximum 148.38 MiB / 2,156,789 records; disk spill 0 B up to the 75th percentile and 567.92 MiB in the largest task. The event log gives the same quantiles (`gold_write_stages.json`).*
+
+**Write skew before and after salting.** The writer stages of the two transaction-grain Gold tables, from the same event logs:
+
+| Write stage | Tasks | Rows read per task: median / max | Slowest task | Disk spill |
+|---|---:|---|---:|---:|
+| Baseline `fact_transactions` (stage 91) | 128 | 2.46 M / 14.79 M | 338 s | 39.6 GiB |
+| Optimised `fact_transactions` (stage 127) | 512 | 0.62 M / 2.16 M | 69 s | 0 |
+| Baseline `obt_transaction_enriched` (stage 127, attempt 0) | 160 | 2.46 M / 9.86 M | 1,002 s | 41.4 GiB |
+| Optimised `obt_transaction_enriched` (stage 186) | 512 | 0.62 M / 2.16 M | 171 s | 1.1 GiB |
+
+One event date holds about 2.46 million transactions. In the Baseline the median writer task held one date and the largest held six (`fact_transactions`) or four (OBT) whole dates; some tasks held none. With 8 slices per date the largest task held about seven slices, 2.16 million rows. The maximum-to-median ratio fell from 6.0 to 3.5 for `fact_transactions` and from 4.0 to 3.5 for the OBT, and the largest task became 4.6 to 6.8 times smaller. The skew is reduced, not removed: (date, slice) pairs still collide in the 512-way hash, which is why the busiest Optimised writer still reads 3.5 times the median number of rows.
+
+For `fact_transactions` the shorter write did not shorten the table: both profiles took 868 s. The write stage itself went from 518 s to 367 s, so the time moved to the stages before it; the event log does not attribute it further.
+
+**DP3.** The four feature tables took 11 % less time in total (1,368 to 1,218 s in the log: user 443 to 423 s, account 364 to 329 s, device 352 to 285 s, merchant 209 to 181 s). DP3 does not spill in either profile. The shuffle volume is unchanged (166.5 GB), and the Optimised run used 400 instead of 200 tasks for each window shuffle.
+
+![DP3 Baseline stage 8](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/19_dp3_baseline_stage08_shuffle_read_write.png)
+
+*Figure C14. Stage 8 of the DP3 Baseline application (batch `ab-20261213065156-baseline-feat-r261213065159`): 200 tasks, duration median 23.97 s and maximum 34.55 s, shuffle write median 116.01 MiB / 1,860,568 records.*
+
+![DP3 Optimised stage 13](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/20_dp3_optimized_stage13_shuffle_read_write.png)
+
+*Figure C15. Stage 13 of the DP3 Optimised application `app-20261213165939512-0259` (batch `ab-20261213065156-optimized-feat-r261213065159`), the same window shuffle as Figure C14: 400 tasks, duration median 6.83 s and maximum 18.26 s, shuffle write median 57.98 MiB / 930,030 records. Both stages write about 22.6 GiB in total. AQE did not merge these partitions, because 58 MiB is below the 128 MiB advisory size of the next read.*
+
+Twice as many tasks halved the data per task and cut the median task from 24 s to 7 s. Stage time is not reduced in the same proportion, because the stage now needs more waves of tasks on the same 24 to 28 cores.
+
+#### 6.1.4 Cost
+
+The eight transformation batches used 129.78 DCU-hours in the Baseline and 96.48 in the Optimised profile, 25.7 % less; Gold alone accounts for 29.75 of the 33.30 DCU-hours saved. The eight validator batches used 39.87 and 37.34 DCU-hours (`evidence/dataproc_usage.json`).
+
+#### 6.1.5 Correctness
+
+**Per-run validation.** All 260 rules passed for each profile (54 + 60 + 93 + 53, 0 FAIL). The reports carry the same observed value for every one of the 260 rules in both profiles: row counts of all tables, duplicate and orphan counts, SCD2 invariants, the population of every feature table and the four point-in-time recomputations (`evidence/validation_reports/`).
+
+**No row-level comparison.** The read-only comparator [`compare_campaign_outputs.py`](../../ops/gcp/compare_campaign_outputs.py) compares two campaigns table by table on logical keys with a floating-point tolerance. It was run for the 5 GB rehearsal (§6.1.8) but **not** for this campaign: at 100 GB it would need a further batch of several hours, and the owner decided against it. This campaign therefore shows that both profiles pass the same rule set with identical observed values. It does not show that every row and every aggregated value is equal; in particular, float aggregates whose summation order depends on the partitioning (the reason the earlier 100 GB Gold result was not adopted, §6.1.8) were not compared.
+
+#### 6.1.6 Run-to-run variation
+
+The validators ran the same code with the same settings in both campaigns (§6.1.1):
+
+| Validator | Baseline campaign | Optimised campaign | Change |
+|---|---:|---:|---:|
+| Bronze | 657.6 s | 530.4 s | −19.3 % |
+| Silver | 1,488.1 s | 1,482.7 s | −0.4 % |
+| Gold | 1,450.3 s | 1,382.2 s | −4.7 % |
+| Features | 1,092.0 s | 1,034.7 s | −5.3 % |
+
+Identical jobs varied by 0.4 to 19 % between the two campaigns, and all four were faster in the second, Optimised, half of the day. Against this:
+
+- The Gold difference (−36.4 %) is far larger than any validator difference, and the mechanisms behind it are visible in the event log: less spill, fewer shuffled bytes, more broadcast joins and no failed stage.
+- The Silver (−7.1 %) and DP3 (−10.8 %) differences are of the same order as the variation and point in the same direction as the validators. They are consistent with less spill (Silver) and smaller tasks (DP3), but one trial cannot separate them from run-to-run effects.
+- The Bronze difference (−3.0 %) is smaller than the variation.
+
+#### 6.1.7 Interpretation
+
+At 100 GB the Optimised profile ran the whole pipeline in 19.7 % less DagRun time and 25.7 % fewer DCU-hours, and both profiles passed the same 260 rules with the same observed values. The gain is concentrated where the Baseline spilled: Gold, and specifically the OBT, whose 200-partition shuffle spilled 76 GiB and whose write lost a stage to fetch timeouts. Raising the shuffle partitions to put the largest shuffle near 100 MB per partition removed most of the spill, and salting the date-partitioned writes bounded the largest writer task. Where the Baseline did not spill (DP1, DP3) the profile changed little.
+
+What the campaign does not establish: a ranking from repeated trials, the effect of each setting on its own (the Optimised Gold run changes AQE, the partition count and the write layout together), and row-level equivalence of the outputs.
+
+#### 6.1.8 Earlier campaigns
+
+Two earlier Baseline and Optimised campaigns used other revisions of the Optimised profile. They are summarised here because they explain the current settings.
+
+**5 GB rehearsal `ab-20261110225456` (2026-11-10/11).** Optimised meant AQE with 200 partitions and a 64 MiB advisory size (Gold 400 partitions). All six DagRuns succeeded, all 260 rules passed in both profiles, and the read-only comparison batch `c1-20261110225456` found all 34 tables `SEMANTIC_EQUIVALENT` within a float tolerance of 1e-12 relative and 1e-9 absolute. The Optimised profile was not faster: application runtime changed by +29.5 % (Bronze), +47.7 % (Silver), +6.7 % (Gold) and +22.8 % (DP3), while the validators also varied by 6 to 54 %. At 5 GB nothing spilled, and coalescing to 64 MiB left 4 of DP3's 8 large shuffle stages with 9 to 23 tasks on 24 cores. Evidence: [`rehearsal-5gb-ab-20261110225456/`](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/README.md).
+
+**Earlier 100 GB attempt (v1 dataset).** Silver with 304 partitions and no AQE was 31.6 % slower than the Baseline; Gold with AQE and 400 partitions was 23.1 % faster, but three float columns differed and the result was not adopted under the exact-equality rule of that campaign. Its Baseline Gold also lost an executor's shuffle output with a `FetchFailedException`. Source: [archived optimisation matrix](../../archive/legacy-docs/docs/edai1/spark/OPTIMIZATION_MATRIX.md).
+
+The current profile follows from both: the partition count is sized from the measured shuffle volume of each stage at 100 GB instead of a fixed 200, the advisory size is 128 MiB so that small shuffles are not merged far below the core count, the DP1 `performance` allocation profile was dropped after it was slower in both earlier runs, and the write layout of the transaction-grain tables is salted.
 
 ### 6.2 Canonical full load (A2)
 
@@ -706,8 +724,8 @@ The P1 streaming campaign wrote two batches of CDC changes into the canonical la
 | Landing version | Committed (UTC) | Changes | Applied to Bronze by |
 |---|---|---|---|
 | v0 | 2026-12-05 13:22:03 | Table created by the landing job | — |
-| v1 | 2026-12-05 14:10:44 | `71f9e60d…` insert (LSN 26,655,256), `f3d4d514…` insert (LSN 26,655,816) | `lh-dp1-inc-20261205-p1a` → Bronze v1 |
-| v2 | 2026-12-05 14:56:38 | `41c95177…` insert (LSN 26,657,176), `71f9e60d…` update to `failed` (LSN 26,658,704) | `lh-dp1-inc-20261206-f0` → Bronze v2 (§6.4) |
+| v1 | 2026-12-05 14:10:44 | `71f9e60d…` insert (LSN 26,655,256), `f3d4d514…` insert (LSN 26,655,816) | `lh-dp1-inc-20261205-p1a` wrote Bronze v1 |
+| v2 | 2026-12-05 14:56:38 | `41c95177…` insert (LSN 26,657,176), `71f9e60d…` update to `failed` (LSN 26,658,704) | `lh-dp1-inc-20261206-f0` wrote Bronze v2 (§6.4) |
 | v3–v11 | up to 2026-12-06 19:47:11 | 9 later changes | **Not applied.** No DP1 run has consumed them |
 
 ![Figure W1](../evidence/edai1/lakehouse/w3-20261208/D01-04_Logging_Flink_Landing_Commit_v1.png)
@@ -737,9 +755,9 @@ The chain `lh-dp{1,2,3}-inc-20261206-f0` ran from the CLI on 2026-12-05 (code la
 
 | Stage | Window (UTC) | Duration | DCU-h | Result |
 |---|---|---|---:|---|
-| `lh-dp1-inc-20261206-f0` | 18:55:11–18:58:41 | 3 min 29 s | 1.037 | Landing v2 → Bronze `transactions` v2 (2 rows) |
+| `lh-dp1-inc-20261206-f0` | 18:55:11–18:58:41 | 3 min 29 s | 1.037 | Landing v2 applied as Bronze `transactions` v2 (2 rows) |
 | `lh-dp2-inc-20261206-f0` | 19:00:00–19:38:14 | 38 min 13 s | 18.91 | 128/128 gates PASS; `changed_bronze_rows: 3`; `obt: '1 dates'`; Silver `transactions` v2; Gold `fact_transactions` v1 |
-| `lh-dp3-inc-20261206-f0` | 19:39:13–19:50:37 | 11 min 24 s | 4.908 | 32/32 gates PASS; `tail_start` 2026-12-05 14:03:51.200264Z; the 4 feature tables → v2 |
+| `lh-dp3-inc-20261206-f0` | 19:39:13–19:50:37 | 11 min 24 s | 4.908 | 32/32 gates PASS; `tail_start` 2026-12-05 14:03:51.200264Z; the 4 feature tables at v2 |
 
 DP2 read Bronze changes from v0 (its last recorded progress) to v2. That is 4 change rows for 3 transactions, resolved by LSN: `71f9e60d…` ends as `failed`. The Silver MERGE updated one row and inserted one; the third transaction had already been merged by the failed `p1b` run. The `fraud_labels.unlabelled_live_transactions` rule observed 3 live transactions without labels.
 
@@ -844,26 +862,33 @@ Before 2026-12-08, `lakehouse_incremental` had never had a DagRun: every canonic
 
 **Campaign** (§6.1).
 
-- One trial per profile, 8 hours apart, with ±50 % run-to-run variation.
-- At 5 GB nothing spills and stages last seconds, so fixed costs dominate: executor start, AQE re-planning and Delta log work.
-- Bronze and Gold change two settings at once, so their effects cannot be separated.
-- The 5 GB run cannot show behaviour at full volume: spill, merchant-window skew, executor loss.
+- **One trial per profile.** The Baseline ran first and the Optimised profile about six hours later. Identical validator jobs varied by up to 19 % between the two halves, so the Bronze, Silver and DP3 differences cannot be attributed to the profile from this campaign alone.
+- **No row-level comparison.** The comparator was not run at 100 GB. Both profiles passed the same 260 rules with identical observed values, but equality of every row and of float aggregates was not checked (§6.1.5).
+- **Settings changed together.** The Optimised Silver and Gold runs change AQE, the partition count and the write layout at once, so the share of each in the result is not known.
+- **Runtime patch levels differ.** Baseline Bronze and Optimised Gold ran on Dataproc 2.2.92, the other batches on 2.2.93.
+- **Root cause of the Baseline fetch failures not isolated.** The timeouts recurred in both 100 GB Baseline runs and in no Optimised run, but the event log does not show why executor 0 stopped serving shuffle blocks.
+- **Residual write skew.** The salted layout still leaves the busiest writer task at 3.5 times the median (§6.1.3), and the two Gold aggregates that read the OBT were slower in the Optimised run without a measured cause.
+- **Validator settings follow the current profile.** Validator runtimes are a control within this campaign but are not comparable with the 5 GB rehearsal, whose validators ran under the earlier profile.
+- **Stable lakehouse and campaign use different data.** The incremental evidence of §6.2 to §6.7 was produced on the 5 GB dataset; the incremental path has not been run at 100 GB.
 
 ## 8. Evidence index
 
-**Campaign** (`evidence/` = [`docs/evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/`](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/README.md)).
+**Campaign** (`evidence/` = [`docs/evidence/edai1/spark/canonical-100gb-ab-20261213065156/`](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/README.md)).
 
 | Evidence | Location in `evidence/` |
 |---|---|
-| Handoff and campaign manifests, both profiles | `manifests/<profile>/` |
-| 8 validation reports | `validation_reports/` |
-| Semantic comparison report and batch record | `comparison.json`, `comparison_batch.json` |
+| Handoff and campaign manifests, both profiles (byte copies from GCS) | `manifests/<profile>/` |
+| 8 validation reports (byte copies) | `validation_reports/` |
 | Per-application Spark metrics and pair comparisons | `stage_reports/`, `stage_comparisons/` |
-| AQE plan facts, coalescing, executor start | `derived_metrics.json`, `tools/derive_metrics.py` |
+| AQE plan facts, coalescing, executor start | `derived_metrics.json` |
+| Task statistics of the Gold write stages | `gold_write_stages.json`, `tools/stage_detail.py` |
 | Applied properties, Dataproc usage, Airflow durations | `dataproc_usage.json`, `airflow_dagruns.json` |
-| Spark event logs (stored in GCS) | `EVENT_LOGS.sha256` |
-| 21 screenshots with purpose, identity and SHA-256 | [`screenshots/MANIFEST.md`](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/screenshots/MANIFEST.md) |
+| Sanitized excerpts of the six transformation task logs | `log_excerpts/` |
+| Spark event logs (stored in GCS, not in the repository) | `EVENT_LOGS.sha256` |
+| 31 screenshots with purpose, identity and SHA-256 | [`screenshots/MANIFEST.md`](../evidence/edai1/spark/canonical-100gb-ab-20261213065156/screenshots/MANIFEST.md) |
 | Checksums of every file | `SHA256SUMS` |
+
+The earlier 5 GB campaign, including its semantic comparison report, is in [`rehearsal-5gb-ab-20261110225456/`](../evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/README.md).
 
 **Stable lakehouse** (`w3/` = [`docs/evidence/edai1/lakehouse/w3-20261208/`](../evidence/edai1/lakehouse/w3-20261208/SHA256SUMS)). Every file is listed with its SHA-256 in `SHA256SUMS`.
 
