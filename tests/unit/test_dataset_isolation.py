@@ -199,11 +199,10 @@ if __name__ == "__main__":
 
 
 class CanonicalV2Tests(unittest.TestCase):
-    def test_v2_is_publishable_in_the_canonical_bucket_only(self):
-        from data_platform.config.dataset_identity import require_publishable_dataset
-        identity = require_publishable_dataset(CANONICAL_100GB_V2, CANONICAL_DATA_BUCKET)
+    def test_v2_is_published_and_no_longer_publishable(self):
+        from data_platform.config.dataset_identity import APPROVED_DATASETS, require_publishable_dataset
+        identity = APPROVED_DATASETS[CANONICAL_100GB_V2]
         self.assertEqual((3721, 7001, True), (identity.source_shard_count, identity.global_seed, identity.merchant_history))
-        with self.assertRaises(ValueError):
-            require_publishable_dataset(CANONICAL_100GB, CANONICAL_DATA_BUCKET)
-        with self.assertRaises(ValueError):
-            require_publishable_dataset(CANONICAL_100GB_V2, REHEARSAL_DATA_BUCKET)
+        for dataset in (CANONICAL_100GB, CANONICAL_100GB_V2):
+            with self.assertRaises(ValueError):
+                require_publishable_dataset(dataset, CANONICAL_DATA_BUCKET)

@@ -32,7 +32,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from data_platform.config.dataset_identity import REHEARSAL_5GB, require_approved_dataset, resolve_storage_context
+from data_platform.config.dataset_identity import CANONICAL_100GB_V2, REHEARSAL_5GB, require_approved_dataset, resolve_storage_context
 from data_platform.config.spark_profiles import SPARK_PROFILES, validate_benchmark_id
 from data_platform.generation.src.sharded.storage import ObjectStoreError
 from ops.gcp import campaign_task
@@ -51,6 +51,7 @@ REQUIRED_BRANCH = "main"
 # Published and verified Source manifests (docs/runbooks/edai1/cloud/edai1_campaign_runbook.md).
 KNOWN_SOURCE_MANIFESTS = {
     REHEARSAL_5GB: "ac2dfb0eac16e173261b3c3f65e83a03d388528538daefd9ec669bef7123eb80",
+    CANONICAL_100GB_V2: "5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b",
 }
 # Benchmarks that must never be reused: troubleshooting evidence and the interrupted
 # 2026-11-11 integrated-campaign attempt (abandoned; its run IDs are never reused).

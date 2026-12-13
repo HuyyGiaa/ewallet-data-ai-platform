@@ -20,8 +20,9 @@ dataset carries it.
 
 * ``canonical-100gb-v2``: the final 100 GB campaign dataset (owner decision
   2026-12-12), generated with the merchant_history extension into the canonical
-  data bucket under its own source prefix. It stays publishable until its
-  publication is verified; then ``publishable`` is turned off in a reviewed change.
+  data bucket under its own source prefix. Published and verified on
+  2026-12-13 (source gate PASS, manifest sha256 5bf0b66c…), so it is no
+  longer publishable: the published source is immutable.
 
 Adding a version is a reviewed code change, not a runtime parameter.
 """
@@ -74,7 +75,6 @@ APPROVED_DATASETS: dict[str, DatasetIdentity] = {
         global_seed=7001,
         source_shard_count=3721,
         size_tolerance_ratio=0.05,
-        publishable=True,
     ),
     REHEARSAL_5GB: DatasetIdentity(
         REHEARSAL_5GB, "rehearsal", 5_000_000_000, frozenset({CANONICAL_DATA_BUCKET}),
