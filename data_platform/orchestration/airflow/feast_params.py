@@ -21,8 +21,10 @@ _INSTANT = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d
 FEAST_PARAM_SCHEMAS: dict[str, dict[str, Any]] = {
     "mode": {"default": "dry_run", "type": "string", "enum": ["dry_run", "execute"]},
     "approval": {"default": "", "type": "string", "pattern": r"^(?:approve-[0-9a-f]{12})?(?![\s\S])"},
-    "data_bucket": {"default": "ewallet-data-ai-platform-hg26-data", "type": "string"},
-    "dataset_version": {"default": "canonical-100gb-v1", "type": "string", "pattern": _ID},
+    # Defaults name the only dataset an Online Store binding admits (rehearsal-5gb-v1,
+    # the canonical 5 GB data) in its own bucket; the retired 100 GB data is deleted.
+    "data_bucket": {"default": "ewallet-data-ai-platform-hg26-rehearsal-5gb-data", "type": "string"},
+    "dataset_version": {"default": "rehearsal-5gb-v1", "type": "string", "pattern": _ID},
     "feature_run_id": {"default": "REQUIRED-feature-run-id", "type": "string", "pattern": _ID},
     "feast_snapshot_id": {"default": "REQUIRED-feast-snapshot-id", "type": "string", "pattern": _ID},
     "online_registry_id": {"default": "REQUIRED-online-registry-id", "type": "string", "pattern": _ID},

@@ -88,6 +88,19 @@ class FeastParamsTest(unittest.TestCase):
             FEAST_PARAM_SCHEMAS["feast_redis_secret"]["default"],
         )
 
+    def test_defaults_name_the_production_dataset_and_still_fail_closed(self):
+        from ai_platform.features.feast.materialization_plan import PRODUCTION_DATASET, WindowError
+        from data_platform.config.dataset_identity import resolve_storage_context
+        from ops.mlops.feast_incremental import StageError, context_from_environment
+
+        defaults = {name: schema["default"] for name, schema in FEAST_PARAM_SCHEMAS.items()}
+        self.assertEqual(PRODUCTION_DATASET, defaults["dataset_version"])
+        self.assertEqual(resolve_storage_context(PRODUCTION_DATASET).data_bucket, defaults["data_bucket"])
+        environment = {env: str(defaults[name]) for name, env in FEAST_PARAM_ENV.items()}
+        environment.update(C1_EXECUTION_POLICY="verification", C1_RUN_ID="defaults", C1_EVIDENCE_ROOT="/nonexistent")
+        with self.assertRaises((WindowError, StageError, ValueError)):
+            context_from_environment(environment)
+
     def test_identifier_patterns_reject_shell_text(self):
         pattern = FEAST_PARAM_SCHEMAS["feature_run_id"]["pattern"]
         self.assertIsNotNone(re.search(pattern, "ab-1-optimized-feat-r1"))
