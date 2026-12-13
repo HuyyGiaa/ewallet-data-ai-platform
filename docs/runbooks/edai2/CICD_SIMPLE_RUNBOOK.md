@@ -92,7 +92,23 @@ scripts/ci/streaming_release.sh stop --label sleep-$(date -u +%Y%m%d)
 scripts/ci/streaming_release.sh resume gs://…/features/savepoint-… gs://…/cdc-landing/savepoint-…
 # after wake: the MCP servers back to the replicas of their Helm release
 kubectl --context $CTX -n ewallet-mcp scale deploy feature-rag-mcp drift-mcp --replicas=2
+# after wake: the Coordinator autoscaler un-paused (it sleeps with paused-replicas=0)
+kubectl --context $CTX -n ewallet-agents annotate scaledobject fraud-coordinator autoscaling.keda.sh/paused-replicas-
 ```
+
+**Capacity on 6 nodes.** With Langfuse, Vault and ESO added, 6 `cpu-pool` nodes hold everything except
+DataHub *and* vLLM together. DataHub serves only the RAG release (lineage publish + read-back), so keep it
+at 0 and start it just before a RAG run:
+
+```bash
+kubectl --context $CTX -n ewallet-datahub scale deploy,sts --all --replicas=0   # Agents/Coordinator/Streaming runs
+kubectl --context $CTX -n ewallet-datahub scale deploy,sts --all --replicas=1   # before a RAG run
+```
+
+vLLM (`vllm-primary`, 2 CPU / 6 GiB request) runs only on a node labelled `ewallet.io/g3-llm=true`; if it
+stays Pending, label the node with the most free CPU (`kubectl describe nodes | grep -A3 Allocated`):
+`kubectl --context $CTX label node <node> ewallet.io/g3-llm=true`. Its startup probe sends one real
+request, so it is Ready about 5 minutes after it is scheduled.
 
 ## 3. What a failed release leaves
 
