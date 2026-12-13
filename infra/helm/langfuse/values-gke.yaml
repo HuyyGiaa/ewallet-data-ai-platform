@@ -1,0 +1,98 @@
+# Langfuse on GKE: Prompt Management for the Coordinator's system prompt (rubric row 35).
+# Official chart langfuse/langfuse 2.4.0 (app 4.94.0), release "langfuse" in namespace "langfuse",
+# installed by scripts/langfuse/langfuse.sh. Smallest working shape: one replica of everything,
+# no ingress (the owner opens the UI with a port-forward, Jenkins reads prompts the same way).
+#
+# Every credential comes from Vault through ESO (Secret langfuse-vault,
+# infra/kubernetes/external-secrets/langfuse.yaml); the chart generates none. ClickHouse is the
+# single-pod StatefulSet of infra/kubernetes/langfuse/clickhouse.yaml instead of the chart's
+# ClickHouse operator (one fewer cluster-wide component). Postgres and Valkey are the chart's bundled
+# sub-charts. Event and media uploads go to the GCS bucket ewallet-data-ai-platform-hg26-langfuse
+# through Workload Identity (GSA ewallet-langfuse, created by scripts/langfuse/langfuse.sh gcp): no
+# storage credential exists at all, and no SeaweedFS (its sub-chart needs a cluster-wide Pod role).
+langfuse:
+  features:
+    telemetryEnabled: false
+    signUpDisabled: true          # the only user is created from Vault (LANGFUSE_INIT_*)
+  salt:
+    secretKeyRef: {name: langfuse-vault, key: salt}
+  encryptionKey:
+    secretKeyRef: {name: langfuse-vault, key: encryption-key}
+  nextauth:
+    url: http://localhost:3000    # the UI is reached through kubectl port-forward
+    secret:
+      secretKeyRef: {name: langfuse-vault, key: nextauth-secret}
+  # Headless initialisation: organisation, project "ewallet", its API key pair and one admin user,
+  # all from Vault, so Jenkins and the owner use credentials that were never typed into a UI.
+  additionalEnv:
+    - {name: LANGFUSE_INIT_ORG_ID, value: ewallet}
+    - {name: LANGFUSE_INIT_ORG_NAME, value: E-wallet}
+    - {name: LANGFUSE_INIT_PROJECT_ID, value: ewallet}
+    - {name: LANGFUSE_INIT_PROJECT_NAME, value: ewallet}
+    - name: LANGFUSE_INIT_PROJECT_PUBLIC_KEY
+      valueFrom: {secretKeyRef: {name: langfuse-vault, key: public-key}}
+    - name: LANGFUSE_INIT_PROJECT_SECRET_KEY
+      valueFrom: {secretKeyRef: {name: langfuse-vault, key: secret-key}}
+    - {name: LANGFUSE_INIT_USER_EMAIL, value: admin@ewallet.local}
+    - {name: LANGFUSE_INIT_USER_NAME, value: admin}
+    - name: LANGFUSE_INIT_USER_PASSWORD
+      valueFrom: {secretKeyRef: {name: langfuse-vault, key: admin-password}}
+  serviceAccount:
+    annotations:
+      iam.gke.io/gcp-service-account: ewallet-langfuse@ewallet-data-ai-platform-hg26.iam.gserviceaccount.com
+  image:
+    pullPolicy: IfNotPresent
+  web:
+    image: {tag: "4.94.0"}
+    resources:
+      requests: {cpu: 200m, memory: 768Mi}
+      limits: {memory: 1536Mi}
+  worker:
+    image: {tag: "4.94.0"}
+    resources:
+      requests: {cpu: 100m, memory: 512Mi}
+      limits: {memory: 1Gi}
+
+postgresql:
+  deploy: true
+  auth:
+    username: langfuse
+    database: langfuse
+    existingSecret: langfuse-vault
+    secretKeys: {userPasswordKey: USERDB_PASSWORD, adminPasswordKey: POSTGRES_PASSWORD}
+  settings:
+    existingSecret: langfuse-vault
+  userDatabase:
+    existingSecret: langfuse-vault
+  storage:
+    requestedSize: 8Gi
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 512Mi}
+
+redis:
+  deploy: true
+  auth:
+    existingSecret: langfuse-vault
+    existingSecretPasswordKey: default
+    usersExistingSecret: langfuse-vault
+  dataStorage:
+    requestedSize: 2Gi
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
+clickhouse:
+  deploy: false
+  host: langfuse-clickhouse.langfuse.svc.cluster.local
+  auth:
+    username: default
+    existingSecret: langfuse-vault
+    existingSecretKey: clickhouse-password
+  cluster:
+    enabled: false                # single ClickHouse pod: no ON CLUSTER DDL
+
+s3:
+  deploy: false
+  storageProvider: gcs
+  bucket: ewallet-data-ai-platform-hg26-langfuse

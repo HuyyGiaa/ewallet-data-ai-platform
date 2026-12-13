@@ -29,7 +29,8 @@ ROOT = Path(__file__).resolve().parents[2]
 VAULT = ROOT / "infra/kubernetes/vault"
 ESO = ROOT / "infra/kubernetes/external-secrets"
 BOOTSTRAP = json.loads((VAULT / "bootstrap.json").read_text(encoding="utf-8"))
-CONSUMERS = {"ml-platform": ESO / "ml-platform.yaml", "ewallet-agents": ESO / "ewallet-agents.yaml"}
+CONSUMERS = {"ml-platform": ESO / "ml-platform.yaml", "ewallet-agents": ESO / "ewallet-agents.yaml",
+             "ewallet-ci": ESO / "langfuse.yaml", "langfuse": ESO / "langfuse.yaml"}
 SELF_TOKEN_PATHS = {"auth/token/lookup-self", "auth/token/revoke-self"}
 PREFIXES = ("ewallet/data/ml-platform/", "ewallet/data/agent-platform/")
 ESO_CHART = Path(os.environ.get("ESO_CHART", Path.home() / "ewallet-evidence/vault/charts/external-secrets-2.14.0.tgz"))
@@ -53,7 +54,7 @@ def grants(policy: str) -> dict[str, list[str]]:
 
 
 def external_secrets() -> list[dict]:
-    return [doc for path in CONSUMERS.values() for doc in docs(path) if doc["kind"] == "ExternalSecret"]
+    return [doc for path in sorted(set(CONSUMERS.values())) for doc in docs(path) if doc["kind"] == "ExternalSecret"]
 
 
 STORE = one(ESO / "cluster-secret-store.yaml", "ClusterSecretStore")
@@ -81,9 +82,9 @@ def test_cluster_store_authenticates_as_the_dedicated_reader_over_verified_https
 
 
 def test_store_is_limited_to_an_exact_namespace_list():
-    assert STORE["spec"]["conditions"] == [{"namespaces": ["ml-platform", "ewallet-agents"]}]   # exact names, no selector or regex
+    assert STORE["spec"]["conditions"] == [{"namespaces": ["ml-platform", "ewallet-agents", "ewallet-ci", "langfuse"]}]   # exact names, no selector or regex
     allowed = STORE["spec"]["conditions"][0]["namespaces"]
-    for excluded in ("ewallet-sandbox", "ewallet-ci", "ewallet-ingress", "ewallet-mcp", "external-secrets", "ewallet-vault"):
+    for excluded in ("ewallet-sandbox", "ewallet-ingress", "ewallet-mcp", "external-secrets", "ewallet-vault"):
         assert excluded not in allowed
     assert sorted(allowed) == sorted(CONSUMERS)           # every allowed namespace has a reviewed consumer file, and no more
 
@@ -104,8 +105,12 @@ def test_one_vault_record_per_credential_inside_the_reader_prefixes():
         for item in es["spec"]["data"]:
             keys.setdefault(item["remoteRef"]["key"], set()).add(es["metadata"]["namespace"])
             assert f"{BOOTSTRAP['kv_mount']}/data/{item['remoteRef']['key']}".startswith(PREFIXES)
+    langfuse = {f"agent-platform/langfuse-{name}": {"langfuse"} for name in (
+        "postgres-password", "redis-password", "clickhouse-password", "salt", "encryption-key",
+        "nextauth-secret", "admin-password")}
+    langfuse.update({f"agent-platform/langfuse-{name}": {"langfuse", "ewallet-ci"} for name in ("public-key", "secret-key")})
     assert keys == {"ml-platform/feast-online-redis": {"ml-platform"}, "agent-platform/vllm-api-key": {"ewallet-agents"},
-                    "agent-platform/agentgateway-client-key": {"ewallet-agents"}}
+                    "agent-platform/agentgateway-client-key": {"ewallet-agents"}, **langfuse}
 
 
 def test_v1_per_namespace_and_direct_loader_roles_are_retired():
@@ -171,7 +176,7 @@ def test_store_external_secrets_and_negative_template_match_the_pinned_crd_schem
             assert obj["apiVersion"] == "external-secrets.io/v1"
             jsonschema.validate(obj, crds[obj["kind"]])
             checked += 1
-    assert checked == 12 and {"ClusterSecretStore", "SecretStore", "ExternalSecret"} <= set(crds)
+    assert checked == 14 and {"ClusterSecretStore", "SecretStore", "ExternalSecret"} <= set(crds)
 
 
 def test_no_rbac_or_workload_uses_the_reader_identity():

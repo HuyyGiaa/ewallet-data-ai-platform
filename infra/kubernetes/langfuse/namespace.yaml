@@ -1,0 +1,47 @@
+# Namespace of the Langfuse stack (infra/helm/langfuse/values-gke.yaml). Baseline Pod Security: the
+# bundled Postgres image starts as root before it drops to the postgres user.
+# Traffic: only pods of this namespace talk to each other; nobody else calls Langfuse in the cluster
+# (the owner and Jenkins use kubectl port-forward). Egress: DNS, the GKE metadata server (Workload
+# Identity token for GCS) and HTTPS (GCS).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: langfuse
+  labels:
+    app.kubernetes.io/part-of: ewallet-platform
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: langfuse-default
+  namespace: langfuse
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    - to:
+        - ipBlock: {cidr: 169.254.169.254/32}
+      ports:
+        - {port: 80, protocol: TCP}
+    - to:
+        - ipBlock: {cidr: 169.254.169.252/32}
+      ports:
+        - {port: 988, protocol: TCP}
+    - to:
+        - ipBlock: {cidr: 0.0.0.0/0}
+      ports:
+        - {port: 443, protocol: TCP}

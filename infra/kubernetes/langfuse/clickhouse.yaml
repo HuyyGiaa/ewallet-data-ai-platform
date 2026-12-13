@@ -1,0 +1,69 @@
+# Single-pod ClickHouse for Langfuse (traces, observations, scores). Replaces the chart's ClickHouse
+# operator: Langfuse runs with CLICKHOUSE_CLUSTER_ENABLED=false against one server. The password of
+# the "default" user comes from Vault (Secret langfuse-vault, key clickhouse-password).
+# Image tag = the one the Langfuse chart 2.4.0 recommends.
+apiVersion: v1
+kind: Service
+metadata:
+  name: langfuse-clickhouse
+  namespace: langfuse
+  labels: {app.kubernetes.io/name: langfuse-clickhouse, app.kubernetes.io/part-of: ewallet-platform}
+spec:
+  selector: {app.kubernetes.io/name: langfuse-clickhouse}
+  ports:
+    - {name: http, port: 8123, targetPort: http}
+    - {name: native, port: 9000, targetPort: native}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: langfuse-clickhouse
+  namespace: langfuse
+  labels: {app.kubernetes.io/name: langfuse-clickhouse, app.kubernetes.io/part-of: ewallet-platform}
+spec:
+  serviceName: langfuse-clickhouse
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: langfuse-clickhouse}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: langfuse-clickhouse}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: clickhouse
+          image: docker.io/clickhouse/clickhouse-server:26.8.36.3
+          env:
+            - {name: CLICKHOUSE_USER, value: default}
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom: {secretKeyRef: {name: langfuse-vault, key: clickhouse-password}}
+            - {name: CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT, value: "1"}
+          ports:
+            - {name: http, containerPort: 8123}
+            - {name: native, containerPort: 9000}
+          readinessProbe:
+            httpGet: {path: /ping, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /ping, port: http}
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {memory: 2Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/clickhouse}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 10Gi}}

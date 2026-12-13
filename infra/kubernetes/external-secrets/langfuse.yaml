@@ -1,0 +1,72 @@
+# Vault -> ESO -> Kubernetes Secrets for Langfuse (Prompt Management of the Coordinator) and for the
+# Jenkins jobs that read prompts from it, through ClusterSecretStore ewallet-vault.
+#
+# Every Langfuse credential is one Vault record under agent-platform/langfuse-*, property "value"
+# (written once by scripts/vault/seed_langfuse.sh; values never pass through Git or a command line):
+#   langfuse-postgres-password  langfuse-redis-password  langfuse-clickhouse-password
+#   langfuse-salt  langfuse-encryption-key  langfuse-nextauth-secret
+#   langfuse-admin-password     (first Langfuse user, LANGFUSE_INIT_USER_PASSWORD)
+#   langfuse-public-key  langfuse-secret-key   (API key pair of project "ewallet", LANGFUSE_INIT_PROJECT_*)
+#
+# langfuse-vault (namespace langfuse) feeds the Helm chart (infra/helm/langfuse/values-gke.yaml) and the
+# ClickHouse StatefulSet (infra/kubernetes/langfuse/clickhouse.yaml). Literal user names are added by
+# the template; the chart creates no credential of its own (GCS uses Workload Identity, no key).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: langfuse
+  namespace: langfuse
+  labels: {app.kubernetes.io/part-of: ewallet-platform}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: ewallet-vault}
+  target:
+    name: langfuse-vault
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      engineVersion: v2
+      mergePolicy: Merge
+      data:
+        POSTGRES_USER: postgres
+        POSTGRES_DB: langfuse
+        USERDB_USER: langfuse
+  data:
+    - secretKey: POSTGRES_PASSWORD
+      remoteRef: {key: agent-platform/langfuse-postgres-password, property: value}
+    - secretKey: USERDB_PASSWORD
+      remoteRef: {key: agent-platform/langfuse-postgres-password, property: value}
+    - secretKey: default
+      remoteRef: {key: agent-platform/langfuse-redis-password, property: value}
+    - secretKey: clickhouse-password
+      remoteRef: {key: agent-platform/langfuse-clickhouse-password, property: value}
+    - secretKey: salt
+      remoteRef: {key: agent-platform/langfuse-salt, property: value}
+    - secretKey: encryption-key
+      remoteRef: {key: agent-platform/langfuse-encryption-key, property: value}
+    - secretKey: nextauth-secret
+      remoteRef: {key: agent-platform/langfuse-nextauth-secret, property: value}
+    - secretKey: admin-password
+      remoteRef: {key: agent-platform/langfuse-admin-password, property: value}
+    - secretKey: public-key
+      remoteRef: {key: agent-platform/langfuse-public-key, property: value}
+    - secretKey: secret-key
+      remoteRef: {key: agent-platform/langfuse-secret-key, property: value}
+---
+# Jenkins (namespace ewallet-ci) reads prompts with the project's API key pair only. The controller
+# mounts langfuse-api-vault read-only at /var/run/ewallet-ci/langfuse (infra/kubernetes/jenkins/jenkins.yaml).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: langfuse-api
+  namespace: ewallet-ci
+  labels: {app.kubernetes.io/part-of: ewallet-platform}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: ewallet-vault}
+  target: {name: langfuse-api-vault, creationPolicy: Owner, deletionPolicy: Retain}
+  data:
+    - secretKey: public-key
+      remoteRef: {key: agent-platform/langfuse-public-key, property: value}
+    - secretKey: secret-key
+      remoteRef: {key: agent-platform/langfuse-secret-key, property: value}
