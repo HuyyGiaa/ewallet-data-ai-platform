@@ -61,7 +61,7 @@ release() {
   mkdir -p "${EVIDENCE}"
 
   local prev_rev name; declare -A PREV=() PATCHED=()
-  prev_rev=$(helm -n "${MCP_NS}" history "${RELEASE}" --max 1 -o json | python3 -c 'import json,sys; print(json.load(sys.stdin)[-1]["revision"])')
+  prev_rev=$(helm -n "${MCP_NS}" history "${RELEASE}" --max 20 -o json | python3 -c 'import json,sys; print([r for r in json.load(sys.stdin) if r["status"] in ("deployed","superseded")][-1]["revision"])')   # last good revision, never a failed one
   for name in "${AGENTS[@]}"; do PREV[$name]=$(agent_image "${name}"); done
   log "previous: ${RELEASE} revision ${prev_rev}; ${AGENTS[0]} ${PREV[${AGENTS[0]}]##*@}; ${AGENTS[1]} ${PREV[${AGENTS[1]}]##*@}"
 
@@ -71,7 +71,7 @@ release() {
       [[ "$(agent_image "${name}")" == "${PREV[$name]}" ]] && continue
       set_agent_image "${name}" "${agent}" "${PREV[$name]}" || { failed=1; log "ROLLBACK_FAILED ${name}"; }
     done
-    helm rollback "${RELEASE}" "${prev_rev}" -n "${MCP_NS}" --wait --timeout 10m > "${EVIDENCE}/helm-rollback.txt" 2>&1 \
+    helm rollback "${RELEASE}" "${prev_rev}" -n "${MCP_NS}" --history-max 0 --wait --timeout 10m > "${EVIDENCE}/helm-rollback.txt" 2>&1 \
       || { failed=1; log "ROLLBACK_FAILED helm (see helm-rollback.txt)"; }
     (( failed == 0 )) && die "$1; ROLLED_BACK (MCP revision ${prev_rev}, previous Specialist images)"
     die "$1; ROLLBACK_FAILED: operator action needed"
@@ -79,7 +79,8 @@ release() {
 
   helm upgrade "${RELEASE}" "${ROOT}/infra/helm/llm-agent-platform" -n "${MCP_NS}" --reuse-values \
     -f "${ROOT}/infra/helm/llm-agent-platform/rag-v2/mcp.yaml" --set "mcpServices.image=${mcp}" \
-    --set "mcpServices.identity.gitSha=${SHA}" --wait --timeout 10m > "${EVIDENCE}/helm-upgrade.txt" 2>&1 \
+    --set "mcpServices.identity.imageDigest=${mcp#*@}" \
+    --set "mcpServices.identity.gitSha=${SHA}" --history-max 0 --wait --timeout 10m > "${EVIDENCE}/helm-upgrade.txt" 2>&1 \
     || rollback "MCP helm upgrade failed (see helm-upgrade.txt)"
   log "MCP_DEPLOYED ${mcp##*@}"
   for name in "${AGENTS[@]}"; do

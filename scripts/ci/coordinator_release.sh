@@ -91,13 +91,13 @@ release() {
   mkdir -p "${EVIDENCE}"
   local version sha prev_rev
   read -r version sha < <(python3 -c 'import json,sys; m=json.loads(json.load(open(sys.argv[1]))["data"]["prompt.json"]); print(m["agent"]+"/"+m["version"], m["sha256"])' "${cmfile}")
-  prev_rev=$(helm -n "${RELEASE_NS}" history "${RELEASE}" --max 1 -o json | python3 -c 'import json,sys; print(json.load(sys.stdin)[-1]["revision"])')
+  prev_rev=$(helm -n "${RELEASE_NS}" history "${RELEASE}" --max 20 -o json | python3 -c 'import json,sys; print([r for r in json.load(sys.stdin) if r["status"] in ("deployed","superseded")][-1]["revision"])')   # last good revision, never a failed one
   kubectl -n "${NS}" get configmap "${CM}" -o json > "${EVIDENCE}/previous-configmap.json" 2>/dev/null || rm -f "${EVIDENCE}/previous-configmap.json"
   log "previous: ${RELEASE} revision ${prev_rev}; new: image ${image##*@}, prompt ${version} ${sha:0:12}"
 
   rollback() {
     local failed=0
-    helm rollback "${RELEASE}" "${prev_rev}" -n "${RELEASE_NS}" --wait --timeout 10m > "${EVIDENCE}/helm-rollback.txt" 2>&1 || failed=1
+    helm rollback "${RELEASE}" "${prev_rev}" -n "${RELEASE_NS}" --history-max 0 --wait --timeout 10m > "${EVIDENCE}/helm-rollback.txt" 2>&1 || failed=1
     if [[ -f "${EVIDENCE}/previous-configmap.json" ]]; then   # the prompt the restored pods were pinned to
       python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); m=d["metadata"]; [m.pop(k,None) for k in ("resourceVersion","uid","creationTimestamp","managedFields")]; print(json.dumps(d))' \
         "${EVIDENCE}/previous-configmap.json" | kubectl apply -f - >/dev/null || failed=1
@@ -113,7 +113,7 @@ release() {
     --set "${VALUES}.naturalLanguageIntake.managedPrompt.enabled=true" \
     --set "${VALUES}.naturalLanguageIntake.managedPrompt.version=${version}" \
     --set "${VALUES}.naturalLanguageIntake.managedPrompt.sha256=${sha}" \
-    --wait --timeout 10m > "${EVIDENCE}/helm-upgrade.txt" 2>&1 || rollback "helm upgrade failed (see helm-upgrade.txt)"
+    --history-max 0 --wait --timeout 10m > "${EVIDENCE}/helm-upgrade.txt" 2>&1 || rollback "helm upgrade failed (see helm-upgrade.txt)"
   kubectl -n "${NS}" rollout status deployment/fraud-coordinator --timeout=10m || rollback "Coordinator did not roll out"
   log "DEPLOYED image ${image##*@} prompt ${version}"
   smoke "${EVIDENCE}" || rollback "natural-language smoke failed (see smoke-verdict.json)"

@@ -29,8 +29,12 @@ gcp() {
   gcloud iam service-accounts describe "${GSA}" --project "${PROJECT}" >/dev/null 2>&1 \
     || gcloud iam service-accounts create ewallet-langfuse --project "${PROJECT}" \
          --display-name "Langfuse uploads (GKE langfuse/langfuse)"
-  gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" --member "serviceAccount:${GSA}" \
-    --role roles/storage.objectAdmin >/dev/null
+  local i   # a just-created GSA takes a few seconds to become visible to IAM ("does not exist")
+  for i in 1 2 3 4 5 6; do
+    gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" --member "serviceAccount:${GSA}" \
+      --role roles/storage.objectAdmin >/dev/null 2>&1 && break
+    (( i < 6 )) || die "bucket binding for ${GSA} failed"; sleep 10
+  done
   gcloud iam service-accounts add-iam-policy-binding "${GSA}" --project "${PROJECT}" \
     --member "serviceAccount:${PROJECT}.svc.id.goog[${NS}/langfuse]" --role roles/iam.workloadIdentityUser >/dev/null
   log "GCP_READY bucket gs://${BUCKET}, ${GSA} (objectAdmin on the bucket only, Workload Identity ${NS}/langfuse)"
