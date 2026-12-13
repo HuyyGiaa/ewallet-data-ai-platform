@@ -126,8 +126,151 @@ Manual recovery:
   the previous image (`kubectl -n ml-platform set image …`, then `flink run -s <savepoint>` in the JobManager).
 * Agents: `helm -n ewallet-mcp rollback llm-agent-mcp <revision>`; `kubectl -n ewallet-sandbox patch sandboxagent …`.
 * Coordinator: `helm -n default rollback llm-agent <revision>`; re-apply `release/previous-configmap.json`.
+* Coordinator, prompt release rolled back: the pods are on the previous prompt again, but Langfuse still labels
+  the new version `production`, so the 15-minute check retries it. Move the label back to the previous version
+  in the Langfuse UI (or fix the prompt and save a new `production` version).
 The previous revision and images are always the first `previous:` line of the release log.
 
-## 4. Evidence for the report
+## 4. Owner run and evidence (rows 34, 35, 36)
 
-See section 5 (filled after the first GKE run): screenshots and files per part.
+One run per part, each started the way the job is used every day: a push to `main` (plus, for the
+Coordinator, a prompt-only change in Langfuse). Nothing is clicked in Jenkins. Screenshots go to
+`~/ewallet-evidence/cicd/simple-$(date -u +%Y%m%d)/` first; which of them enter `docs/` is decided in the
+docs rewrite. First proven run: streaming #2, agents #2, coordinator #10 (2026-12-14, `main` 49fde8e7).
+
+### 4.0 Before the run
+
+```bash
+kubectl --context $CTX get nodes                                         # 6 Ready
+kubectl --context $CTX -n ewallet-datahub get deploy,sts                 # all 0 (RAG not in this run)
+kubectl --context $CTX -n ewallet-agents get deploy vllm-primary fraud-coordinator a2a-gateway   # 1/1, 2/2, 1/1
+kubectl --context $CTX -n ewallet-mcp get deploy                         # feature-rag-mcp 2/2, drift-mcp 2/2
+kubectl --context $CTX -n langfuse get pods                              # 5 Running
+kubectl --context $CTX get externalsecret -A                             # 2 × SecretSynced
+```
+
+Keep three port-forwards open in their own terminals during the run:
+
+```bash
+kubectl --context $CTX -n ewallet-ci port-forward svc/jenkins 8080:8080              # http://127.0.0.1:8080
+kubectl --context $CTX -n ml-platform port-forward svc/streaming-flink-jobmanager 8081:8081   # http://127.0.0.1:8081
+kubectl --context $CTX -n langfuse port-forward svc/langfuse-web 3000:3000           # http://127.0.0.1:3000
+```
+
+Logins (values never pasted anywhere):
+* Jenkins: `kubectl --context $CTX -n ewallet-ci get secret jenkins-admin -o jsonpath='{.data.username}' | base64 -d`, same for `password`.
+* Langfuse: user `admin@ewallet.local`, password
+  `kubectl --context $CTX -n langfuse get secret langfuse-vault -o jsonpath='{.data.admin-password}' | base64 -d`
+  (the ESO copy of Vault record `agent-platform/langfuse-admin-password`).
+
+Jenkins has one executor: jobs triggered by the same push run one after another (Streaming ≈ 20–30 min,
+Agents ≈ 10 min, Coordinator ≈ 6 min).
+
+### 4.1 Row 36 — Streaming (`edai2-streaming`)
+
+**Trigger.** One commit touching only the streaming paths, e.g. a comment line in
+`data_platform/streaming/flink/job.py`, pushed to `main`.
+
+**Watch.** The build starts within 2 minutes (*Started by an SCM change*). Stages: Checkout + change
+detection → Test → Cloud Build → Deploy + verify. The console must end with:
+
+```
+STREAMING_RELEASE WRITER_VERIFIED sha256:…
+STREAMING_RELEASE stopped ewallet-feature-state savepoint gs://…/release-<sha12>/features/savepoint-…
+STREAMING_RELEASE stopped ewallet-cdc-landing savepoint gs://…/release-<sha12>/cdc-landing/savepoint-…
+STREAMING_RELEASE FLINK_VERIFIED sha256:… jobs features=<id> cdc-landing=<id>
+STREAMING_RELEASE RELEASE_VERIFIED <sha12> writer sha256:… flink sha256:…
+```
+
+| # | Screenshot | Shows |
+|---|---|---|
+| S1 | Jenkins `edai2-streaming` build page: *Started by an SCM change*, commit, all stages green | push → auto CI/CD, no manual step |
+| S2 | Console: the `Ran … OK` test lines and the Cloud Build JSON (`digest_ref`, `registry_readback: VERIFIED`) | test + build by digest |
+| S3 | Console: the five `STREAMING_RELEASE` lines above | deploy, savepoint handover, verify |
+| S4 | Flink UI → Running Jobs: `ewallet-feature-state`, `ewallet-cdc-landing` RUNNING | jobs back on the new image |
+| S5 | Flink UI → each job → Checkpoints → Overview: *Restored* = the release savepoint path, ≥ 1 completed | state carried over, not reset |
+| S6 | terminal: the readback below | Writer feeds offline + online store again |
+
+```bash
+kubectl --context $CTX -n ml-platform get deploy feature-writer -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+kubectl --context $CTX -n ml-platform get sts streaming-flink-jobmanager -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+kubectl --context $CTX -n ml-platform exec streaming-redpanda-0 -c redpanda -- rpk group describe ewallet-feature-writer-v1 | head -6
+# both digests = the RELEASE_VERIFIED line; group Stable, MEMBERS 1
+```
+
+### 4.2 Row 34 — MCP servers + Specialists (`edai2-agents`)
+
+**Trigger.** A comment line in `ai_platform/llm_agent/byo_feature_rag_specialist.py`, pushed to `main`.
+
+**Watch.** Console ends with:
+
+```
+AGENTS_RELEASE previous: llm-agent-mcp revision <n>; feature-rag-specialist sha256:…; drift-specialist sha256:…
+AGENTS_RELEASE MCP_DEPLOYED sha256:…
+AGENTS_RELEASE feature-rag-specialist READY sha256:…
+AGENTS_RELEASE drift-specialist READY sha256:…
+SPECIALIST feature-rag-specialist PASS
+SPECIALIST drift-specialist PASS
+AGENTS_RELEASE RELEASE_VERIFIED <sha12> mcp sha256:… specialists sha256:…
+```
+
+| # | Screenshot | Shows |
+|---|---|---|
+| A1 | Jenkins `edai2-agents` build page, all stages green, *Started by an SCM change* | auto CI/CD |
+| A2 | Console: the two pytest summaries and the Cloud Build JSON for `mcp-tools` and `g3-byo-coordinator` | test + build |
+| A3 | Console: the `AGENTS_RELEASE` / `SPECIALIST … PASS` lines | MCP + Specialists deployed and answering over A2A |
+| A4 | Build → *Build Artifacts* → `evidence/agents/<tag>/release/` (the smoke JSON) | pinned known answers |
+| A5 | terminal: the readback below | live = released digests |
+
+```bash
+helm --kube-context $CTX -n ewallet-mcp history llm-agent-mcp --max 2
+kubectl --context $CTX -n ewallet-mcp get deploy -o custom-columns=N:.metadata.name,READY:.status.readyReplicas,IMG:.spec.template.spec.containers[0].image
+kubectl --context $CTX -n ewallet-sandbox get sandboxagent -o custom-columns=N:.metadata.name,IMG:.spec.byo.deployment.image,READY:.status.conditions[-1:].status
+```
+
+### 4.3 Row 35 — Coordinator + Prompt Management (`edai2-coordinator`)
+
+Two runs: a **prompt-only** release (the rubric point: the system prompt comes from the Prompt Management
+tool), then optionally a code release.
+
+**Run 1: new prompt version in Langfuse, no Git change.**
+1. Langfuse UI → project `ewallet` → *Prompts* → `fraud-coordinator-intake` → *New version*. Keep the
+   text, append one sentence (e.g. *"Answer in the language of the request."*), tick *Set the "production"
+   label* and save. **Screenshot L1**: the prompt list/version view, v2 with label
+   `production` (v1 still listed).
+2. Within 15 minutes `edai2-coordinator` starts by itself (*Started by timer*). Its first stage prints
+   `PROMPT fraud-coordinator-intake v2 <sha256>` and `code changed: false; prompt changed: true (live <v1 sha>)`;
+   Test and Cloud Build are skipped (no code change) and the live image is reused. Console ends with:
+
+```
+COORDINATOR_RELEASE previous: llm-agent revision <n>; new: image sha256:<live digest>, prompt fraud-coordinator-intake/v2 <sha12>
+COORDINATOR_RELEASE DEPLOYED image sha256:… prompt fraud-coordinator-intake/v2
+{"verdict": "COMPLETE", "case": "nl-fraud", … }
+COORDINATOR_RELEASE RELEASE_VERIFIED <sha12> image sha256:… prompt fraud-coordinator-intake/v2 <sha12>
+```
+
+**Run 2 (optional): code release.** A comment line in `ai_platform/llm_agent/nl_intake.py` pushed to `main`:
+same lines, with Test and Cloud Build run and a new image digest.
+
+| # | Screenshot | Shows |
+|---|---|---|
+| L1 | Langfuse prompt `fraud-coordinator-intake`, v2 labelled `production` | Prompt Management tool |
+| C1 | Jenkins `edai2-coordinator` build page, *Started by timer*, stages (Test/Build skipped on run 1) | prompt change deployed with no manual step |
+| C2 | Console: `PROMPT … v2 <sha>`, `prompt changed: true`, and the `COORDINATOR_RELEASE` lines with `"verdict": "COMPLETE"` | deploy + NL smoke |
+| C3 | terminal: the readback below | the pods run the Langfuse prompt, sha equal to Langfuse |
+| C4 | (run 2) Jenkins build page with Test + Cloud Build run | code path |
+
+```bash
+kubectl --context $CTX -n ewallet-agents get cm fraud-coordinator-intake-prompt-managed \
+  -o jsonpath='{.metadata.annotations.ewallet\.io/prompt-version} {.metadata.annotations.ewallet\.io/prompt-sha256} {.metadata.annotations.ewallet\.io/prompt-source}{"\n"}'
+kubectl --context $CTX -n ewallet-agents get deploy fraud-coordinator -o json \
+  | python3 -c "import json,sys; c=json.load(sys.stdin)['spec']['template']['spec']['containers'][0]; print(c['image']); [print(e['name'],e['value']) for e in c['env'] if 'PROMPT' in e['name']]"
+helm --kube-context $CTX -n default history llm-agent --max 2
+```
+
+The NL request and the verdict are archived under *Build Artifacts* → `evidence/coordinator/<tag>/release/`.
+
+### 4.4 After the run
+
+* Record the three build numbers, `main` SHA and the released digests in the evidence folder (`notes.txt`).
+* Leave GKE awake only as long as needed; before sleep run `streaming_release.sh stop` (section 2).
