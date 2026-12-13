@@ -3,6 +3,10 @@
 #
 #   scripts/ci/streaming_release.sh identity <kubeconfig-out>    1 h token for ewallet-ci/ewallet-cicd-streaming-release
 #   scripts/ci/streaming_release.sh release --flink-image REF --writer-image REF --git-sha SHA --evidence-dir DIR
+#   scripts/ci/streaming_release.sh stop  --label NAME          [operator, before GKE sleeps] both jobs stopped
+#                                                                with savepoints; prints the resume command
+#   scripts/ci/streaming_release.sh resume FEATURES_SP CDC_SP   [operator, after GKE wakes] both jobs submitted
+#                                                                from those savepoints and verified
 #
 # Order, each step only when its image changed:
 #   1. Feature Writer (Kafka -> Delta offline store + Redis online store): set image, rollout, then it must
@@ -30,7 +34,7 @@ JOBS=(features cdc-landing)
 declare -A NAME=([features]=ewallet-feature-state [cdc-landing]=ewallet-cdc-landing)
 declare -A SUBMIT=(
   [features]="-D pipeline.name=ewallet-feature-state -py /opt/ewallet/data_platform/streaming/flink/job.py --mode NORMAL_STREAMING --profile-config /opt/ewallet/configs/streaming/flink-optimized-shared.yaml --bootstrap-servers ${BOOTSTRAP} --checkpoint-storage {checkpoints}/features --savepoint-path {savepoint} --cdc-barrier-lsn 26658704"
-  [cdc-landing]="-s {savepoint} -D pipeline.name=ewallet-cdc-landing -py /opt/ewallet/data_platform/streaming/flink/cdc_landing_job.py --bootstrap-servers ${BOOTSTRAP} --landing-path gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse-v2/bronze/transactions_cdc --starting-offsets earliest-offset --checkpoint-storage {checkpoints}/cdc-landing"
+  [cdc-landing]="-s {savepoint} -py /opt/ewallet/data_platform/streaming/flink/cdc_landing_job.py --bootstrap-servers ${BOOTSTRAP} --landing-path gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse-v2/bronze/transactions_cdc --starting-offsets earliest-offset --checkpoint-storage {checkpoints}/cdc-landing"
 )
 
 source "${ROOT}/scripts/ci/identity.sh"
@@ -186,8 +190,44 @@ release() {
   log "RELEASE_VERIFIED ${SHA:0:12} writer ${writer##*@} flink ${flink##*@}"
 }
 
+operator_stop() {   # --label NAME
+  [[ "${1:-}" == --label && "${2:-}" =~ ^[a-z0-9-]+$ ]] || die "stop --label <name>"
+  local out root key id result sp=()
+  out=$(probe overview) || die "Flink overview failed"
+  root=$(field "${out}" "d['savepoints_dir']")
+  for key in "${JOBS[@]}"; do
+    id=$(running_job "${out}" "${NAME[$key]}")
+    [[ "${id}" =~ ^[0-9a-f]{32}$ ]] || die "${NAME[$key]} is not running (found '${id}')"
+    result=$(probe stop "{\"job\": \"${id}\", \"directory\": \"${root}/$2/${key}\", \"timeout\": 600}") || die "stop ${NAME[$key]} failed"
+    [[ "$(field "${result}" "d.get('status')")" == COMPLETED ]] || die "stop ${NAME[$key]}: ${result}"
+    sp+=("$(field "${result}" "d['location']")")
+  done
+  log "STOPPED; resume with: scripts/ci/streaming_release.sh resume ${sp[0]} ${sp[1]}"
+}
+
+operator_resume() {   # FEATURES_SP CDC_SP
+  [[ "${1:-}" == gs://* && "${2:-}" == gs://* ]] || die "resume <features savepoint> <cdc-landing savepoint>"
+  EVIDENCE=$(mktemp -d)
+  local out checkpoints pairs=() key id
+  out=$(probe overview) || die "Flink overview failed"
+  for key in "${JOBS[@]}"; do
+    [[ -z "$(running_job "${out}" "${NAME[$key]}")" ]] || die "${NAME[$key]} is already running"
+  done
+  checkpoints=$(field "${out}" "d['checkpoints_dir']")
+  declare -gA SAVEPOINT=([features]="$1" [cdc-landing]="$2")
+  for key in "${JOBS[@]}"; do
+    id=$(submit "${key}" "${SAVEPOINT[$key]}" "${checkpoints}")
+    [[ "${id}" =~ ^[0-9a-f]{32}$ ]] || { cat "${EVIDENCE}/submit-${key}.txt" >&2; die "submit ${NAME[$key]} failed"; }
+    pairs+=("${key}=${id}")
+  done
+  jobs_healthy "${pairs[@]}" || die "jobs not healthy after resume: ${pairs[*]}"
+  log "RESUMED ${pairs[*]}"
+}
+
 case "${1:-}" in
+  stop) shift; operator_stop "$@" ;;
+  resume) shift; operator_resume "$@" ;;
   identity) ci_identity "${SA}" "${2:?kubeconfig path}" ;;
   release) shift; release "$@" ;;
-  *) sed -n 2,16p "$0"; exit 2 ;;
+  *) sed -n 2,20p "$0"; exit 2 ;;
 esac

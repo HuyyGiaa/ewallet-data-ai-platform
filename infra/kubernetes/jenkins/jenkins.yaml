@@ -85,6 +85,7 @@ data:
               description(text)
               properties { disableConcurrentBuilds() }
               logRotator { numToKeep(20); artifactNumToKeep(20) }
+              triggers { scm('H/2 * * * *') }   // the Jenkinsfile's own triggers apply only after a first build
               definition {
                 cpsScm {
                   lightweight(false)

@@ -80,6 +80,20 @@ UV=~/miniconda3/envs/fintech/bin/uv
   Secret `jenkins-admin`). Each build archives `evidence/<part>/<build tag>/` (test output, Cloud Build
   manifest with digests, release log, verdicts).
 
+### GKE sleep and wake
+
+A release swaps *running* workloads, so it expects them to be up. The Flink session cluster keeps no job
+across a sleep, and the agent stack sleeps at 0 replicas:
+
+```bash
+# before sleep: stop both Flink jobs with savepoints (prints the resume command)
+scripts/ci/streaming_release.sh stop --label sleep-$(date -u +%Y%m%d)
+# after wake: resume them from those savepoints (RUNNING, restored, one checkpoint)
+scripts/ci/streaming_release.sh resume gs://…/features/savepoint-… gs://…/cdc-landing/savepoint-…
+# after wake: the MCP servers back to the replicas of their Helm release
+kubectl --context $CTX -n ewallet-mcp scale deploy feature-rag-mcp drift-mcp --replicas=2
+```
+
 ## 3. What a failed release leaves
 
 Every release script prints one final line:

@@ -36,6 +36,7 @@ class JenkinsTests(unittest.TestCase):
         jobs = dict(re.findall(r"github\('([\w-]+)', '([\w.]+)'", casc))
         self.assertEqual(jobs, {job: spec[0] for job, spec in JOBS.items()})
         self.assertIn("branch('*/main')", casc)
+        self.assertIn("triggers { scm('H/2 * * * *') }", casc)   # polling starts before the first build
 
     def test_no_source_snapshot_and_langfuse_keys_mounted_from_vault(self):
         pod = next(d for d in manifest() if d["kind"] == "Deployment")["spec"]["template"]["spec"]
