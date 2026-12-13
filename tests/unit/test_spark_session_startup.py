@@ -42,7 +42,7 @@ OPTIONAL = (ADAPTIVE_COALESCE_PROPERTY, ADAPTIVE_PARALLELISM_FIRST_PROPERTY, ADA
 # Spark 3.5.3's own values for the three keys when nothing sets them (verified locally).
 SPARK_DEFAULTS = {ADAPTIVE_COALESCE_PROPERTY: "true", ADAPTIVE_PARALLELISM_FIRST_PROPERTY: "true",
                   ADAPTIVE_ADVISORY_SIZE_PROPERTY: "67108864b"}
-REVISED = {("dp2-silver", True), ("dp3-features", True)}
+REVISED = {("dp2-silver", True), ("dp2-gold", True), ("dp3-features", True)}
 # The validators' fixed session settings (data_platform/quality/validate_*.py), audited:
 VALIDATOR_SESSIONS = {
     "bronze": ("EWallet-Bronze-Validation", "dp1-bronze", True),
@@ -122,7 +122,7 @@ class TypedFallbackTest(unittest.TestCase):
                     if (stage, optimized) in REVISED:
                         self.assertEqual(["[SPARK] Coalesce   : true (profile)",
                                           "[SPARK] Par. first : false (profile)",
-                                          "[SPARK] Advisory   : 67108864 (profile)"], lines)
+                                          "[SPARK] Advisory   : 134217728 (profile)"], lines)
                     else:
                         self.assertEqual(["[SPARK] Coalesce   : true (Spark default)",
                                           "[SPARK] Par. first : true (Spark default)",

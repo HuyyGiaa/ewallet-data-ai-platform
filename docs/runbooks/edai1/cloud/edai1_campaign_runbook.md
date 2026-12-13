@@ -179,20 +179,26 @@ Each DagRun needs `execution_approval` =
 A token for one pipeline or profile is refused by every other one. The scripts below compute it
 and add it only for `--execute --confirm-paid`; prepared files always hold `NOT_APPROVED`.
 
-### Spark configuration (unchanged)
+### Spark configuration (revision 2026-12-13, canonical-100gb-v2)
 
-[`spark_profiles.py`](../../../../data_platform/config/spark_profiles.py) is not changed by this
-workflow. Resources for every stage and profile: driver/executor 4 cores, 9600m memory, 3840m
+[`spark_profiles.py`](../../../../data_platform/config/spark_profiles.py) and
+[`write_layout.py`](../../../../data_platform/processing/spark/common/write_layout.py).
+Resources for every stage and profile: driver/executor 4 cores, 9600m memory, 3840m
 overhead, dynamic allocation 2/6/7.
 
 | Stage | Baseline | Optimized |
 |---|---|---|
-| DP1 Bronze | AQE off, 200 partitions | AQE on, 200, allocation profile `performance` |
-| DP2 Silver | AQE off, 200 | AQE on, 200, coalescing on, `parallelismFirst=false`, advisory 64 MiB |
-| DP2 Gold | AQE off, 200 | AQE on, 400 |
-| DP3 Features | AQE off, 200 | AQE on, 200, coalescing on, `parallelismFirst=false`, advisory 64 MiB |
+| DP1 Bronze | AQE off, 200 partitions | AQE on, 200 |
+| DP2 Silver | AQE off, 200 | AQE on, 800, coalescing on, `parallelismFirst=false`, advisory 128 MiB; `transactions` written with 8 salt slices per date in 512 tasks |
+| DP2 Gold | AQE off, 200 | AQE on, 1000, same coalescing; `fact_transactions` and `obt_transaction_enriched` salted like Silver `transactions` |
+| DP3 Features | AQE off, 200 | AQE on, 400, same coalescing |
 
-Skew join is off everywhere. `run_dpN.sh` prints the resolved values for its stages.
+Why: at 100 GB the largest shuffles are tens of GB, so 200 partitions are ~400 MB each and
+spill; the 5 GB profile (200 partitions, 64 MiB) over-coalesced instead. The baseline write
+layout hashes 151 dates into 128/160 tasks, so some tasks write 3-4 whole dates; the
+optimized layout splits each date by `pmod(xxhash64(transaction_id), 8)`. Rows and Delta
+partitions are identical; only files per date grow. Skew join is off everywhere.
+`run_dpN.sh` prints the resolved values for its stages.
 
 ## Part 4 — Execute the six DagRuns
 

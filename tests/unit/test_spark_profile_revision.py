@@ -1,7 +1,9 @@
-"""Regression tests for the 2026-11-11 Spark profile revision (5GB rehearsal).
+"""Regression tests for the Spark stage profiles (revision 2026-12-13, canonical-100gb-v2).
 
-Silver and DP3 optimized switch to size-driven AQE coalescing; every other
-stage/profile must keep the exact properties it had before the revision.
+Baselines are unchanged (AQE off, 200 partitions). Every optimized stage turns AQE
+on; Silver, Gold and DP3 add size-driven coalescing toward 128 MiB on top of a
+partition count sized for the 100 GB shuffles. DP1 optimized no longer requests
+the ``performance`` allocation profile.
 """
 
 from __future__ import annotations
@@ -44,35 +46,36 @@ BASELINE_SQL = (
     "spark.sql.adaptive.enabled=false",
     "spark.sql.adaptive.skewJoin.enabled=false",
 )
-REVISED_SQL = (
-    "spark.sql.shuffle.partitions=200",
-    "spark.sql.adaptive.enabled=true",
-    "spark.sql.adaptive.skewJoin.enabled=false",
-    "spark.sql.adaptive.coalescePartitions.enabled=true",
-    "spark.sql.adaptive.coalescePartitions.parallelismFirst=false",
-    "spark.sql.adaptive.advisoryPartitionSizeInBytes=67108864",
-)
-# Exact properties before the revision (commit 351cce3b), for the six unchanged profiles.
+ADVISORY = "134217728"
+
+
+def _revised_sql(partitions: int) -> tuple[str, ...]:
+    return (
+        f"spark.sql.shuffle.partitions={partitions}",
+        "spark.sql.adaptive.enabled=true",
+        "spark.sql.adaptive.skewJoin.enabled=false",
+        "spark.sql.adaptive.coalescePartitions.enabled=true",
+        "spark.sql.adaptive.coalescePartitions.parallelismFirst=false",
+        f"spark.sql.adaptive.advisoryPartitionSizeInBytes={ADVISORY}",
+    )
+
+
+# Profiles without size-driven coalescing.
 UNCHANGED = {
     ("dp1-bronze", "baseline"): RESOURCES + BASELINE_SQL,
     ("dp1-bronze", "optimized"): RESOURCES + (
         "spark.sql.shuffle.partitions=200",
         "spark.sql.adaptive.enabled=true",
         "spark.sql.adaptive.skewJoin.enabled=false",
-        "spark.dynamicAllocation.profile=performance",
     ),
     ("dp2-silver", "baseline"): RESOURCES + BASELINE_SQL,
     ("dp2-gold", "baseline"): RESOURCES + BASELINE_SQL,
-    ("dp2-gold", "optimized"): RESOURCES + (
-        "spark.sql.shuffle.partitions=400",
-        "spark.sql.adaptive.enabled=true",
-        "spark.sql.adaptive.skewJoin.enabled=false",
-    ),
     ("dp3-features", "baseline"): RESOURCES + BASELINE_SQL,
 }
 REVISED = {
-    ("dp2-silver", "optimized"): RESOURCES + REVISED_SQL,
-    ("dp3-features", "optimized"): RESOURCES + REVISED_SQL,
+    ("dp2-silver", "optimized"): RESOURCES + _revised_sql(800),
+    ("dp2-gold", "optimized"): RESOURCES + _revised_sql(1000),
+    ("dp3-features", "optimized"): RESOURCES + _revised_sql(400),
 }
 COALESCE_KEYS = (
     "spark.sql.adaptive.coalescePartitions.enabled",
@@ -101,7 +104,7 @@ class ProfileResolutionTest(unittest.TestCase):
                     self.assertEqual(expected[(stage, profile)], resolved.spark_properties)
 
     def test_revised_profiles_have_no_allocation_profile_and_differ_from_baseline(self) -> None:
-        for stage in ("dp2-silver", "dp3-features"):
+        for stage in ("dp1-bronze", "dp2-silver", "dp2-gold", "dp3-features"):
             optimized = resolve_stage_profile(stage, "optimized")
             baseline = resolve_stage_profile(stage, "baseline")
             self.assertIsNone(optimized.dynamic_allocation_profile)
@@ -122,23 +125,26 @@ class ProfileResolutionTest(unittest.TestCase):
         self.assertIs(True, evidence["adaptive_enabled"])
         self.assertIs(True, evidence["coalesce_partitions_enabled"])
         self.assertIs(False, evidence["coalesce_parallelism_first"])
-        self.assertEqual(67108864, evidence["advisory_partition_size_bytes"])
+        self.assertEqual(134217728, evidence["advisory_partition_size_bytes"])
         self.assertIsNone(evidence["dynamic_allocation_profile"])
-        self.assertEqual("67108864", evidence["spark_properties"]["spark.sql.adaptive.advisoryPartitionSizeInBytes"])
+        self.assertEqual(ADVISORY, evidence["spark_properties"]["spark.sql.adaptive.advisoryPartitionSizeInBytes"])
         baseline = resolve_stage_profile("feat", "baseline").evidence()
         self.assertIsNone(baseline["coalesce_partitions_enabled"])
         self.assertNotIn("spark.sql.adaptive.advisoryPartitionSizeInBytes", baseline["spark_properties"])
 
     def test_profile_summary_reports_every_setting(self) -> None:
         silver = "\n".join(profile_summary("optimized", stage="dp2-silver"))
-        for line in ("AQE: true", "SHUFFLE_PARTITIONS: 200", "SKEW_JOIN: false",
+        for line in ("AQE: true", "SHUFFLE_PARTITIONS: 800", "SKEW_JOIN: false",
                      "COALESCE_PARTITIONS: true", "COALESCE_PARALLELISM_FIRST: false",
-                     "ADVISORY_PARTITION_SIZE_BYTES: 67108864",
+                     "ADVISORY_PARTITION_SIZE_BYTES: 134217728",
                      "DYNAMIC_ALLOCATION_PROFILE: platform-neutral"):
             self.assertIn(line, silver)
         gold = "\n".join(profile_summary("optimized", stage="dp2-gold"))
-        self.assertIn("COALESCE_PARTITIONS: spark-default", gold)
-        self.assertIn("SHUFFLE_PARTITIONS: 400", gold)
+        self.assertIn("COALESCE_PARTITIONS: true", gold)
+        self.assertIn("SHUFFLE_PARTITIONS: 1000", gold)
+        bronze = "\n".join(profile_summary("optimized", stage="dp1-bronze"))
+        self.assertIn("COALESCE_PARTITIONS: spark-default", bronze)
+        self.assertIn("DYNAMIC_ALLOCATION_PROFILE: platform-neutral", bronze)
 
 
 class InvalidProfileTest(unittest.TestCase):
@@ -184,7 +190,7 @@ class InvalidProfileTest(unittest.TestCase):
 
 class DataprocPropertiesTest(unittest.TestCase):
     def test_revised_stages_submit_exact_properties(self) -> None:
-        for stage in ("dp2-silver", "dp3-features"):
+        for stage in ("dp2-silver", "dp2-gold", "dp3-features"):
             with self.subTest(stage=stage):
                 properties = build_dataproc_batch_properties(
                     performance_tier="standard", data_bucket="example-bucket",
@@ -244,7 +250,7 @@ class SparkSessionOptionsTest(unittest.TestCase):
         self.assertNotIn("spark.sql.adaptive.advisoryPartitionSizeInBytes", baseline)
         self.assertNotIn("spark.sql.adaptive.coalescePartitions.enabled", baseline)
         optimized = spark_options(polluted, stage="dp2-silver", optimized=True)
-        self.assertEqual("67108864", optimized["spark.sql.adaptive.advisoryPartitionSizeInBytes"])
+        self.assertEqual(ADVISORY, optimized["spark.sql.adaptive.advisoryPartitionSizeInBytes"])
         self.assertEqual("true", optimized["spark.sql.adaptive.coalescePartitions.enabled"])
 
     def test_local_session_keeps_its_environment_shuffle_count(self) -> None:
@@ -252,7 +258,7 @@ class SparkSessionOptionsTest(unittest.TestCase):
         options = spark_options(config, stage="dp2-silver", optimized=True)
         self.assertEqual(str(config.spark.shuffle_partitions), options["spark.sql.shuffle.partitions"])
         self.assertEqual("true", options["spark.sql.adaptive.enabled"])
-        self.assertEqual("67108864", options["spark.sql.adaptive.advisoryPartitionSizeInBytes"])
+        self.assertEqual(ADVISORY, options["spark.sql.adaptive.advisoryPartitionSizeInBytes"])
 
 
 if __name__ == "__main__":

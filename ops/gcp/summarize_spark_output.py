@@ -171,6 +171,7 @@ def _table_summary(
     stage: str,
     table: str,
     table_path: str,
+    optimized: bool = False,
 ) -> dict[str, object]:
     from pyspark.sql import functions as F
 
@@ -216,7 +217,7 @@ def _table_summary(
     configured_layout = (
         None
         if stage == "dp1-bronze"
-        else resolve_write_layout(stage=stage, table_name=table).evidence(
+        else resolve_write_layout(stage=stage, table_name=table, optimized=optimized).evidence(
             partition_columns
         )
     )
@@ -456,6 +457,7 @@ def build_summary(
                 stage=stage,
                 table=table,
                 table_path=f"{root.rstrip('/')}/{table}",
+                optimized=spark_profile == "optimized",
             )
             for table, frame in frames.items()
         }

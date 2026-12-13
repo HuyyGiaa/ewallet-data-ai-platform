@@ -201,6 +201,7 @@ def run_silver_pipeline(
                         table_name=table_name,
                         partition_columns=partition_columns,
                         storage=config.storage,
+                        optimized=optimized,
                     )
             else:
                 measure_table_quality(table_name, bronze_df, silver_df)
@@ -209,6 +210,7 @@ def run_silver_pipeline(
                     table_name=table_name,
                     partition_columns=partition_columns,
                     storage=config.storage,
+                    optimized=optimized,
                 )
 
         elapsed = time.perf_counter() - pipeline_started_at

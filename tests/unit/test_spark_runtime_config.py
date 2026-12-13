@@ -70,12 +70,22 @@ class SparkRuntimeOptionsTest(unittest.TestCase):
         differing_keys = {
             key
             for key in optimized
-            if optimized[key] != baseline[key]
+            if key in baseline and optimized[key] != baseline[key]
         }
 
+        # Locally the shuffle count stays the environment's; the optimized Gold
+        # profile adds AQE plus size-driven coalescing (revision 2026-12-13).
         self.assertEqual(
             differing_keys,
             {"spark.sql.adaptive.enabled"},
+        )
+        self.assertEqual(
+            {key for key in optimized if key not in baseline},
+            {
+                "spark.sql.adaptive.coalescePartitions.enabled",
+                "spark.sql.adaptive.coalescePartitions.parallelismFirst",
+                "spark.sql.adaptive.advisoryPartitionSizeInBytes",
+            },
         )
         self.assertEqual(optimized["spark.sql.adaptive.enabled"], "true")
         self.assertEqual(baseline["spark.sql.adaptive.enabled"], "false")
@@ -97,7 +107,7 @@ class SparkRuntimeOptionsTest(unittest.TestCase):
             local_options["spark.eventLog.dir"],
             "file:///tmp/spark-events",
         )
-        self.assertEqual(gcp_options["spark.sql.shuffle.partitions"], "400")
+        self.assertEqual(gcp_options["spark.sql.shuffle.partitions"], "1000")
         self.assertEqual(
             gcp_options["spark.eventLog.dir"],
             "gs://spark-test-bucket/spark-events",

@@ -37,6 +37,7 @@ def write_gold(
     *,
     storage: StorageConfig,
     user_metadata: str | None = None,
+    optimized: bool = False,
 ) -> dict[str, object]:
     path = storage.table_uri("gold", table_name)
     logger.info("[%s] Writing Gold: %s", table_name, path)
@@ -50,6 +51,7 @@ def write_gold(
     layout = resolve_write_layout(
         stage=stage,
         table_name=table_name,
+        optimized=optimized,
     )
     columns = tuple(partition_columns or ())
     planned = apply_write_layout(
@@ -81,6 +83,7 @@ def process_gold_table(
     *,
     storage: StorageConfig,
     user_metadata: str | None = None,
+    optimized: bool = False,
 ) -> dict[str, object]:
     started_at = time.perf_counter()
     evidence = write_gold(
@@ -89,6 +92,7 @@ def process_gold_table(
         partition_columns=partition_columns,
         storage=storage,
         user_metadata=user_metadata,
+        optimized=optimized,
     )
     logger.info(
         "[%s] Runtime: %.2f seconds",

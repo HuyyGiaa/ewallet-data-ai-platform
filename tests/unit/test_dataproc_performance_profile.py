@@ -76,10 +76,10 @@ class DataprocPerformanceProfileTest(unittest.TestCase):
 
     def test_four_candidate_profiles_and_baselines_resolve_authoritatively(self) -> None:
         expected = {
-            "dp1-bronze": (True, 200, "performance"),
-            "dp2-silver": (True, 200, None),
-            "dp2-gold": (True, 400, None),
-            "dp3-features": (True, 200, None),
+            "dp1-bronze": (True, 200, None),
+            "dp2-silver": (True, 800, None),
+            "dp2-gold": (True, 1000, None),
+            "dp3-features": (True, 400, None),
         }
         for stage in SPARK_STAGES:
             baseline = resolve_stage_profile(stage, "baseline")
@@ -129,11 +129,11 @@ class DataprocPerformanceProfileTest(unittest.TestCase):
         )
         silver = spark_options(config, stage="dp2-silver", optimized=True)
         gold = spark_options(config, stage="dp2-gold", optimized=True)
-        self.assertEqual("200", silver["spark.sql.shuffle.partitions"])
+        self.assertEqual("800", silver["spark.sql.shuffle.partitions"])
         self.assertEqual("true", silver["spark.sql.adaptive.enabled"])
         self.assertEqual("true", silver["spark.sql.adaptive.coalescePartitions.enabled"])
-        self.assertEqual("67108864", silver["spark.sql.adaptive.advisoryPartitionSizeInBytes"])
-        self.assertEqual("400", gold["spark.sql.shuffle.partitions"])
+        self.assertEqual("134217728", silver["spark.sql.adaptive.advisoryPartitionSizeInBytes"])
+        self.assertEqual("1000", gold["spark.sql.shuffle.partitions"])
         self.assertEqual("true", gold["spark.sql.adaptive.enabled"])
         self.assertEqual("false", gold["spark.sql.adaptive.skewJoin.enabled"])
 
@@ -198,11 +198,11 @@ class DataprocPerformanceProfileTest(unittest.TestCase):
             ("dp1-bronze", "baseline"): "200",
             ("dp1-bronze", "optimized"): "200",
             ("dp2-silver", "baseline"): "200",
-            ("dp2-silver", "optimized"): "200",
+            ("dp2-silver", "optimized"): "800",
             ("dp2-gold", "baseline"): "200",
-            ("dp2-gold", "optimized"): "400",
+            ("dp2-gold", "optimized"): "1000",
             ("dp3-features", "baseline"): "200",
-            ("dp3-features", "optimized"): "200",
+            ("dp3-features", "optimized"): "400",
         }
 
         for profile in ("baseline", "optimized"):
@@ -250,11 +250,7 @@ class DataprocPerformanceProfileTest(unittest.TestCase):
                 self.assertIn("spark.sql.adaptive.skewJoin.enabled=false", values)
                 self.assertIn("--version=2.2", command)
                 self.assertIn("--ttl=8h", command)
-                allocation_profile = "spark.dynamicAllocation.profile=performance"
-                if stage == "dp1-bronze" and profile == "optimized":
-                    self.assertIn(allocation_profile, values)
-                else:
-                    self.assertNotIn(allocation_profile, values)
+                self.assertNotIn("spark.dynamicAllocation.profile=performance", values)
 
     def test_final_property_serializer_rejects_known_unsupported_property(self) -> None:
         with self.assertRaisesRegex(

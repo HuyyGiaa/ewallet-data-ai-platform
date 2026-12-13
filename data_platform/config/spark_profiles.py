@@ -259,11 +259,13 @@ def _profile(
     )
 
 
-#: 64 MiB. Revised 2026-11-11 for the 5GB rehearsal; a tuning candidate, not a
-#: verified winner (docs/edai1/spark/OPTIMIZATION_MATRIX.md).
-REHEARSAL_ADVISORY_PARTITION_SIZE_BYTES = 64 * 1024 * 1024
-
-
+#: 128 MiB. Revised 2026-12-13 for canonical-100gb-v2. At 100 GB the shuffles are
+#: tens of GB, so 200 partitions are ~400 MB each and spill (100 GB v1: Silver 187 GB,
+#: Gold 682 GB of spill). The optimized profiles raise the initial partition count so
+#: the largest shuffle lands near 100 MB per partition, and let AQE coalesce the
+#: smaller shuffles toward this size. The 5 GB rehearsal used 64 MiB with 200
+#: partitions, which over-coalesced small shuffles below the core count.
+OPTIMIZED_ADVISORY_PARTITION_SIZE_BYTES = 128 * 1024 * 1024
 _STAGE_PROFILES = {
     (stage, BASELINE_SPARK_PROFILE): _profile(
         stage, BASELINE_SPARK_PROFILE, adaptive=False, shuffle=200
@@ -272,29 +274,34 @@ _STAGE_PROFILES = {
 }
 _STAGE_PROFILES.update(
     {
+        # DP1 barely shuffles; AQE only. The ``performance`` allocation profile was
+        # dropped: it was slower in both earlier A/B runs (100 GB v1, 5 GB).
         (BRONZE_STAGE, OPTIMIZED_SPARK_PROFILE): _profile(
-            BRONZE_STAGE,
-            OPTIMIZED_SPARK_PROFILE,
-            adaptive=True,
-            shuffle=200,
-            allocation_profile="performance",
+            BRONZE_STAGE, OPTIMIZED_SPARK_PROFILE, adaptive=True, shuffle=200
         ),
+        # Largest Silver shuffle (transaction dedup window) is ~80 GB at 100 GB.
         (SILVER_STAGE, OPTIMIZED_SPARK_PROFILE): _profile(
             SILVER_STAGE,
             OPTIMIZED_SPARK_PROFILE,
             adaptive=True,
-            shuffle=200,
-            advisory_partition_size_bytes=REHEARSAL_ADVISORY_PARTITION_SIZE_BYTES,
+            shuffle=800,
+            advisory_partition_size_bytes=OPTIMIZED_ADVISORY_PARTITION_SIZE_BYTES,
         ),
+        # Largest Gold shuffle is ~100 GB; AQE also turns small join sides into broadcasts.
         (GOLD_STAGE, OPTIMIZED_SPARK_PROFILE): _profile(
-            GOLD_STAGE, OPTIMIZED_SPARK_PROFILE, adaptive=True, shuffle=400
+            GOLD_STAGE,
+            OPTIMIZED_SPARK_PROFILE,
+            adaptive=True,
+            shuffle=1000,
+            advisory_partition_size_bytes=OPTIMIZED_ADVISORY_PARTITION_SIZE_BYTES,
         ),
+        # Largest DP3 window shuffle is ~27 GB.
         (FEATURES_STAGE, OPTIMIZED_SPARK_PROFILE): _profile(
             FEATURES_STAGE,
             OPTIMIZED_SPARK_PROFILE,
             adaptive=True,
-            shuffle=200,
-            advisory_partition_size_bytes=REHEARSAL_ADVISORY_PARTITION_SIZE_BYTES,
+            shuffle=400,
+            advisory_partition_size_bytes=OPTIMIZED_ADVISORY_PARTITION_SIZE_BYTES,
         ),
     }
 )

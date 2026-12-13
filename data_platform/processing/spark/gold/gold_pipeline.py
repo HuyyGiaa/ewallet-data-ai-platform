@@ -122,6 +122,7 @@ def run_gold_pipeline(
     persist_gold_table = partial(
         process_gold_table,
         storage=config.storage,
+        optimized=optimized,
     )
 
     try:

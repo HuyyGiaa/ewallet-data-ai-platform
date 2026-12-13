@@ -200,10 +200,10 @@ class RunTest(CliFixture):
         self.assertEqual(0, self.prepare()[0])
         expected = {
             ("dp1", "optimized"): ["AQE=true SHUFFLE_PARTITIONS=200 SKEW_JOIN=false COALESCE=spark-default "
-                                   "ADVISORY=spark-default ALLOCATION_PROFILE=performance"],
-            ("dp2", "optimized"): ["AQE=true SHUFFLE_PARTITIONS=200 SKEW_JOIN=false COALESCE=true ADVISORY=67108864",
-                                   "AQE=true SHUFFLE_PARTITIONS=400 SKEW_JOIN=false COALESCE=spark-default"],
-            ("dp3", "optimized"): ["AQE=true SHUFFLE_PARTITIONS=200 SKEW_JOIN=false COALESCE=true ADVISORY=67108864"],
+                                   "ADVISORY=spark-default ALLOCATION_PROFILE=platform-neutral"],
+            ("dp2", "optimized"): ["AQE=true SHUFFLE_PARTITIONS=800 SKEW_JOIN=false COALESCE=true ADVISORY=134217728",
+                                   "AQE=true SHUFFLE_PARTITIONS=1000 SKEW_JOIN=false COALESCE=true ADVISORY=134217728"],
+            ("dp3", "optimized"): ["AQE=true SHUFFLE_PARTITIONS=400 SKEW_JOIN=false COALESCE=true ADVISORY=134217728"],
             ("dp2", "baseline"): ["AQE=false SHUFFLE_PARTITIONS=200 SKEW_JOIN=false COALESCE=spark-default"],
         }
         for (pipeline, profile), fragments in expected.items():

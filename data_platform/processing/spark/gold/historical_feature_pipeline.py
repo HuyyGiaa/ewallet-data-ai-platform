@@ -167,7 +167,7 @@ def run_historical_feature_pipeline(
     clock_metadata = materialization_metadata(materialized_at)
     spark = None
     config = runtime_config or load_runtime_config()
-    persist = partial(process_gold_table, storage=config.storage)
+    persist = partial(process_gold_table, storage=config.storage, optimized=optimized)
     try:
         spark = create_spark_session(
             app_name="EWallet-DP3-Historical-Features",
