@@ -10,7 +10,7 @@ digest, verifies the result and rolls back on failure. There is no manual step a
 | `edai2-streaming` | `Jenkinsfile.streaming` | `data_platform/streaming/`, `configs/streaming/`, Flink/sinks Dockerfiles | Writer back in its consumer group; both Flink jobs RUNNING, restored from this release's savepoint, with a completed checkpoint | previous image, same savepoints |
 | `edai2-agents` | `Jenkinsfile.agents` | MCP tools, Specialists, BYO runtime, chart | one A2A task per Specialist with pinned known answers (`fraud_probability`, `psi`) | Specialists' previous image, `helm rollback llm-agent-mcp` |
 | `edai2-coordinator` | `Jenkinsfile.coordinator` | Coordinator code, chart, **or a new `production` prompt in Langfuse** (checked every 15 min) | one natural-language fraud request through the A2A Gateway, judged by `replay_verdict e2e nl-fraud` | `helm rollback llm-agent` + previous prompt ConfigMap |
-| `edai2-rag-v2` | `Jenkinsfile.rag` | RAG code and corpus | see `RAG_V2_RUNBOOK.md` | see there |
+| `edai2-rag-v2` | `Jenkinsfile.rag` | RAG code, its MCP tools and image, the Airflow DAG, the corpus (ingestion only for the pipeline subset) | DAG run success, DataHub lineage read back, MCP serves the expected index revision | index, Airflow image and Helm restored (`RAG_V2_RUNBOOK.md`) |
 
 Secrets: none in Git or in a Jenkinsfile. Langfuse's credentials live in Vault (`agent-platform/langfuse-*`)
 and reach Kubernetes through ESO (`infra/kubernetes/external-secrets/langfuse.yaml`); Jenkins gets only the
@@ -70,8 +70,8 @@ UV=~/miniconda3/envs/fintech/bin/uv
 
 ## 2. Daily use
 
-* **Code change:** push to `main`. Within 2 minutes each job whose files changed starts by itself; the others
-  record `changed: false` and stop after the change detection stage.
+* **Code change:** push to `main`. Within 2 minutes all four jobs start; each one whose files changed tests,
+  builds and deploys, the others print `changed … false` and finish in seconds (all four have the same gate).
 * **Prompt change (no code):** in the Langfuse UI (`kubectl -n langfuse port-forward svc/langfuse-web 3000:3000`,
   user `admin@ewallet.local`, password = Vault record `agent-platform/langfuse-admin-password`) open prompt
   `fraud-coordinator-intake`, save a new version and give it the label `production`. Within 15 minutes

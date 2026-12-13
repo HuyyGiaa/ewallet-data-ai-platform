@@ -5,7 +5,8 @@
 // rag_fraud_policy_ingestion on the approved GCS corpus (lineage published to DataHub on GKE and read back)
 // -> MCP smoke on the expected revision; on failure,
 // ordered compensations (index, Airflow image, Helm) in scripts/ci/rag_release.sh.
-// Ingestion runs only when the commit range touches the ingestion pipeline (INGEST_PATHS); a GKE cluster
+// The job builds and deploys only when the commit range touches RAG (PATHS), like the other three jobs;
+// ingestion runs only when it touches the ingestion pipeline (INGEST_PATHS, a subset). A GKE cluster
 // that sleeps processes the push at its next wake. Direct GCS edits without a push are not detected.
 // Secrets: none in source; the deploy identity is a 1 h token for ewallet-ci/ewallet-cicd-rag-release.
 // The real-PostgreSQL lifecycle test skips here (no database in the controller); it runs locally
@@ -17,17 +18,28 @@ pipeline {
   environment {
     // The approved corpus is changed only through Git (this file).
     RAG_APPROVED_CORPUS = 'gs://ewallet-data-ai-platform-hg26-data/rag-v2/corpora/fraud-policy-v2'
+    // RAG code, its MCP tools and image, the RAG MCP values, the release scripts and this file.
+    PATHS = '^(ai_platform/llm_agent/(rag/|tools/)|ops/llm_agent/rag_ingest.py|data_platform/orchestration/airflow/|data/llm_agent/rag/|infra/docker/(rag-ingestion|llm-agent-tooling)/|infra/helm/llm-agent-platform/|scripts/ci/(rag_release|identity)|scripts/llm_agent/rag_v2_gke.sh|Jenkinsfile.rag)'
     INGEST_PATHS = '^(ai_platform/llm_agent/rag/|ops/llm_agent/rag_ingest.py|data_platform/orchestration/airflow/|data/llm_agent/rag/|infra/docker/rag-ingestion/|Jenkinsfile.rag)'
     EVIDENCE_DIR = "evidence/rag-v2/${BUILD_TAG}"
     IMAGES = "evidence/rag-v2/${BUILD_TAG}/images.json"
   }
   stages {
-    stage('Checkout') {
+    stage('Checkout + change detection') {
       steps {
-        sh '''mkdir -p "$EVIDENCE_DIR"; git rev-parse HEAD | tee "$EVIDENCE_DIR/git-sha.txt"'''
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
+          mkdir -p "$EVIDENCE_DIR"; sha=$(git rev-parse HEAD | tee "$EVIDENCE_DIR/git-sha.txt")
+          prev=${GIT_PREVIOUS_SUCCESSFUL_COMMIT:-}
+          if [[ -z "$prev" ]] || ! git cat-file -e "$prev^{commit}" 2>/dev/null \
+             || git diff --name-only "$prev" "$sha" | grep -Eq "$PATHS"; then echo true; else echo false; fi \
+            > "$EVIDENCE_DIR/changed.txt"
+          echo "rag changed since ${prev:-<none>}: $(cat "$EVIDENCE_DIR/changed.txt")"'''
+        script { env.CHANGED = readFile("${env.EVIDENCE_DIR}/changed.txt").trim() }
       }
     }
     stage('Test (locked environments)') {
+      when { environment name: 'CHANGED', value: 'true' }
       steps {
         sh '''#!/usr/bin/env bash
           set -euo pipefail
@@ -42,6 +54,7 @@ pipeline {
       }
     }
     stage('Cloud Build -> Artifact Registry') {
+      when { environment name: 'CHANGED', value: 'true' }
       steps {
         sh '''#!/usr/bin/env bash
           set -euo pipefail
@@ -53,6 +66,7 @@ pipeline {
       }
     }
     stage('Deploy MCP + DAG, ingest, verify, rollback on failure') {
+      when { environment name: 'CHANGED', value: 'true' }
       steps {
         sh '''#!/usr/bin/env bash
           set -euo pipefail

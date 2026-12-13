@@ -66,6 +66,14 @@ class JenkinsTests(unittest.TestCase):
                 for role in (d for d in docs if d["kind"] == "ClusterRole"):    # cluster-wide: read by name only
                     self.assertTrue(all(r["verbs"] == ["get"] and r.get("resourceNames") for r in role["rules"]))
 
+    def test_each_job_deploys_only_for_its_own_paths(self):
+        paths = {job: re.search(r"PATHS = '([^']+)'", (ROOT / spec[0]).read_text()).group(1)
+                 for job, spec in JOBS.items()}
+        for job, spec in JOBS.items():
+            self.assertRegex(spec[0], paths[job])                                 # its own Jenkinsfile
+        for unrelated in ("docs/edai2/README.md", "docs/runbooks/edai2/CICD_SIMPLE_RUNBOOK.md"):
+            self.assertFalse([job for job, rx in paths.items() if re.search(rx, unrelated)], unrelated)
+
 
 if __name__ == "__main__":
     unittest.main()
