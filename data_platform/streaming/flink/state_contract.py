@@ -1,7 +1,7 @@
 """State-compatibility fingerprint of the two official Flink jobs (standard library only).
 
 A production image release restores both jobs from savepoints taken a minute earlier
-(``scripts/ci/streaming_release.py``). Flink matches savepoint state by operator id and checks
+(``scripts/ci/streaming_release.sh``; a restore that fails is rolled back to the previous image). Flink matches savepoint state by operator id and checks
 each state serializer; the JSON stored inside MapState and the Kafka offsets per topic partition
 are checked by nothing. The release therefore computes this fingerprint twice, with this same
 function: from the source files of the running JobManager image and from the release checkout.

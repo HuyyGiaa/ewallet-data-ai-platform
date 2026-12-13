@@ -1,0 +1,93 @@
+# MCP + Specialists release identity for Jenkinsfile.agents (rubric row 34). Jenkins mints a 1 h token
+# for this ServiceAccount (scripts/ci/agents_release.sh identity). It upgrades the Helm release
+# llm-agent-mcp with the same grants as the RAG release (the Roles of rag-v2-release.yaml are bound
+# here too, so both pipelines manage that release with identical rights), patches the image of the two
+# production SandboxAgents, and port-forwards to the kagent controller for the A2A smoke.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ewallet-cicd-agents-release
+  namespace: ewallet-ci
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: jenkins-mints-agents-release-token, namespace: ewallet-ci}
+rules:
+- apiGroups: ['']
+  resources: [serviceaccounts/token]
+  resourceNames: [ewallet-cicd-agents-release]
+  verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: jenkins-mints-agents-release-token, namespace: ewallet-ci}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: jenkins-mints-agents-release-token}
+subjects:
+- {kind: ServiceAccount, name: jenkins, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: agents-release, namespace: ewallet-mcp}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rag-release}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-agents-release, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: agents-release-peer, namespace: ewallet-agents}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rag-release-peer}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-agents-release, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: agents-release-peer, namespace: feature-store}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rag-release-peer}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-agents-release, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: agents-release-peer, namespace: fraud-serving}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rag-release-peer}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-agents-release, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: agents-release, namespace: ewallet-sandbox}
+rules:
+- apiGroups: [kagent.dev]
+  resources: [sandboxagents]
+  resourceNames: [feature-rag-specialist, drift-specialist]
+  verbs: [get, patch]
+- apiGroups: [kagent.dev]
+  resources: [sandboxagents]
+  verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: agents-release, namespace: ewallet-sandbox}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: agents-release}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-agents-release, namespace: ewallet-ci}
+---
+# A2A smoke through the kagent controller (kubectl port-forward svc/kagent-controller).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: ci-a2a-smoke, namespace: kagent}
+rules:
+- apiGroups: ['']
+  resources: [services, pods]
+  verbs: [get, list]
+- apiGroups: ['']
+  resources: [pods/portforward]
+  verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: agents-release-a2a-smoke, namespace: kagent}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: ci-a2a-smoke}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-agents-release, namespace: ewallet-ci}

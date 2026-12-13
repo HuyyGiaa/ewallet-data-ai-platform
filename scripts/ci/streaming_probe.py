@@ -1,6 +1,6 @@
 """Read and control the Flink session cluster from inside its JobManager Pod.
 
-``scripts/ci/streaming_release.py`` streams this file to the JobManager's Python
+``scripts/ci/streaming_release.sh`` streams this file to the JobManager's Python
 (``kubectl exec -i ... -- /opt/venv/bin/python - <command> <json>``): the JobManager REST port 8081
 admits no network peer (CVE-2026-35194 mitigation), and only the streaming workloads may reach
 Redpanda. The script uses the standard library and the image's confluent-kafka; it prints one JSON

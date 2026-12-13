@@ -1,0 +1,71 @@
+// Streaming feature jobs CI/CD (job edai2-streaming, rubric row 36): a push to main that touches the
+// streaming code is tested, built and deployed to GKE with no manual step.
+// test -> Cloud Build (flink-block-a, streaming-sinks) -> Artifact Registry digests
+// -> Feature Writer (offline Delta + online Redis) -> Flink jobs stopped with savepoints, new image,
+// resubmitted from those savepoints -> verified; rollback in scripts/ci/streaming_release.sh.
+// Secrets: none in source; the deploy identity is a 1 h token for ewallet-ci/ewallet-cicd-streaming-release.
+pipeline {
+  agent any
+  options { disableConcurrentBuilds(); timeout(time: 90, unit: 'MINUTES') }
+  triggers { pollSCM('H/2 * * * *') }
+  environment {
+    PATHS = '^(data_platform/streaming/|configs/streaming/|infra/docker/flink-benchmark/|infra/docker/streaming-sinks/|scripts/ci/streaming_|Jenkinsfile.streaming)'
+    EVIDENCE_DIR = "evidence/streaming/${BUILD_TAG}"
+    IMAGES = "evidence/streaming/${BUILD_TAG}/images.json"
+  }
+  stages {
+    stage('Checkout + change detection') {
+      steps {
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
+          mkdir -p "$EVIDENCE_DIR"; sha=$(git rev-parse HEAD | tee "$EVIDENCE_DIR/git-sha.txt")
+          prev=${GIT_PREVIOUS_SUCCESSFUL_COMMIT:-}
+          if [[ -z "$prev" ]] || ! git cat-file -e "$prev^{commit}" 2>/dev/null \
+             || git diff --name-only "$prev" "$sha" | grep -Eq "$PATHS"; then echo true; else echo false; fi \
+            > "$EVIDENCE_DIR/changed.txt"
+          echo "streaming changed since ${prev:-<none>}: $(cat "$EVIDENCE_DIR/changed.txt")"'''
+        script { env.CHANGED = readFile("${env.EVIDENCE_DIR}/changed.txt").trim() }
+      }
+    }
+    stage('Test') {
+      when { environment name: 'CHANGED', value: 'true' }
+      steps {
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
+          uv run --locked --project infra/docker/flink-benchmark --extra flink python -m unittest \
+            tests.streaming.test_processing tests.streaming.test_cdc_landing_job 2>&1 | tee "$EVIDENCE_DIR/test-flink.txt"
+          uv run --locked --project infra/docker/streaming-sinks python -m unittest \
+            tests.streaming.test_feature_writer tests.streaming.test_offline_feature_writer 2>&1 | tee "$EVIDENCE_DIR/test-sinks.txt"'''
+      }
+    }
+    stage('Cloud Build -> Artifact Registry') {
+      when { environment name: 'CHANGED', value: 'true' }
+      steps {
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
+          python3 -m scripts.ci.cloud_build --root "$WORKSPACE" --git-sha "$(cat "$EVIDENCE_DIR/git-sha.txt")" \
+            --image flink-block-a=infra/docker/flink-benchmark/Dockerfile \
+            --image streaming-sinks=infra/docker/streaming-sinks/Dockerfile \
+            --evidence-dir "$EVIDENCE_DIR/build" --output "$IMAGES"'''
+      }
+    }
+    stage('Deploy + verify, rollback on failure') {
+      when { environment name: 'CHANGED', value: 'true' }
+      steps {
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
+          ref() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["images"][sys.argv[2]]["digest_ref"])' "$IMAGES" "$1"; }
+          export KUBECONFIG="$WORKSPACE/.streaming-release-kubeconfig"
+          trap 'rm -f "$KUBECONFIG"' EXIT
+          KUBECONFIG= scripts/ci/streaming_release.sh identity "$KUBECONFIG"
+          scripts/ci/streaming_release.sh release --flink-image "$(ref flink-block-a)" --writer-image "$(ref streaming-sinks)" \
+            --git-sha "$(cat "$EVIDENCE_DIR/git-sha.txt")" --evidence-dir "$EVIDENCE_DIR/release" | tee "$EVIDENCE_DIR/release.txt"'''
+      }
+    }
+  }
+  post {
+    always {
+      archiveArtifacts artifacts: "${EVIDENCE_DIR}/**", allowEmptyArchive: true, fingerprint: true
+    }
+  }
+}

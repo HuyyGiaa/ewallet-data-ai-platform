@@ -1,0 +1,92 @@
+// Coordinator CI/CD (job edai2-coordinator, rubric row 35). Two triggers, no manual step:
+//   * a push to main that touches the Coordinator code -> test -> Cloud Build -> deploy;
+//   * a new prompt version labelled "production" in Langfuse (checked every 15 min) -> deploy the
+//     current image with that prompt.
+// The system prompt is never in this repository's deploy path: it is read from Langfuse, written to the
+// ConfigMap the Coordinator mounts, and pinned (version + sha256) in the Helm values, so each prompt
+// version is one Helm revision that a rollback restores. scripts/ci/coordinator_release.sh does the work.
+// Secrets: the Langfuse API keys come from Vault (ESO Secret langfuse-api-vault, mounted read-only at
+// /var/run/ewallet-ci/langfuse); the deploy identity is a 1 h token for ewallet-ci/ewallet-cicd-coordinator-release.
+pipeline {
+  agent any
+  options { disableConcurrentBuilds(); timeout(time: 90, unit: 'MINUTES') }
+  triggers { pollSCM('H/2 * * * *'); cron('H/15 * * * *') }
+  environment {
+    PATHS = '^(ai_platform/llm_agent/(byo_coordinator|byo_runtime|byo_mcp|nl_intake|orchestration|programmatic_coordinator|prompt_safety|workflow_intake|business_request|contracts|model_config|gateway_|idempotency|redis_idempotency|observability|agent_metrics|config)|infra/docker/g3-byo-coordinator/|infra/helm/llm-agent-platform/|ops/llm_agent/prompt_langfuse.py|scripts/ci/(coordinator_release|identity)|Jenkinsfile.coordinator)'
+    EVIDENCE_DIR = "evidence/coordinator/${BUILD_TAG}"
+    IMAGES = "evidence/coordinator/${BUILD_TAG}/images.json"
+    PROMPT_CM = "evidence/coordinator/${BUILD_TAG}/prompt-configmap.json"
+  }
+  stages {
+    stage('Checkout, change detection, prompt from Langfuse') {
+      steps {
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
+          mkdir -p "$EVIDENCE_DIR"; sha=$(git rev-parse HEAD | tee "$EVIDENCE_DIR/git-sha.txt")
+          prev=${GIT_PREVIOUS_SUCCESSFUL_COMMIT:-}
+          if [[ -z "$prev" ]] || ! git cat-file -e "$prev^{commit}" 2>/dev/null \
+             || git diff --name-only "$prev" "$sha" | grep -Eq "$PATHS"; then echo true; else echo false; fi > "$EVIDENCE_DIR/code-changed.txt"
+          export KUBECONFIG="$WORKSPACE/.coordinator-release-kubeconfig"
+          trap 'rm -f "$KUBECONFIG"' EXIT
+          KUBECONFIG= scripts/ci/coordinator_release.sh identity "$KUBECONFIG"
+          scripts/ci/coordinator_release.sh prompt --out "$PROMPT_CM" | tee "$EVIDENCE_DIR/prompt.txt"
+          live=$(kubectl -n ewallet-agents get configmap fraud-coordinator-intake-prompt-managed \
+                   -o jsonpath='{.metadata.annotations.ewallet\\.io/prompt-sha256}' 2>/dev/null || true)
+          new=$(awk '{print $4}' "$EVIDENCE_DIR/prompt.txt")
+          [[ "$live" == "$new" ]] && echo false > "$EVIDENCE_DIR/prompt-changed.txt" || echo true > "$EVIDENCE_DIR/prompt-changed.txt"
+          kubectl -n ewallet-agents get agent fraud-coordinator -o jsonpath='{.spec.byo.deployment.image}' > "$EVIDENCE_DIR/live-image.txt"
+          echo "code changed: $(cat "$EVIDENCE_DIR/code-changed.txt"); prompt changed: $(cat "$EVIDENCE_DIR/prompt-changed.txt") (live ${live:-none})"'''
+        script {
+          env.CODE_CHANGED = readFile("${env.EVIDENCE_DIR}/code-changed.txt").trim()
+          env.PROMPT_CHANGED = readFile("${env.EVIDENCE_DIR}/prompt-changed.txt").trim()
+        }
+      }
+    }
+    stage('Test') {
+      when { environment name: 'CODE_CHANGED', value: 'true' }
+      steps {
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
+          uv run --locked --project infra/docker/g3-byo-coordinator --group test \
+            python -m pytest -q -p no:cacheprovider --junitxml "$EVIDENCE_DIR/junit-coordinator.xml" \
+            tests/llm_agent/test_g3_byo_coordinator.py tests/llm_agent/test_g3_orchestration.py
+          uv run --locked --project infra/docker/llm-agent-tooling --group test \
+            python -m pytest -q -p no:cacheprovider --junitxml "$EVIDENCE_DIR/junit-intake.xml" \
+            tests/llm_agent/test_n11_nl_intake.py tests/llm_agent/test_langfuse_prompt.py'''
+      }
+    }
+    stage('Cloud Build -> Artifact Registry') {
+      when { environment name: 'CODE_CHANGED', value: 'true' }
+      steps {
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
+          python3 -m scripts.ci.cloud_build --root "$WORKSPACE" --git-sha "$(cat "$EVIDENCE_DIR/git-sha.txt")" \
+            --image g3-byo-coordinator=infra/docker/g3-byo-coordinator/Dockerfile \
+            --evidence-dir "$EVIDENCE_DIR/build" --output "$IMAGES"'''
+      }
+    }
+    stage('Deploy + verify, rollback on failure') {
+      when { anyOf { environment name: 'CODE_CHANGED', value: 'true'; environment name: 'PROMPT_CHANGED', value: 'true' } }
+      steps {
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
+          if [[ -f "$IMAGES" ]]; then
+            image=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["images"]["g3-byo-coordinator"]["digest_ref"])' "$IMAGES")
+          else
+            image=$(cat "$EVIDENCE_DIR/live-image.txt")   # prompt-only release: same image
+          fi
+          export KUBECONFIG="$WORKSPACE/.coordinator-release-kubeconfig"
+          trap 'rm -f "$KUBECONFIG"' EXIT
+          KUBECONFIG= scripts/ci/coordinator_release.sh identity "$KUBECONFIG"
+          scripts/ci/coordinator_release.sh release --image "$image" --prompt-configmap "$PROMPT_CM" \
+            --git-sha "$(cat "$EVIDENCE_DIR/git-sha.txt")" --evidence-dir "$EVIDENCE_DIR/release" | tee "$EVIDENCE_DIR/release.txt"'''
+      }
+    }
+  }
+  post {
+    always {
+      junit allowEmptyResults: true, testResults: "${EVIDENCE_DIR}/junit-*.xml"
+      archiveArtifacts artifacts: "${EVIDENCE_DIR}/**", allowEmptyArchive: true, fingerprint: true
+    }
+  }
+}

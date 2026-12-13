@@ -21,8 +21,7 @@ COPY --from=uv /uv /uvx /usr/local/bin/
 # signed Kubernetes apt repository at an exact version (within one minor of GKE 1.36/1.37).
 ARG KUBECTL_MINOR=v1.37
 ARG KUBECTL_VERSION=1.37.1-1.1
-# helm runs the Agent staging release (scripts/ci/agent_staging.py: helm template/install/uninstall with
-# HELM_DRIVER=configmap) on this controller. Exact release tarball, verified against its published SHA-256
+# helm runs the Helm releases of Jenkinsfile.rag, .agents and .coordinator on this controller. Exact release tarball, verified against its published SHA-256
 # before it is unpacked. The image is amd64-only (the uv Python path below is x86_64).
 ARG HELM_VERSION=3.22.0
 ARG HELM_SHA256_AMD64=1e4ab49e429626cf6c6958d914248b78c9730803c2751b87627e171dc800e7bb

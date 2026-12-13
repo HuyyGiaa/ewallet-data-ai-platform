@@ -231,3 +231,43 @@ def to_json(verdict: SpecialistVerdict) -> dict[str, Any]:
     data = asdict(verdict)
     data["side_effects"] = list(verdict.side_effects)
     return data
+
+
+# The two production Specialists and their pinned known answers (Jenkinsfile.agents smoke).
+PRODUCTION = {
+    "namespace": "ewallet-sandbox",
+    "kagent": {"user_id": "service:ewallet-cicd"},
+    "timeouts": {"task_seconds": 240},
+    "agents": {
+        "feature-rag-specialist": {
+            "fixture": "configs/experiments/fixtures/agent-load-request.json",
+            "expect": {"prompt_revision": "feature-rag-specialist/byo-v1", "fraud_probability": 0.0639895560144887,
+                       "features": True, "citations": True, "drift": False}},
+        "drift-specialist": {
+            "fixture": "configs/experiments/fixtures/agent-load-drift-request.json",
+            "expect": {"prompt_revision": "drift-specialist/byo-v1", "psi": 0.0004795543627041439,
+                       "features": False, "citations": False, "drift": True}},
+    },
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="A2A known-answer smoke of the production Specialists")
+    parser.add_argument("--endpoint", required=True, help="kagent controller port-forward, http://127.0.0.1:<port>")
+    parser.add_argument("--git-sha", required=True)
+    parser.add_argument("--image", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args(argv)
+    verdicts = [verify(contract=PRODUCTION, agent=agent, target=agent, endpoint=args.endpoint, environment="production",
+                       git_sha=args.git_sha, image=args.image, request_id=f"cicd-{args.git_sha[:12]}-{agent}")
+                for agent in PRODUCTION["agents"]]
+    args.output.write_text(json.dumps([to_json(v) for v in verdicts], indent=1), encoding="utf-8")
+    for verdict in verdicts:
+        print(f"SPECIALIST {verdict.agent} {verdict.verdict} {'; '.join(verdict.reasons)}")
+    return 0 if all(v.verdict == "PASS" for v in verdicts) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

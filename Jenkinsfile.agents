@@ -1,0 +1,75 @@
+// MCP servers + data Specialists CI/CD (job edai2-agents, rubric row 34): a push to main that touches
+// the MCP tools or the Specialists is tested, built and deployed to GKE with no manual step.
+// test -> Cloud Build (mcp-tools, g3-byo-coordinator = BYO agent runtime) -> Artifact Registry digests
+// -> helm upgrade llm-agent-mcp -> the two Specialist SandboxAgents on the new image
+// -> A2A known-answer smoke per Specialist; rollback in scripts/ci/agents_release.sh.
+// Secrets: none in source; the deploy identity is a 1 h token for ewallet-ci/ewallet-cicd-agents-release.
+pipeline {
+  agent any
+  options { disableConcurrentBuilds(); timeout(time: 90, unit: 'MINUTES') }
+  triggers { pollSCM('H/2 * * * *') }
+  environment {
+    // MCP tools, the Specialists, the BYO runtime they share with the Coordinator, the images and the chart.
+    PATHS = '^(ai_platform/llm_agent/(tools/|byo_(feature_rag_specialist|drift_specialist|mcp|runtime)|contracts|drift_evidence|mcp_failover)|infra/docker/(llm-agent-tooling|g3-byo-coordinator)/|infra/helm/llm-agent-platform/|scripts/ci/(agents_release|specialist_e2e|identity)|Jenkinsfile.agents)'
+    EVIDENCE_DIR = "evidence/agents/${BUILD_TAG}"
+    IMAGES = "evidence/agents/${BUILD_TAG}/images.json"
+  }
+  stages {
+    stage('Checkout + change detection') {
+      steps {
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
+          mkdir -p "$EVIDENCE_DIR"; sha=$(git rev-parse HEAD | tee "$EVIDENCE_DIR/git-sha.txt")
+          prev=${GIT_PREVIOUS_SUCCESSFUL_COMMIT:-}
+          if [[ -z "$prev" ]] || ! git cat-file -e "$prev^{commit}" 2>/dev/null \
+             || git diff --name-only "$prev" "$sha" | grep -Eq "$PATHS"; then echo true; else echo false; fi \
+            > "$EVIDENCE_DIR/changed.txt"
+          echo "agents changed since ${prev:-<none>}: $(cat "$EVIDENCE_DIR/changed.txt")"'''
+        script { env.CHANGED = readFile("${env.EVIDENCE_DIR}/changed.txt").trim() }
+      }
+    }
+    stage('Test') {
+      when { environment name: 'CHANGED', value: 'true' }
+      steps {
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
+          uv run --locked --project infra/docker/llm-agent-tooling --extra feast --extra rag-query --group test \
+            python -m pytest -q -p no:cacheprovider --junitxml "$EVIDENCE_DIR/junit-mcp.xml" \
+            tests/llm_agent/test_phase_d_tools.py tests/llm_agent/test_mcp_production_authenticator.py
+          uv run --locked --project infra/docker/g3-byo-coordinator --group test \
+            python -m pytest -q -p no:cacheprovider --junitxml "$EVIDENCE_DIR/junit-specialists.xml" \
+            tests/llm_agent/test_g3_byo_feature_rag_specialist.py tests/llm_agent/test_agi_drift_specialist.py'''
+      }
+    }
+    stage('Cloud Build -> Artifact Registry') {
+      when { environment name: 'CHANGED', value: 'true' }
+      steps {
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
+          python3 -m scripts.ci.cloud_build --root "$WORKSPACE" --git-sha "$(cat "$EVIDENCE_DIR/git-sha.txt")" \
+            --image mcp-tools=infra/docker/llm-agent-tooling/Dockerfile:mcp-server \
+            --image g3-byo-coordinator=infra/docker/g3-byo-coordinator/Dockerfile \
+            --evidence-dir "$EVIDENCE_DIR/build" --output "$IMAGES"'''
+      }
+    }
+    stage('Deploy + verify, rollback on failure') {
+      when { environment name: 'CHANGED', value: 'true' }
+      steps {
+        sh '''#!/usr/bin/env bash
+          set -euo pipefail
+          ref() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["images"][sys.argv[2]]["digest_ref"])' "$IMAGES" "$1"; }
+          export KUBECONFIG="$WORKSPACE/.agents-release-kubeconfig"
+          trap 'rm -f "$KUBECONFIG"' EXIT
+          KUBECONFIG= scripts/ci/agents_release.sh identity "$KUBECONFIG"
+          scripts/ci/agents_release.sh release --mcp-image "$(ref mcp-tools)" --agent-image "$(ref g3-byo-coordinator)" \
+            --git-sha "$(cat "$EVIDENCE_DIR/git-sha.txt")" --evidence-dir "$EVIDENCE_DIR/release" | tee "$EVIDENCE_DIR/release.txt"'''
+      }
+    }
+  }
+  post {
+    always {
+      junit allowEmptyResults: true, testResults: "${EVIDENCE_DIR}/junit-*.xml"
+      archiveArtifacts artifacts: "${EVIDENCE_DIR}/**", allowEmptyArchive: true, fingerprint: true
+    }
+  }
+}

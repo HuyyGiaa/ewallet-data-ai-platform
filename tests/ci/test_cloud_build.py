@@ -12,15 +12,13 @@ import unittest
 
 from urllib.error import HTTPError
 
-from scripts.ci.catalog import load_catalog
 from scripts.ci.cloud_build import (
     DOCKER_BUILDER, LABEL_BUILDER, LABEL_DOCKERFILE, LABEL_REVISION, LABEL_TARGET, BuildError, Http, ImageSpec,
-    Registry, RegistryImage, Settings, build_image, build_or_reuse, build_request, expected_labels, image_specs,
+    Registry, RegistryImage, Settings, build_image, build_or_reuse, build_request, expected_labels,
     reuse_existing, source_archive,
 )
 
 
-CATALOG = load_catalog(Path(__file__).resolve().parents[2] / "jenkins/catalog/components.json")
 
 
 SHA = "e" * 40
@@ -120,17 +118,6 @@ class CloudBuildTests(unittest.TestCase):
                     build_image(Http(google), SETTINGS, ImageSpec("rag-ingestion", "Dockerfile"), SHA,
                                 b"archive", Path(tmp), sleep=lambda _: None)
 
-    def test_image_specs_come_from_the_catalog_for_exactly_the_planned_images(self) -> None:
-        self.assertEqual(image_specs(CATALOG, ["rag-ingestion"]),
-                         [ImageSpec("rag-ingestion", "infra/docker/rag-ingestion/Dockerfile")])
-        self.assertEqual(image_specs(CATALOG, ["mcp-tools", "g3-byo-coordinator"]),
-                         [ImageSpec("g3-byo-coordinator", "infra/docker/g3-byo-coordinator/Dockerfile"),
-                          ImageSpec("mcp-tools", "infra/docker/llm-agent-tooling/Dockerfile", "mcp-server")])
-        self.assertEqual([spec.name for spec in image_specs(CATALOG, ["streaming-sinks", "flink-block-a"])],
-                         ["flink-block-a", "streaming-sinks"])
-        with self.assertRaisesRegex(BuildError, "no catalog component builds"):
-            image_specs(CATALOG, ["g3-byo-feature-rag-specialist"])
-
     def test_operator_token_command_replaces_the_metadata_server(self) -> None:
         opened = []
         http = Http(opener=lambda *a, **k: opened.append(a) or (_ for _ in ()).throw(AssertionError("metadata")),
@@ -155,20 +142,6 @@ class CloudBuildTests(unittest.TestCase):
 
 SPEC = ImageSpec("mcp-tools", "infra/docker/llm-agent-tooling/Dockerfile", "mcp-server")
 DIGEST = "sha256:" + "2" * 64
-
-
-def test_an_image_less_release_writes_an_empty_manifest_without_calling_google(tmp_path) -> None:
-    from scripts.ci import cloud_build
-
-    root = Path(__file__).resolve().parents[2]
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True).stdout.strip()
-    images = tmp_path / "images.json"
-    images.write_text(json.dumps({"units": ["prompt-registry-gate"], "images": []}))
-    output = tmp_path / "manifest.json"
-    code = cloud_build.main(["--root", str(root), "--git-sha", head, "--images-file", str(images),
-                             "--evidence-dir", str(tmp_path / "ev"), "--output", str(output)])
-    assert code == 0
-    assert json.loads(output.read_text())["images"] == {}
 
 
 class StubRegistry:

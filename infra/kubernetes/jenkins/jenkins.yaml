@@ -55,7 +55,7 @@ metadata:
 data:
   jenkins.yaml: |
     jenkins:
-      systemMessage: "EDAI-2 bounded runtime proof — immutable local source snapshot"
+      systemMessage: "EDAI-2 CI/CD: push to main -> test -> build -> deploy to GKE (RAG, Streaming, Agents, Coordinator)"
       numExecutors: 1
       mode: NORMAL
       disableRememberMe: true
@@ -77,44 +77,22 @@ data:
         url: "http://jenkins.ewallet-ci.svc.cluster.local:8080/"
     jobs:
       - script: |
-          def sourceBundle = '/opt/ewallet-source/repository.bundle'
-          def addParameters = { context, expectedSha, negative ->
-            context.with {
-              stringParam('EXPECTED_GIT_SHA', expectedSha, 'Exact immutable snapshot SHA')
-              stringParam('TARGET_BRANCH', "${EDAI2_BASE_SHA}", 'Immutable base SHA for merge-base detection')
-              stringParam('RELEASE_BRANCH', '', 'release/<name> ref that must resolve to EXPECTED_GIT_SHA before any release')
-              booleanParam('INTENTIONAL_GATE_FAILURE', negative, 'Fail before release for negative proof')
-              booleanParam('DEPLOY_APPROVED', false, 'No deployment is approved in the Jenkins proof')
-              choiceParam('ENVIRONMENT', ['gke-cpu', 'gcp', 'dev'], 'Validated cluster profile')
-              stringParam('KUBE_CONTEXT', '', 'Must remain empty for CI-only proof')
-              stringParam('IMAGE_MANIFEST', '', 'Must remain empty for CI-only proof')
-              choiceParam('REGISTRY_LOOKUP', ['required', 'off'], 'Artifact Registry lookup for image reuse and digest readback')
-              booleanParam('PROMOTE_TO_PRODUCTION', false, 'Separate production approval, then the archived handoff; Jenkins executes it only for release/streaming (D1 exception)')
-              stringParam('PRODUCTION_KUBE_CONTEXT', '', 'Name of the approved production target context (recorded in the handoff)')
-              stringParam('ROLLBACK_BASELINE', '', 'release/streaming only: attested baseline id of an explicit rollback release; empty for a normal release')
-              stringParam('PRODUCTION_IDENTITY', '', 'Exact Kubernetes principal approved to deploy (verified by SelfSubjectReview)')
-              stringParam('PROMPT_REGISTRY_URL', 'http://prompt-registry-agentregistry.ewallet-prompts.svc.cluster.local:12121', 'Prompt Management gate (agentregistry)')
-            }
-          }
-          def createPipeline = { jobName, branchName, pipelineScriptPath, expectedSha, negative ->
+          // Four jobs, one per deployable part; each polls the public GitHub repository (egress 443 is
+          // allowed), runs its Jenkinsfile with no approval, and deploys only when its own files changed.
+          // Deploy identities: ewallet-ci/ewallet-cicd-<part>-release (rbac/*-release.yaml).
+          def github = { jobName, jenkinsfile, text ->
             pipelineJob(jobName) {
-              description("Immutable staging-snapshot proof; source " + expectedSha)
-              disabled(false)
-              keepDependencies(false)
-              // Two builds of one job never overlap; releases of different jobs are serialized by
-              // resource locks (Leases, scripts/ci/release_lock.py), not by the executor count.
-              // pipelineJob has no concurrent-build DSL method in job-dsl 3732 (verified on a local controller).
+              description(text)
               properties { disableConcurrentBuilds() }
-              logRotator { numToKeep(10); artifactNumToKeep(10) }
-              parameters { addParameters(delegate, expectedSha, negative) }
+              logRotator { numToKeep(20); artifactNumToKeep(20) }
               definition {
                 cpsScm {
                   lightweight(false)
-                  scriptPath(pipelineScriptPath)
+                  scriptPath(jenkinsfile)
                   scm {
                     git {
-                      remote { url(sourceBundle) }
-                      branch(branchName)
+                      remote { url('https://github.com/HuyyGiaa/ewallet-data-ai-platform.git') }
+                      branch('*/main')
                       extensions { cleanBeforeCheckout() }
                     }
                   }
@@ -122,43 +100,10 @@ data:
               }
             }
           }
-          createPipeline('edai2-ml-ci', '*/proof/ml', 'Jenkinsfile.ml', "${EDAI2_ML_SHA}", false)
-          createPipeline('edai2-agent-ci', '*/proof/agent', 'Jenkinsfile.llm-agent', "${EDAI2_AGENT_SHA}", false)
-          createPipeline('edai2-docs-change-detection', '*/proof/docs', 'Jenkinsfile', "${EDAI2_DOCS_SHA}", false)
-          createPipeline('edai2-agent-negative', '*/proof/agent', 'Jenkinsfile.llm-agent', "${EDAI2_AGENT_SHA}", true)
-          // Release jobs, one per release group (jenkins/catalog/release-units.json): no default
-          // SHA and DEPLOY_APPROVED=false, so a deployment needs an explicit SHA, an explicit
-          // approval flag and the input step; production needs a distinct approver, except
-          // release/streaming, where the single owner may approve (recorded as SINGLE_OWNER).
-          createPipeline('edai2-cd-rag-pipeline', '*/release/rag-pipeline', 'Jenkinsfile.llm-agent', '', false)
-          createPipeline('edai2-cd-mcp-agents', '*/release/mcp-agents', 'Jenkinsfile.llm-agent', '', false)
-          createPipeline('edai2-cd-agent-fleet', '*/release/agent-fleet', 'Jenkinsfile.llm-agent', '', false)
-          createPipeline('edai2-cd-coordinator', '*/release/coordinator', 'Jenkinsfile.llm-agent', '', false)
-          createPipeline('edai2-cd-prompt-management', '*/release/prompt-management', 'Jenkinsfile.llm-agent', '', false)
-          createPipeline('edai2-cd-streaming', '*/release/streaming', 'Jenkinsfile', '', false)
-          createPipeline('edai2-cd-agent-staging', '*/release/agent-staging', 'Jenkinsfile.llm-agent', '', false)
-          // RAG-V2 (owner task RAG-V2 REBUILD): the only job started by a git push. It polls the public
-          // GitHub repository (egress 443 is already allowed) and runs Jenkinsfile.rag without approval;
-          // its deploy identity is ewallet-ci/ewallet-cicd-rag-release (rbac/rag-v2-release.yaml).
-          pipelineJob('edai2-rag-v2') {
-            description('RAG-V2: test -> Cloud Build -> deploy feature-rag-mcp -> verify -> rollback on failure')
-            properties { disableConcurrentBuilds() }
-            logRotator { numToKeep(20); artifactNumToKeep(20) }
-            triggers { scm('H/2 * * * *') }
-            definition {
-              cpsScm {
-                lightweight(false)
-                scriptPath('Jenkinsfile.rag')
-                scm {
-                  git {
-                    remote { url('https://github.com/HuyyGiaa/ewallet-data-ai-platform.git') }
-                    branch("${EDAI2_RAG_BRANCH:-*/main}")
-                    extensions { cleanBeforeCheckout() }
-                  }
-                }
-              }
-            }
-          }
+          github('edai2-rag-v2', 'Jenkinsfile.rag', 'RAG: test -> Cloud Build -> feature-rag-mcp + RAG DAG -> ingest -> verify -> rollback')
+          github('edai2-streaming', 'Jenkinsfile.streaming', 'Streaming features (row 36): test -> Cloud Build -> Feature Writer + Flink from savepoints -> verify -> rollback')
+          github('edai2-agents', 'Jenkinsfile.agents', 'MCP + Specialists (row 34): test -> Cloud Build -> MCP Helm + SandboxAgents -> A2A smoke -> rollback')
+          github('edai2-coordinator', 'Jenkinsfile.coordinator', 'Coordinator (row 35): code or Langfuse prompt change -> test -> Cloud Build -> Helm -> NL smoke -> rollback')
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -180,8 +125,6 @@ spec:
       labels:
         app.kubernetes.io/name: jenkins
         app.kubernetes.io/part-of: ewallet-ci
-      annotations:
-        ewallet.io/source-sha: "__SOURCE_SHA__"
     spec:
       serviceAccountName: jenkins
       automountServiceAccountToken: false
@@ -192,29 +135,6 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
-      initContainers:
-        - name: immutable-source
-          image: "__JENKINS_SOURCE_IMAGE__"
-          imagePullPolicy: IfNotPresent
-          command: ["/bin/sh", "-ec"]
-          args:
-            - >-
-              cp /snapshot/repository.bundle /source/repository.bundle;
-              cp /snapshot/source-metadata.txt /source/source-metadata.txt;
-              test "$(sha256sum /source/repository.bundle | awk '{print $1}')" = "$(awk -F= '/^bundle_sha256=/{print $2}' /source/source-metadata.txt)"
-          securityContext:
-            allowPrivilegeEscalation: false
-            runAsNonRoot: true
-            runAsUser: 1000
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
-          resources:
-            requests: {cpu: 25m, memory: 32Mi}
-            limits: {cpu: 100m, memory: 128Mi}
-          volumeMounts:
-            - name: source
-              mountPath: /source
       containers:
         - name: jenkins
           image: "__JENKINS_CONTROLLER_IMAGE__"
@@ -223,20 +143,13 @@ spec:
             - name: CASC_JENKINS_CONFIG
               value: /var/jenkins_config/jenkins.yaml
             - name: JAVA_OPTS
-              value: >-
-                -Djenkins.install.runSetupWizard=false
-                -Dhudson.plugins.git.GitSCM.ALLOW_LOCAL_CHECKOUT=true
+              value: -Djenkins.install.runSetupWizard=false
             - name: JENKINS_ADMIN_USER
               valueFrom:
                 secretKeyRef: {name: jenkins-admin, key: username}
             - name: JENKINS_ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef: {name: jenkins-admin, key: password}
-            - {name: EDAI2_SOURCE_SHA, value: "__SOURCE_SHA__"}
-            - {name: EDAI2_BASE_SHA, value: "__BASE_SHA__"}
-            - {name: EDAI2_ML_SHA, value: "__ML_SHA__"}
-            - {name: EDAI2_AGENT_SHA, value: "__AGENT_SHA__"}
-            - {name: EDAI2_DOCS_SHA, value: "__DOCS_SHA__"}
           ports:
             - {name: http, containerPort: 8080, protocol: TCP}
           readinessProbe:
@@ -264,17 +177,18 @@ spec:
           volumeMounts:
             - {name: home, mountPath: /var/jenkins_home}
             - {name: config, mountPath: /var/jenkins_config, readOnly: true}
-            - {name: source, mountPath: /opt/ewallet-source, readOnly: true}
+            # Langfuse API keys from Vault (ESO, external-secrets/langfuse.yaml) for Jenkinsfile.coordinator.
+            - {name: langfuse-api, mountPath: /var/run/ewallet-ci/langfuse, readOnly: true}
             - {name: tmp, mountPath: /tmp}
-            # Short-lived token for the namespace-scoped Roles in rbac/batch-b-isolated.yaml only.
+            # Short-lived token; it may only mint the per-pipeline release tokens (rbac/*-release.yaml).
             - {name: kube-api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
       volumes:
         - name: home
           persistentVolumeClaim: {claimName: jenkins-home}
         - name: config
           configMap: {name: jenkins-casc}
-        - name: source
-          emptyDir: {}
+        - name: langfuse-api
+          secret: {secretName: langfuse-api-vault, optional: true, defaultMode: 0440}
         - name: tmp
           emptyDir: {sizeLimit: 1Gi}
         - name: kube-api

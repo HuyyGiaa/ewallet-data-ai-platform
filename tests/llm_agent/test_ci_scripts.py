@@ -204,44 +204,5 @@ class DeployRollbackTests(ScriptHarness):
         self.assertFalse([c for c in self.calls() if c.startswith("helm rollback")])
 
 
-class JenkinsfileTests(unittest.TestCase):
-    def test_compatibility_entrypoint_and_existing_scripts_remain_available(self):
-        text = (ROOT / "Jenkinsfile.llm-agent").read_text()
-        self.assertIn("jenkins/pipeline/componentPipeline.groovy", text)
-        self.assertIn("profile: 'llm-agent'", text)
-        scripts = {
-            "scripts/llm_agent/build_changed_images.sh",
-            "scripts/llm_agent/scan_and_push.sh",
-            "scripts/llm_agent/deploy_atomic.sh",
-            "scripts/llm_agent/rollback.sh",
-        }
-        for script in sorted(scripts):
-            path = ROOT / script
-            self.assertTrue(path.exists(), script)
-            self.assertTrue(os.access(path, os.X_OK), script)
-
-    def test_every_script_the_pipeline_calls_exists_and_is_executable(self):
-        entrypoint = (ROOT / "Jenkinsfile.llm-agent").read_text()
-        self.assertIn("load 'jenkins/pipeline/componentPipeline.groovy'", entrypoint)
-
-        pipeline = (ROOT / "jenkins/pipeline/componentPipeline.groovy").read_text()
-        catalog = json.loads((ROOT / "jenkins/catalog/components.json").read_text())
-        scripts = set(re.findall(r"(scripts/[\w/.-]+\.sh)", pipeline))
-        for component in catalog["profiles"]["llm-agent"]:
-            handler = catalog["components"][component].get("deploy_handler")
-            if handler:
-                scripts.add(handler)
-
-        self.assertIn("scripts/ci/deploy_release.sh", scripts)
-        # deploy_atomic.sh stays an operator script (checked above) but is no longer a CD
-        # dispatch target: it upgraded the production llm-agent release from values-<env>.yaml
-        # alone (CI/CD rebuild, P0 finding CICD-P0-F01).
-        self.assertNotIn("scripts/llm_agent/deploy_atomic.sh", scripts)
-        for script in scripts:
-            path = ROOT / script
-            self.assertTrue(path.exists(), script)
-            self.assertTrue(os.access(path, os.X_OK) or script.startswith("scripts/validation/"), script)
-
-
 if __name__ == "__main__":
     unittest.main()

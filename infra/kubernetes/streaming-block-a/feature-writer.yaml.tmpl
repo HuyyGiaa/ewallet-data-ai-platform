@@ -11,7 +11,7 @@
 # offset commit within the grace period) before it creates the new one. A
 # RollingUpdate with maxSurge 0 does not wait: a terminating Pod no longer counts,
 # so the old and the new writer could overlap for up to the grace period. The
-# production release (scripts/ci/streaming_release.py) refuses any other strategy.
+# production release (scripts/ci/streaming_release.sh) relies on this strategy.
 # Offline idempotency is per partition (Delta app transaction
 # "<group>/<topic>/<partition>"), so restarts replay safely.
 # Write authority: the writer only inserts absent (entity, event_timestamp) keys

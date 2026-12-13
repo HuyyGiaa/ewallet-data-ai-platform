@@ -1,0 +1,57 @@
+# Streaming release identity for Jenkinsfile.streaming (rubric row 36). Jenkins mints a 1 h token for
+# this ServiceAccount (scripts/ci/streaming_release.sh identity). It may only: set the image of the
+# Feature Writer and of the Flink JobManager/TaskManager, watch their rollout, and exec into the
+# JobManager Pod (stop-with-savepoint, submit, status through the Flink CLI/REST inside the Pod).
+# Nothing cluster-scoped, no Secrets, no other namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ewallet-cicd-streaming-release
+  namespace: ewallet-ci
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: jenkins-mints-streaming-release-token, namespace: ewallet-ci}
+rules:
+- apiGroups: ['']
+  resources: [serviceaccounts/token]
+  resourceNames: [ewallet-cicd-streaming-release]
+  verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: jenkins-mints-streaming-release-token, namespace: ewallet-ci}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: jenkins-mints-streaming-release-token}
+subjects:
+- {kind: ServiceAccount, name: jenkins, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: streaming-release, namespace: ml-platform}
+rules:
+- apiGroups: [apps]
+  resources: [deployments]
+  resourceNames: [feature-writer, streaming-flink-taskmanager]
+  verbs: [get, patch]
+- apiGroups: [apps]
+  resources: [statefulsets]
+  resourceNames: [streaming-flink-jobmanager]
+  verbs: [get, patch]
+- apiGroups: [apps]
+  resources: [deployments, statefulsets, replicasets, controllerrevisions]
+  verbs: [list, watch]
+- apiGroups: ['']
+  resources: [pods]
+  verbs: [get, list, watch]
+- apiGroups: ['']
+  resources: [pods/exec]
+  resourceNames: [streaming-flink-jobmanager-0]
+  verbs: [create, get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: streaming-release, namespace: ml-platform}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: streaming-release}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-streaming-release, namespace: ewallet-ci}

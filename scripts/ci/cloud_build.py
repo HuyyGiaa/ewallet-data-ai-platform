@@ -1,4 +1,4 @@
-"""Build catalog images with Cloud Build from an exact Git SHA (stdlib only).
+"""Build images with Cloud Build from an exact Git SHA (stdlib only).
 
 Jenkins has no Docker daemon. It authenticates as ``ewallet-jenkins`` through
 Workload Identity, uploads ``git archive <sha>`` (tracked files of that commit
@@ -35,7 +35,15 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urljoin
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
-from scripts.ci.catalog import ImageSpec  # one image description for the catalog and the build
+
+
+@dataclass(frozen=True)
+class ImageSpec:
+    """One container image built from the repository at the release SHA."""
+
+    name: str
+    dockerfile: str
+    target: str | None = None
 
 
 METADATA_TOKEN = ("http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token")
@@ -325,25 +333,11 @@ def build_or_reuse(http: Http, registry: Registry | None, settings: Settings, sp
     return built
 
 
-def image_specs(catalog: Any, names: list[str]) -> list[ImageSpec]:
-    """The catalog's build specs for exactly the images the planned release units consume."""
-
-    available = catalog.images
-    unknown = sorted(set(names) - set(available))
-    if unknown:
-        raise BuildError(f"no catalog component builds {unknown}")
-    return [available[name][1] for name in sorted(set(names))]
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--git-sha", required=True)
-    selection = parser.add_mutually_exclusive_group(required=True)
-    selection.add_argument("--image", action="append", help="name=dockerfile[:target]")
-    selection.add_argument("--images-file", type=Path,
-                           help="output of release_policy images: build exactly the images the planned units need")
-    parser.add_argument("--catalog", type=Path, default=Path("jenkins/catalog/components.json"))
+    parser.add_argument("--image", action="append", required=True, help="name=dockerfile[:target]")
     parser.add_argument("--project", default="ewallet-data-ai-platform-hg26")
     parser.add_argument("--region", default="asia-southeast1")
     parser.add_argument("--repository", default="ewallet-platform")
@@ -358,22 +352,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     settings = Settings(args.project, args.region, args.repository, args.bucket, args.runner, args.logs_bucket)
-    try:
-        if args.images_file:
-            from scripts.ci.catalog import load_catalog
-
-            names = json.loads(args.images_file.read_text(encoding="utf-8")).get("images", [])
-            specs = image_specs(load_catalog(args.catalog), names)
-        else:
-            specs = []
-            for item in args.image:
-                name, _, rest = item.partition("=")
-                dockerfile, _, target = rest.partition(":")
-                specs.append(ImageSpec(name, dockerfile, target or None))
-    except BuildError as error:
-        parser.error(str(error))
-    if not specs and not args.images_file:
-        parser.error("no image to build")
+    specs = []
+    for item in args.image:
+        name, _, rest = item.partition("=")
+        dockerfile, _, target = rest.partition(":")
+        specs.append(ImageSpec(name, dockerfile, target or None))
     for spec in specs:
         if not (args.root / spec.dockerfile).is_file():
             parser.error(f"Dockerfile does not exist: {spec.dockerfile}")
@@ -381,7 +364,6 @@ def main(argv: list[str] | None = None) -> int:
         archive = source_archive(args.root, args.git_sha)
         http = Http(token_command=shlex.split(args.token_command) or None)
         registry = Registry(http, settings) if args.registry_lookup == "required" else None
-        # A release of image-less units (the Prompt Management gate) records an empty manifest.
         images = {spec.name: build_or_reuse(http, registry, settings, spec, args.git_sha, archive, args.evidence_dir)
                   for spec in specs}
     except (BuildError, subprocess.CalledProcessError, URLError, OSError) as error:

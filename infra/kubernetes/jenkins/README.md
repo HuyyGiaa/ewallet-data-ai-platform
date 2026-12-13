@@ -1,9 +1,20 @@
-# Bounded EDAI-2 Jenkins runtime
+# Jenkins on GKE (namespace `ewallet-ci`)
 
-This manifest deploys one internal Jenkins controller for the runtime proof. It has no Ingress, Docker socket, privileged container, or production deployment credential. Its Kubernetes API access is a projected, one-hour ServiceAccount token bound only to namespace-scoped Roles: `rbac/batch-b-isolated.yaml` (rehearsal namespace `ewallet-cicd`, Prompt Registry, release-lock Leases) and, for the Agent staging release, `rbac/agent-staging-cd.proposed.yaml`. The `release/streaming` production release (D1 exception, owner decision P2-A) runs as its own ServiceAccount `ewallet-cicd-streaming-release`, never as Jenkins: Jenkins may only mint that account's token (`rbac/streaming-release.proposed.yaml`, not applied; every allowed and denied call is listed in `jenkins/cd/streaming-release-rbac-matrix.json`). Agent/LLM production stays an operator handoff. The historical Block A verification campaign (`scripts/ci/streaming_verify.py`, identity `rbac/streaming-cd-identity.proposed.yaml`) is kept for reproduction only; no release unit runs it. The jobs read an immutable Git bundle from a digest-pinned init image and reject a checkout whose full SHA does not match the reviewed job parameter.
+One internal Jenkins controller (configuration as code, no Ingress, no Docker socket). Four pipeline jobs poll
+`main` of the public GitHub repository and deploy with no manual step, each only when its own files changed:
 
-`jenkins.yaml` is a template. Render it with `python3 -m scripts.ci.render_jenkins_runtime` and digest-qualified controller/source images. Create `Secret/jenkins-admin` separately; never place its values in Git or evidence. CI proof jobs keep `DEPLOY_APPROVED=false`.
+| Job | Jenkinsfile | Deploys | Release script | Identity (`rbac/`) |
+|---|---|---|---|---|
+| `edai2-rag-v2` | `Jenkinsfile.rag` | feature-rag MCP + RAG DAG | `scripts/ci/rag_release.sh` | `rag-v2-release.yaml` |
+| `edai2-streaming` | `Jenkinsfile.streaming` | Feature Writer + Flink jobs (savepoints) | `scripts/ci/streaming_release.sh` | `streaming-release.yaml` |
+| `edai2-agents` | `Jenkinsfile.agents` | MCP servers + 2 Specialists | `scripts/ci/agents_release.sh` | `agents-release.yaml` |
+| `edai2-coordinator` | `Jenkinsfile.coordinator` | Coordinator + Langfuse prompt | `scripts/ci/coordinator_release.sh` | `coordinator-release.yaml` |
 
-The source snapshot replaces a Git webhook on purpose: Jenkins has no route to GitHub, and every release SHA needs a new bundle, snapshot image and controller rollout. It proves Jenkins execution and change selection, not remote webhook delivery.
+Images are built by Cloud Build (`scripts/ci/cloud_build.py`, identity `ewallet-jenkins` through Workload Identity)
+and deployed by digest. The controller's own token may only mint a 1 h token for each release ServiceAccount.
+Secrets: `jenkins-admin` (created by the operator) and the Langfuse API keys from Vault (ESO Secret
+`langfuse-api-vault`, mounted at `/var/run/ewallet-ci/langfuse`). None are in Git.
 
-Architecture, operations and the real release evidence: [CICD_ARCHITECTURE.md](../../../docs/edai2/cicd/CICD_ARCHITECTURE.md), [CICD_OPERATIONS.md](../../../docs/edai2/cicd/CICD_OPERATIONS.md), [CICD_RELEASE_EVIDENCE.md](../../../docs/edai2/cicd/CICD_RELEASE_EVIDENCE.md).
+`jenkins.yaml` is a template: render it with
+`python3 -m scripts.ci.render_jenkins_runtime --controller-image <digest ref> --jenkins-gsa <email> --output <file>`.
+Operations: `docs/runbooks/edai2/CICD_SIMPLE_RUNBOOK.md`.

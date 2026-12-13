@@ -1,5 +1,4 @@
 # Reviewed Trivy exceptions for the RAG ingestion runtime (Jenkinsfile.rag). Each entry expires.
 #
 # None. CVE-2026-112940 (filelock) was excepted here until 2026-11-20; the runtime now runs on Python 3.11
-# with filelock 4.2.12, so the exception is removed. The release gate (scripts/ci/image_scan.py) reads only
-# jenkins/security/vulnerability-exceptions.json, which is empty.
+# with filelock 4.2.12, so the exception is removed.

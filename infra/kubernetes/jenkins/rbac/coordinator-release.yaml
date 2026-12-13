@@ -1,0 +1,123 @@
+# Coordinator release identity for Jenkinsfile.coordinator (rubric row 35). Jenkins mints a 1 h token
+# for this ServiceAccount (scripts/ci/coordinator_release.sh identity). It upgrades and rolls back the
+# Helm release llm-agent (record in namespace default, objects in ewallet-agents plus two peer
+# NetworkPolicies), writes the prompt ConfigMap, and port-forwards to Langfuse (prompt) and to the A2A
+# Gateway (smoke). The kinds below are exactly those the release renders; nothing cluster-scoped.
+#
+# Residual risk (owner to accept, same as the RAG release): Helm lists its release Secrets by label, so
+# this identity can read Secrets in namespace default (release records) and in ewallet-agents.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ewallet-cicd-coordinator-release
+  namespace: ewallet-ci
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: jenkins-mints-coordinator-release-token, namespace: ewallet-ci}
+rules:
+- apiGroups: ['']
+  resources: [serviceaccounts/token]
+  resourceNames: [ewallet-cicd-coordinator-release]
+  verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: jenkins-mints-coordinator-release-token, namespace: ewallet-ci}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: jenkins-mints-coordinator-release-token}
+subjects:
+- {kind: ServiceAccount, name: jenkins, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: coordinator-release-helm, namespace: default}
+rules:
+- apiGroups: ['']
+  resources: [secrets]           # Helm release storage
+  verbs: [get, list, create, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: coordinator-release-helm, namespace: default}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: coordinator-release-helm}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-coordinator-release, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: coordinator-release, namespace: ewallet-agents}
+rules:
+- apiGroups: ['']
+  resources: [configmaps, services, serviceaccounts]
+  verbs: [get, list, create, update, patch]
+- apiGroups: ['']
+  resources: [secrets]           # Helm reads the release's objects by label (see residual risk)
+  verbs: [get, list]
+- apiGroups: ['']
+  resources: [pods]
+  verbs: [get, list, watch]
+- apiGroups: ['']
+  resources: [pods/portforward]  # A2A Gateway smoke
+  verbs: [create]
+- apiGroups: [apps]
+  resources: [deployments, statefulsets, replicasets]
+  verbs: [get, list, watch, create, update, patch]
+- apiGroups: [autoscaling]
+  resources: [horizontalpodautoscalers]
+  verbs: [get, list, create, update, patch]
+- apiGroups: [policy]
+  resources: [poddisruptionbudgets]
+  verbs: [get, list, create, update, patch]
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  verbs: [get, list, create, update, patch]
+- apiGroups: [security.istio.io]
+  resources: [authorizationpolicies]
+  verbs: [get, list, create, update, patch]
+- apiGroups: [kagent.dev]
+  resources: [agents, modelconfigs, remotemcpservers]
+  verbs: [get, list, create, update, patch]
+- apiGroups: [rbac.authorization.k8s.io]
+  resources: [roles, rolebindings]  # the Coordinator's ModelConfig reader; it grants only what is above
+  verbs: [get, list, create, update, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: coordinator-release, namespace: ewallet-agents}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: coordinator-release}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-coordinator-release, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: coordinator-release-peer, namespace: feature-store}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rag-release-peer}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-coordinator-release, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: coordinator-release-peer, namespace: fraud-serving}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: rag-release-peer}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-coordinator-release, namespace: ewallet-ci}
+---
+# Langfuse prompt read (port-forward to langfuse-web only through the API server).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: ci-prompt-read, namespace: langfuse}
+rules:
+- apiGroups: ['']
+  resources: [services, pods]
+  verbs: [get, list]
+- apiGroups: ['']
+  resources: [pods/portforward]
+  verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: coordinator-release-prompt-read, namespace: langfuse}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: ci-prompt-read}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-coordinator-release, namespace: ewallet-ci}
