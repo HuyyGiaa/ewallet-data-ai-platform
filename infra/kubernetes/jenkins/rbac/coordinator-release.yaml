@@ -2,7 +2,9 @@
 # for this ServiceAccount (scripts/ci/coordinator_release.sh identity). It upgrades and rolls back the
 # Helm release llm-agent (record in namespace default, objects in ewallet-agents plus two peer
 # NetworkPolicies), writes the prompt ConfigMap, and port-forwards to Langfuse (prompt) and to the A2A
-# Gateway (smoke). The kinds below are exactly those the release renders; nothing cluster-scoped.
+# Gateway (smoke). The release also owns observability objects outside ewallet-agents (ml-platform,
+# kubeflow, fraud-serving, one ClusterRole/Binding) that a Coordinator release never changes: Helm only
+# reads them, so this identity may only *get* them, by name (coordinator-release-observed below).
 #
 # Residual risk (owner to accept, same as the RAG release): Helm lists its release Secrets by label, so
 # this identity can read Secrets in namespace default (release records) and in ewallet-agents.
@@ -78,6 +80,9 @@ rules:
 - apiGroups: [kagent.dev]
   resources: [agents, modelconfigs, remotemcpservers]
   verbs: [get, list, create, update, patch]
+- apiGroups: [keda.sh]
+  resources: [scaledobjects]     # the Coordinator's autoscaler (unchanged by a release; Helm reads it)
+  verbs: [get, list, create, update, patch]
 - apiGroups: [rbac.authorization.k8s.io]
   resources: [roles, rolebindings]  # the Coordinator's ModelConfig reader; it grants only what is above
   verbs: [get, list, create, update, patch]
@@ -119,5 +124,78 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata: {name: coordinator-release-prompt-read, namespace: langfuse}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: ci-prompt-read}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-coordinator-release, namespace: ewallet-ci}
+---
+# Objects of the release outside ewallet-agents, unchanged by a Coordinator release: read by name only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: coordinator-release-observed, namespace: ml-platform}
+rules:
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  resourceNames: [allow-ewallet-agents-otel-to-mlflow, allow-ewallet-agents-prometheus-to-fraud-api]
+  verbs: [get]
+- apiGroups: [rbac.authorization.k8s.io]
+  resources: [roles, rolebindings]
+  resourceNames: [observability-alloy-pod-logs]
+  verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: coordinator-release-observed, namespace: fraud-serving}
+rules:
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  resourceNames: [allow-ewallet-agents-prometheus-to-kserve]
+  verbs: [get]
+- apiGroups: [rbac.authorization.k8s.io]
+  resources: [roles, rolebindings]
+  resourceNames: [observability-alloy-pod-logs]
+  verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: coordinator-release-observed, namespace: kubeflow}
+rules:
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  resourceNames: [allow-ewallet-agents-otel-to-kfp]
+  verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: coordinator-release-observed}
+rules:
+- apiGroups: [rbac.authorization.k8s.io]
+  resources: [clusterroles, clusterrolebindings]
+  resourceNames: [llm-agent-observability-prometheus]
+  verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: coordinator-release-observed}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: coordinator-release-observed}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-coordinator-release, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: coordinator-release-observed, namespace: ml-platform}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: coordinator-release-observed}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-coordinator-release, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: coordinator-release-observed, namespace: fraud-serving}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: coordinator-release-observed}
+subjects:
+- {kind: ServiceAccount, name: ewallet-cicd-coordinator-release, namespace: ewallet-ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: coordinator-release-observed, namespace: kubeflow}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: coordinator-release-observed}
 subjects:
 - {kind: ServiceAccount, name: ewallet-cicd-coordinator-release, namespace: ewallet-ci}

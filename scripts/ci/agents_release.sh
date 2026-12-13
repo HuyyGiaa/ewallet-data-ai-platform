@@ -61,7 +61,7 @@ release() {
   mkdir -p "${EVIDENCE}"
 
   local prev_rev name; declare -A PREV=() PATCHED=()
-  prev_rev=$(helm -n "${MCP_NS}" history "${RELEASE}" --max 20 -o json | python3 -c 'import json,sys; print([r for r in json.load(sys.stdin) if r["status"] in ("deployed","superseded")][-1]["revision"])')   # last good revision, never a failed one
+  prev_rev=$(helm -n "${MCP_NS}" history "${RELEASE}" --max 20 -o json | python3 -c 'import json,sys; print([r for r in json.load(sys.stdin) if r["status"]=="deployed"][-1]["revision"])')   # the live revision (Helm marks failed upgrades "superseded" too)
   for name in "${AGENTS[@]}"; do PREV[$name]=$(agent_image "${name}"); done
   log "previous: ${RELEASE} revision ${prev_rev}; ${AGENTS[0]} ${PREV[${AGENTS[0]}]##*@}; ${AGENTS[1]} ${PREV[${AGENTS[1]}]##*@}"
 

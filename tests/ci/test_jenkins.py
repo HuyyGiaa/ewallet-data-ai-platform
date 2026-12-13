@@ -63,7 +63,8 @@ class JenkinsTests(unittest.TestCase):
                 minting = [d for d in docs if d["kind"] == "Role" and d["metadata"]["namespace"] == "ewallet-ci"]
                 self.assertEqual(minting[0]["rules"], [{"apiGroups": [""], "resources": ["serviceaccounts/token"],
                                                         "resourceNames": [account], "verbs": ["create"]}])
-                self.assertFalse([d for d in docs if d["kind"].startswith("Cluster")])
+                for role in (d for d in docs if d["kind"] == "ClusterRole"):    # cluster-wide: read by name only
+                    self.assertTrue(all(r["verbs"] == ["get"] and r.get("resourceNames") for r in role["rules"]))
 
 
 if __name__ == "__main__":

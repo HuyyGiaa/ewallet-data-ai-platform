@@ -91,7 +91,7 @@ release() {
   mkdir -p "${EVIDENCE}"
   local version sha prev_rev
   read -r version sha < <(python3 -c 'import json,sys; m=json.loads(json.load(open(sys.argv[1]))["data"]["prompt.json"]); print(m["agent"]+"/"+m["version"], m["sha256"])' "${cmfile}")
-  prev_rev=$(helm -n "${RELEASE_NS}" history "${RELEASE}" --max 20 -o json | python3 -c 'import json,sys; print([r for r in json.load(sys.stdin) if r["status"] in ("deployed","superseded")][-1]["revision"])')   # last good revision, never a failed one
+  prev_rev=$(helm -n "${RELEASE_NS}" history "${RELEASE}" --max 20 -o json | python3 -c 'import json,sys; print([r for r in json.load(sys.stdin) if r["status"]=="deployed"][-1]["revision"])')   # the live revision (Helm marks failed upgrades "superseded" too)
   kubectl -n "${NS}" get configmap "${CM}" -o json > "${EVIDENCE}/previous-configmap.json" 2>/dev/null || rm -f "${EVIDENCE}/previous-configmap.json"
   log "previous: ${RELEASE} revision ${prev_rev}; new: image ${image##*@}, prompt ${version} ${sha:0:12}"
 
