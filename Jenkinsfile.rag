@@ -1,9 +1,9 @@
 // RAG-V2 CI/CD (job edai2-rag-v2, infra/kubernetes/jenkins/jenkins.yaml): started by a git push
 // (SCM polling of the public GitHub repository), no manual approval.
-// test -> Cloud Build (mcp-tools, rag-ingestion, rag-airflow) -> Artifact Registry digests -> DAG validation
-// -> deploy feature-rag-mcp -> deploy the RAG DAG release on the shared Airflow -> trigger and wait for
-// rag_fraud_policy_ingestion on the approved GCS corpus (lineage published to DataHub on GKE and read back)
-// -> MCP smoke on the expected revision; on failure,
+// Stages, in order: test; Cloud Build of mcp-tools, rag-ingestion and rag-airflow; Artifact Registry digests;
+// DAG validation; deploy feature-rag-mcp; deploy the RAG DAG release on the shared Airflow; trigger and wait for
+// rag_fraud_policy_ingestion on the approved GCS corpus (lineage published to DataHub on GKE and read back);
+// MCP smoke on the expected revision. On failure,
 // ordered compensations (index, Airflow image, Helm) in scripts/ci/rag_release.sh.
 // The job builds and deploys only when the commit range touches RAG (PATHS), like the other three jobs;
 // ingestion runs only when it touches the ingestion pipeline (INGEST_PATHS, a subset). A GKE cluster
