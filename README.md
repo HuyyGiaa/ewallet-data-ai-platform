@@ -21,9 +21,26 @@ injected at known rates. Every result below links to the report that measured it
 
 ## Architecture
 
+### Data and ML platform
+
+Airflow runs the DP1, DP2 and DP3 Spark batches on Dataproc Serverless, which turn the generated sources into Bronze,
+Silver, Gold and historical-feature Delta tables on GCS, with lineage and quality in DataHub. Streaming events go
+through Redpanda into Flink, which keeps the Feast online store (Redis) fresh. Kubeflow trains and evaluates models
+from point-in-time snapshots and logs them to MLflow; KServe serves the fraud model behind the Fraud API, and the
+Feature API serves online features through the Istio gateway with KEDA autoscaling.
+
 ![E-Wallet Data and ML Platform Architecture](docs/architecture/ewallet_data_ml_architecture.png)
 
+### LLM and agent platform
+
+Chat and A2A requests reach the Fraud Coordinator, which delegates work to SandboxAgent specialists in gVisor worker
+pools, calls tools through the MCP Gateway, and sends every model call through the LLM gateway to vLLM, configured by
+one global ModelConfig. A RAG pipeline publishes fraud-policy knowledge to the Feast online store, and OpenTelemetry,
+Prometheus, Loki, Tempo and Grafana observe the whole path.
+
 ![E-Wallet LLM and Agent Platform Architecture](docs/architecture/ewallet_llm_agent_architecture.png)
+
+### Datasets
 
 The platform runs on two datasets from the same deterministic generator, with the same schema:
 
@@ -159,7 +176,3 @@ PYTHONPATH=. uv run --locked --project ai_platform/features/feast python -m unit
 
 GKE, MLOps, agent, gateway and CI/CD procedures are in the [runbook index](docs/runbooks/README.md); they use
 real cloud resources and need owner approval.
-
----
-
-Coursework in data engineering, MLOps and agentic AI. Maintained by [@HuyyGiaa](https://github.com/HuyyGiaa).
