@@ -1,3 +1,0 @@
-namespace/ewallet-sandbox created
-serviceaccount/default configured
-workerpool.ate.dev/business-agents created

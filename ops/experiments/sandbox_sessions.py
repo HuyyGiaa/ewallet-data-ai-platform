@@ -9,7 +9,7 @@ runs under S0 placeholder credentials, where tool calls fail by design.
 Each task prints one ``LOAD_ROW`` JSON line with agent, context, phase (``new``/``resume``), state
 and latency. Run ``ops.experiments.substrate_fleet record`` alongside for the worker assignments.
 
-Resume pacing (kagent 0.10.3 defect, reproduced in docs/workplans/edai2/agent-platform-campaign/
+Resume pacing (kagent 0.10.3 defect, reproduced in docs/evidence/edai2/agents/agent-platform-campaign/
 resume-rca/): kagent suspends a session actor asynchronously after each turn, and EnsureSessionActor
 treats a SUSPENDING actor as needing no resume, so a follow-up sent during that window waits for
 RUNNING until it times out (120 s, "not reachable via atenet-router"). Before each follow-up the

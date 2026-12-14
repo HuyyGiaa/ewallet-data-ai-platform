@@ -9,9 +9,9 @@ The evidence for rubric rows 16–27 comes from three groups:
 
 The design is in the
 [Agent Platform evidence](../../edai2/agents/AGENT_PLATFORM_EVIDENCE.md). The
-campaign state is in
-[`docs/workplans/edai2/agent-platform-campaign/`](../../workplans/edai2/agent-platform-campaign/):
-`checkpoints.json`, `HANDOFF.md`, and `images.json` (the image digests).
+campaign inputs are in
+[`docs/evidence/edai2/agents/agent-platform-campaign/`](../../evidence/edai2/agents/agent-platform-campaign/):
+`images.json` (the image digests), `golden-residue.json` and `resume-rca/RCA.md`.
 
 ## Rules
 
@@ -102,7 +102,7 @@ export CAMPAIGN=agi-$(date -u +%Y%m%dT%H%M%SZ)             # one id for every pa
 export EV=~/ewallet-evidence/agents/platform/$CAMPAIGN PRIVATE=/tmp/agi-$CAMPAIGN
 export M=docs/evidence/edai2/cloud_lab/sleep_20261106T163042Z
 mkdir -p "$EV"/{wake,images,ags,agr,pkg,sleep} && chmod 700 "$EV" && mkdir -p -m 700 "$PRIVATE"
-IMAGES=docs/workplans/edai2/agent-platform-campaign/images.json
+IMAGES=docs/evidence/edai2/agents/agent-platform-campaign/images.json
 img() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["images"][sys.argv[2]]["digest_ref"])' "$IMAGES" "$1"; }
 export MCP_IMAGE=$(img mcp-tools) COORDINATOR_IMAGE=$(img g3-byo-coordinator) \
        FEATURE_RAG_IMAGE=$(img g3-byo-feature-rag-specialist) DRIFT_IMAGE=$(img g3-byo-drift-specialist)
@@ -231,14 +231,14 @@ Do not run `cleanup` before a rollback, because rollback compares against the sa
 **Residual golden actors.** Substrate 0.0.9's ActorTemplate controller returns on deletion
 without deleting the golden actor. Every deleted ActorTemplate therefore leaves one actor
 in atespace `ate-golden`. The two from 2026-11-15 are listed in
-`docs/workplans/edai2/agent-platform-campaign/golden-residue.json`.
+`docs/evidence/edai2/agents/agent-platform-campaign/golden-residue.json`.
 
 ```bash
 scripts/llm_agent/build_kubectl_ate.sh ~/.local/ate          # from the pinned v0.0.9 source, offline modules
 export KUBECTL_ATE=~/.local/ate/kubectl-ate
-scripts/llm_agent/substrate_golden_residue.sh list docs/workplans/edai2/agent-platform-campaign/golden-residue.json "$EV/residue"   # read-only
+scripts/llm_agent/substrate_golden_residue.sh list docs/evidence/edai2/agents/agent-platform-campaign/golden-residue.json "$EV/residue"   # read-only
 RESIDUE_APPROVAL=GOLDEN-RESIDUE:$CTX scripts/llm_agent/substrate_golden_residue.sh delete \
-  docs/workplans/edai2/agent-platform-campaign/golden-residue.json "$EV/residue"
+  docs/evidence/edai2/agents/agent-platform-campaign/golden-residue.json "$EV/residue"
 ```
 
 `delete` removes only the listed IDs. It removes each one only if it is Suspended, has no
@@ -249,7 +249,7 @@ reviewed file in the same way.
 
 ### 2.3b Session resume verification (owner approval: `agent-sandbox` wake, at most 3 nodes)
 
-Root cause: `docs/workplans/edai2/agent-platform-campaign/resume-rca/RCA.md`. kagent 0.10.3
+Root cause: `docs/evidence/edai2/agents/agent-platform-campaign/resume-rca/RCA.md`. kagent 0.10.3
 suspends a session actor asynchronously after each turn. A follow-up during that window is
 never resumed. The run below changes nothing shared. PKG-K, PKG-R and the IAM binding stay
 as deployed, and it needs no new image: the driver runs on the laptop.
@@ -329,7 +329,7 @@ Images, patches and pins:
 
 - Images come from `scripts/llm_agent/build_runtime_fix_images.py` and
   `scripts/llm_agent/scan_and_push.sh`, as recorded in
-  `docs/workplans/edai2/agent-platform-campaign/images.json` (`runtime_fix`).
+  `docs/evidence/edai2/agents/agent-platform-campaign/images.json` (`runtime_fix`).
 - Patches, hashes and the build recipe are in
   `infra/kubernetes/kagent-pilot/patches/runtime-fix.json`.
 - The digests are in `infra/kubernetes/kagent-pilot/patches/runtime-fix-images.env`.

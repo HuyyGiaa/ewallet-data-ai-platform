@@ -1,2 +1,0 @@
-drift-specialist-401c441e274e8282 sandboxClass=gvisor
-feature-rag-specialist-1a5eced93b036890 sandboxClass=gvisor
