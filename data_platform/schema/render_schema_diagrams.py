@@ -46,9 +46,9 @@ from data_platform.schema.export_observed_schemas import OBSERVED_SCHEMA_VERSION
 
 GENERATED_DIR = Path("data_platform/schema/generated")
 RELATIONSHIPS = Path("data_platform/contracts/relationships/schema_relationships.yml")
-CANONICAL_EVIDENCE = Path("docs/evidence/edai1/spark/rehearsal-5gb-ab-20261110225456")
-CANONICAL_BENCHMARK = "ab-20261110225456"
-CANONICAL_DATASET = "rehearsal-5gb-v1"
+CANONICAL_EVIDENCE = Path("docs/evidence/edai1/spark/canonical-100gb-ab-20261213065156")
+CANONICAL_BENCHMARK = "ab-20261213065156"
+CANONICAL_DATASET = "canonical-100gb-v2"
 PROFILES = ("baseline", "optimized")
 TRINO_SCHEMAS = {"bronze": BRONZE_SCHEMA, "silver": SILVER_SCHEMA, "gold": GOLD_SCHEMA, "features": GOLD_SCHEMA}
 SOURCE_CATALOG = "hive"

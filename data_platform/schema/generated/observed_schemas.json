@@ -1,31 +1,31 @@
 {
   "provenance": {
-    "benchmark_id": "ab-20261110225456",
-    "campaign_manifest_sha256": "820994eff2bf80a1cf68513987baa0d597b267c58921f4360d77a9ddcde6197c",
-    "data_bucket": "ewallet-data-ai-platform-hg26-rehearsal-5gb-data",
-    "dataset_version": "rehearsal-5gb-v1",
-    "exported_at": "2026-11-11T19:38:42.501155+00:00",
-    "git_sha": "aae22b08eee20fa055c4aefc8d23c14cc3ae5f8c",
+    "benchmark_id": "ab-20261213065156",
+    "campaign_manifest_sha256": "1df6b748ed3d59a55441b859fc2549357e0ee8279fb2f6032d6829a9f462828f",
+    "data_bucket": "ewallet-data-ai-platform-hg26-data",
+    "dataset_version": "canonical-100gb-v2",
+    "exported_at": "2026-12-13T19:16:04.666497+00:00",
+    "git_sha": "49d3117143efbd6830bdb4b1061657dc53c4667d",
     "method": "Delta _delta_log metaData and Parquet footer byte-range reads; no data file read",
     "run_ids": {
-      "bronze": "ab-20261110225456-optimized-bronze-r261110225456",
-      "features": "ab-20261110225456-optimized-feat-r261110225459",
-      "gold": "ab-20261110225456-optimized-gold-r261110225458",
-      "silver": "ab-20261110225456-optimized-silver-r261110225457"
+      "bronze": "ab-20261213065156-optimized-bronze-r261213065156",
+      "features": "ab-20261213065156-optimized-feat-r261213065159",
+      "gold": "ab-20261213065156-optimized-gold-r261213065158",
+      "silver": "ab-20261213065156-optimized-silver-r261213065157"
     },
-    "source_manifest_sha256": "ac2dfb0eac16e173261b3c3f65e83a03d388528538daefd9ec669bef7123eb80",
-    "source_plan_digest": "422c15a169165158fcd7d432a7943d50812b5f3e55e7d0c6aec7c457371c6c83",
+    "source_manifest_sha256": "5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b",
+    "source_plan_digest": "3614d6f6c8ba71537fda77dbdf782e5572c13fba1167837706af70a59525094a",
     "spark_profile": "optimized"
   },
   "schema_version": "ewallet-observed-schemas-v2",
   "source": {
-    "dataset_version": "rehearsal-5gb-v1",
-    "manifest_sha256": "ac2dfb0eac16e173261b3c3f65e83a03d388528538daefd9ec669bef7123eb80",
-    "plan_digest": "422c15a169165158fcd7d432a7943d50812b5f3e55e7d0c6aec7c457371c6c83",
-    "root": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/source/rehearsal-5gb-v1",
+    "dataset_version": "canonical-100gb-v2",
+    "manifest_sha256": "5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b",
+    "plan_digest": "3614d6f6c8ba71537fda77dbdf782e5572c13fba1167837706af70a59525094a",
+    "root": "gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2",
     "tables": {
       "accounts": {
-        "bytes": 231246490,
+        "bytes": 4626989705,
         "columns": [
           {
             "name": "account_id",
@@ -53,13 +53,13 @@
             "type": "timestamp[us]"
           }
         ],
-        "files": 186,
+        "files": 3721,
         "logical_table": "accounts",
-        "rows": 3137729,
+        "rows": 62788533,
         "schema_sha256": "a7a3f6523c0c76a3dcb78f755548a43585b4afc5a02446f5cc49f65fe72ce69f"
       },
       "balance_snapshots": {
-        "bytes": 296593090,
+        "bytes": 5931852506,
         "columns": [
           {
             "name": "account_id",
@@ -77,13 +77,13 @@
             "type": "double"
           }
         ],
-        "files": 186,
+        "files": 3721,
         "logical_table": "balance_snapshots",
-        "rows": 18106858,
+        "rows": 362206337,
         "schema_sha256": "ee073f41c53227726805269a971dd7fcb8e3245209fb48896e47bb9debde4f7a"
       },
       "devices": {
-        "bytes": 215750364,
+        "bytes": 4317128299,
         "columns": [
           {
             "name": "device_id",
@@ -111,13 +111,13 @@
             "type": "timestamp[us]"
           }
         ],
-        "files": 186,
+        "files": 3721,
         "logical_table": "devices",
-        "rows": 2662450,
+        "rows": 53280633,
         "schema_sha256": "ed17838b2322cf19579ac3e227f4f94d209f4c9ff180bc867177584fdaf8057c"
       },
       "fraud_labels": {
-        "bytes": 676241332,
+        "bytes": 13528051011,
         "columns": [
           {
             "name": "transaction_id",
@@ -135,13 +135,13 @@
             "type": "string"
           }
         ],
-        "files": 186,
+        "files": 3721,
         "logical_table": "fraud_labels",
-        "rows": 18600000,
+        "rows": 372100000,
         "schema_sha256": "341ef72343b2cedf9d25a522c5ed67d7f2f55ef959e559fcf8503fc37a6f5b74"
       },
       "login_events": {
-        "bytes": 1069484214,
+        "bytes": 21407585459,
         "columns": [
           {
             "name": "login_id",
@@ -169,13 +169,13 @@
             "type": "bool"
           }
         ],
-        "files": 186,
+        "files": 3721,
         "logical_table": "login_events",
-        "rows": 18586786,
+        "rows": 372078281,
         "schema_sha256": "660c8f503ca4a792f3bace82f34b48fb85a089584496fc7cad95067ab2707efc"
       },
       "merchant_history": {
-        "bytes": 16609979,
+        "bytes": 332341983,
         "columns": [
           {
             "name": "snapshot_id",
@@ -208,13 +208,13 @@
             "type": "string"
           }
         ],
-        "files": 186,
+        "files": 3721,
         "logical_table": "merchant_history",
-        "rows": 334800,
+        "rows": 6697800,
         "schema_sha256": "d0f09f5c274534ab946e5760ff2f8fd6ebdd86eaaf31b5a9a7111eb9903f18d8"
       },
       "merchants": {
-        "bytes": 3142251,
+        "bytes": 62921702,
         "columns": [
           {
             "name": "merchant_id",
@@ -232,13 +232,13 @@
             "type": "string"
           }
         ],
-        "files": 186,
+        "files": 3721,
         "logical_table": "merchants",
-        "rows": 55800,
+        "rows": 1116300,
         "schema_sha256": "afcae128a1cd5cb482a92ab07e8aae5c74d773cf5e75fd5c183bf8f1c893b66b"
       },
       "transactions_v1": {
-        "bytes": 1134951500,
+        "bytes": 22700963596,
         "columns": [
           {
             "name": "transaction_id",
@@ -311,13 +311,13 @@
             "type": "timestamp[us]"
           }
         ],
-        "files": 186,
+        "files": 3721,
         "logical_table": "transactions",
-        "rows": 9172910,
+        "rows": 183469563,
         "schema_sha256": "36a682ce327df39f19adfebdf6dbeaada5ae1dfcc5adbc2be99c98dc859287c1"
       },
       "transactions_v2": {
-        "bytes": 1201875857,
+        "bytes": 24047865906,
         "columns": [
           {
             "name": "transaction_id",
@@ -395,13 +395,13 @@
             "type": "timestamp[us]"
           }
         ],
-        "files": 186,
+        "files": 3721,
         "logical_table": "transactions",
-        "rows": 9799090,
+        "rows": 196072437,
         "schema_sha256": "997084fe44d0777d1a43d45557f0bb9026acc6efdbfceb6d66eae17814d6aa52"
       },
       "users": {
-        "bytes": 154713164,
+        "bytes": 3095230930,
         "columns": [
           {
             "name": "user_id",
@@ -434,17 +434,17 @@
             "type": "timestamp[us]"
           }
         ],
-        "files": 186,
+        "files": 3721,
         "logical_table": "users",
-        "rows": 2325000,
+        "rows": 46512500,
         "schema_sha256": "57cc0872ece13fe277a91f00befedeef328ace1d504d1891b483a9496b338414"
       }
     }
   },
   "zones": {
     "bronze": {
-      "root": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-bronze-r261110225456/bronze",
-      "run_id": "ab-20261110225456-optimized-bronze-r261110225456",
+      "root": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze",
+      "run_id": "ab-20261213065156-optimized-bronze-r261213065156",
       "tables": {
         "accounts": {
           "columns": [
@@ -767,8 +767,8 @@
       }
     },
     "features": {
-      "root": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-feat-r261110225459/gold",
-      "run_id": "ab-20261110225456-optimized-feat-r261110225459",
+      "root": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold",
+      "run_id": "ab-20261213065156-optimized-feat-r261213065159",
       "tables": {
         "feat_account_behavior": {
           "columns": [
@@ -1016,8 +1016,8 @@
       }
     },
     "gold": {
-      "root": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-gold-r261110225458/gold",
-      "run_id": "ab-20261110225456-optimized-gold-r261110225458",
+      "root": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold",
+      "run_id": "ab-20261213065156-optimized-gold-r261213065158",
       "tables": {
         "dim_account": {
           "columns": [
@@ -1669,8 +1669,8 @@
       }
     },
     "silver": {
-      "root": "gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-silver-r261110225457/silver",
-      "run_id": "ab-20261110225456-optimized-silver-r261110225457",
+      "root": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver",
+      "run_id": "ab-20261213065156-optimized-silver-r261213065157",
       "tables": {
         "accounts": {
           "columns": [

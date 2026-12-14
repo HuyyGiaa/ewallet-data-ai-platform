@@ -1,0 +1,4 @@
+Query 20261213_211207_00108_a7kia failed: Access Denied: Cannot create schema delta.probe_x
+
+Query 20261213_211208_00109_a7kia failed: Access Denied: Cannot execute procedure delta.system.register_table
+

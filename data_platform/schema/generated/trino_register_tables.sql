@@ -6,49 +6,49 @@ CREATE SCHEMA IF NOT EXISTS delta.bronze_zone;
 CREATE SCHEMA IF NOT EXISTS delta.silver_zone;
 CREATE SCHEMA IF NOT EXISTS delta.gold_zone;
 
--- bronze: run ab-20261110225456-optimized-bronze-r261110225456
-CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'accounts', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-bronze-r261110225456/bronze/accounts');
-CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'balance_snapshots', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-bronze-r261110225456/bronze/balance_snapshots');
-CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'devices', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-bronze-r261110225456/bronze/devices');
-CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'fraud_labels', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-bronze-r261110225456/bronze/fraud_labels');
-CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'login_events', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-bronze-r261110225456/bronze/login_events');
-CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'merchant_history', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-bronze-r261110225456/bronze/merchant_history');
-CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'merchants', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-bronze-r261110225456/bronze/merchants');
-CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'transactions', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-bronze-r261110225456/bronze/transactions');
-CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'users', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-bronze-r261110225456/bronze/users');
+-- bronze: run ab-20261213065156-optimized-bronze-r261213065156
+CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'accounts', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/accounts');
+CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'balance_snapshots', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/balance_snapshots');
+CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'devices', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/devices');
+CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'fraud_labels', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/fraud_labels');
+CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'login_events', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/login_events');
+CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'merchant_history', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/merchant_history');
+CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'merchants', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/merchants');
+CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'transactions', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/transactions');
+CALL delta.system.register_table(schema_name => 'bronze_zone', table_name => 'users', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/users');
 
--- silver: run ab-20261110225456-optimized-silver-r261110225457
-CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'accounts', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-silver-r261110225457/silver/accounts');
-CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'balance_snapshots', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-silver-r261110225457/silver/balance_snapshots');
-CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'devices', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-silver-r261110225457/silver/devices');
-CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'fraud_labels', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-silver-r261110225457/silver/fraud_labels');
-CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'login_events', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-silver-r261110225457/silver/login_events');
-CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'merchant_history', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-silver-r261110225457/silver/merchant_history');
-CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'merchants', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-silver-r261110225457/silver/merchants');
-CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'transactions', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-silver-r261110225457/silver/transactions');
-CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'users', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-silver-r261110225457/silver/users');
+-- silver: run ab-20261213065156-optimized-silver-r261213065157
+CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'accounts', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/accounts');
+CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'balance_snapshots', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/balance_snapshots');
+CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'devices', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/devices');
+CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'fraud_labels', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/fraud_labels');
+CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'login_events', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/login_events');
+CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'merchant_history', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/merchant_history');
+CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'merchants', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/merchants');
+CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'transactions', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/transactions');
+CALL delta.system.register_table(schema_name => 'silver_zone', table_name => 'users', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/users');
 
--- gold: run ab-20261110225456-optimized-gold-r261110225458
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'dim_account', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-gold-r261110225458/gold/dim_account');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'dim_date', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-gold-r261110225458/gold/dim_date');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'dim_device', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-gold-r261110225458/gold/dim_device');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'dim_merchant', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-gold-r261110225458/gold/dim_merchant');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'dim_merchant_scd2', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-gold-r261110225458/gold/dim_merchant_scd2');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'dim_user', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-gold-r261110225458/gold/dim_user');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'fact_balance_snapshot', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-gold-r261110225458/gold/fact_balance_snapshot');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'fact_login_events', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-gold-r261110225458/gold/fact_login_events');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'fact_transactions', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-gold-r261110225458/gold/fact_transactions');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'feat_user_90d', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-gold-r261110225458/gold/feat_user_90d');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'obt_transaction_enriched', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-gold-r261110225458/gold/obt_transaction_enriched');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'opt_merchant_performance', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-gold-r261110225458/gold/opt_merchant_performance');
+-- gold: run ab-20261213065156-optimized-gold-r261213065158
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'dim_account', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_account');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'dim_date', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_date');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'dim_device', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_device');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'dim_merchant', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_merchant');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'dim_merchant_scd2', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_merchant_scd2');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'dim_user', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_user');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'fact_balance_snapshot', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/fact_balance_snapshot');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'fact_login_events', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/fact_login_events');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'fact_transactions', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/fact_transactions');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'feat_user_90d', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/feat_user_90d');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'obt_transaction_enriched', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/obt_transaction_enriched');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'opt_merchant_performance', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/opt_merchant_performance');
 
--- features: run ab-20261110225456-optimized-feat-r261110225459
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'feat_account_behavior', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-feat-r261110225459/gold/feat_account_behavior');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'feat_device_behavior', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-feat-r261110225459/gold/feat_device_behavior');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'feat_merchant_behavior', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-feat-r261110225459/gold/feat_merchant_behavior');
-CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'feat_user_behavior', table_location => 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/lakehouse/runs/ab-20261110225456-optimized-feat-r261110225459/gold/feat_user_behavior');
+-- features: run ab-20261213065156-optimized-feat-r261213065159
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'feat_account_behavior', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_account_behavior');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'feat_device_behavior', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_device_behavior');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'feat_merchant_behavior', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_merchant_behavior');
+CALL delta.system.register_table(schema_name => 'gold_zone', table_name => 'feat_user_behavior', table_location => 'gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_user_behavior');
 
--- source: dataset rehearsal-5gb-v1 (Parquet, external tables)
+-- source: dataset canonical-100gb-v2 (Parquet, external tables)
 CREATE SCHEMA IF NOT EXISTS hive.source_zone;
 
 CREATE TABLE IF NOT EXISTS hive.source_zone.accounts (
@@ -57,13 +57,13 @@ CREATE TABLE IF NOT EXISTS hive.source_zone.accounts (
     account_type varchar,
     currency varchar,
     created_at timestamp(6)
-) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/source/rehearsal-5gb-v1/accounts', format = 'PARQUET');
+) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/accounts', format = 'PARQUET');
 
 CREATE TABLE IF NOT EXISTS hive.source_zone.balance_snapshots (
     account_id varchar,
     snapshot_date date,
     closing_balance double
-) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/source/rehearsal-5gb-v1/balance_snapshots', format = 'PARQUET');
+) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/balance_snapshots', format = 'PARQUET');
 
 CREATE TABLE IF NOT EXISTS hive.source_zone.devices (
     device_id varchar,
@@ -71,13 +71,13 @@ CREATE TABLE IF NOT EXISTS hive.source_zone.devices (
     device_type varchar,
     os varchar,
     first_seen_at timestamp(6)
-) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/source/rehearsal-5gb-v1/devices', format = 'PARQUET');
+) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/devices', format = 'PARQUET');
 
 CREATE TABLE IF NOT EXISTS hive.source_zone.fraud_labels (
     transaction_id varchar,
     label tinyint,
     fraud_type varchar
-) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/source/rehearsal-5gb-v1/fraud_labels', format = 'PARQUET');
+) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/fraud_labels', format = 'PARQUET');
 
 CREATE TABLE IF NOT EXISTS hive.source_zone.login_events (
     login_id varchar,
@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS hive.source_zone.login_events (
     device_id varchar,
     login_ts timestamp(6),
     is_success boolean
-) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/source/rehearsal-5gb-v1/login_events', format = 'PARQUET');
+) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/login_events', format = 'PARQUET');
 
 CREATE TABLE IF NOT EXISTS hive.source_zone.merchant_history (
     snapshot_id varchar,
@@ -94,13 +94,13 @@ CREATE TABLE IF NOT EXISTS hive.source_zone.merchant_history (
     category varchar,
     snapshot_ts timestamp(6),
     history_source varchar
-) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/source/rehearsal-5gb-v1/merchant_history', format = 'PARQUET');
+) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/merchant_history', format = 'PARQUET');
 
 CREATE TABLE IF NOT EXISTS hive.source_zone.merchants (
     merchant_id varchar,
     merchant_name varchar,
     category varchar
-) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/source/rehearsal-5gb-v1/merchants', format = 'PARQUET');
+) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/merchants', format = 'PARQUET');
 
 CREATE TABLE IF NOT EXISTS hive.source_zone.transactions_v1 (
     transaction_id varchar,
@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS hive.source_zone.transactions_v1 (
     counterparty_account_id varchar,
     timestamp timestamp(6),
     ingested_at timestamp(6)
-) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/source/rehearsal-5gb-v1/transactions_v1', format = 'PARQUET');
+) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/transactions_v1', format = 'PARQUET');
 
 CREATE TABLE IF NOT EXISTS hive.source_zone.transactions_v2 (
     transaction_id varchar,
@@ -135,7 +135,7 @@ CREATE TABLE IF NOT EXISTS hive.source_zone.transactions_v2 (
     counterparty_account_id varchar,
     timestamp timestamp(6),
     ingested_at timestamp(6)
-) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/source/rehearsal-5gb-v1/transactions_v2', format = 'PARQUET');
+) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/transactions_v2', format = 'PARQUET');
 
 CREATE TABLE IF NOT EXISTS hive.source_zone.users (
     user_id varchar,
@@ -144,4 +144,4 @@ CREATE TABLE IF NOT EXISTS hive.source_zone.users (
     phone varchar,
     kyc_verified boolean,
     created_at timestamp(6)
-) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/source/rehearsal-5gb-v1/users', format = 'PARQUET');
+) WITH (external_location = 'gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/users', format = 'PARQUET');

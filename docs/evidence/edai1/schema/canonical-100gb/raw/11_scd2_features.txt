@@ -1,0 +1,185 @@
+-- Read-only evidence queries for EDAI-1 Schema Design rows 35, 36 and 38.
+-- Run as user `viewer` against the schema-viz Trino, after ../generated/trino_register_tables.sql.
+-- They read the registered 5GB tables (dim_merchant_scd2 is about 78k rows; the feature queries
+-- read one or two columns). No statement writes anything.
+--   infra/docker/schema-viz/run_sql.sh viewer data_platform/schema/sql/schema_evidence_queries.sql
+-- Each query mirrors a rule of data_platform/quality/scd2_quality.py or the DP3 feature validator,
+-- so its result can be compared with the rule result in the campaign validation reports.
+-- SC06.1 versions and merchants (expected: versions = 78294 as in comparison.json; merchants = 55800)
+
+trino> SELECT count(*) AS versions, count(DISTINCT merchant_id) AS merchants,
+       sum(CASE WHEN is_current THEN 1 ELSE 0 END) AS current_versions
+FROM delta.gold_zone.dim_merchant_scd2;
+ versions | merchants | current_versions 
+----------+-----------+------------------
+  1562990 |   1116300 |          1116300 
+(1 row)
+-- SC06.2 distribution of versions per merchant
+
+trino> SELECT versions_per_merchant, count(*) AS merchants
+FROM (SELECT merchant_id, count(*) AS versions_per_merchant
+      FROM delta.gold_zone.dim_merchant_scd2 GROUP BY merchant_id)
+GROUP BY versions_per_merchant ORDER BY versions_per_merchant;
+ versions_per_merchant | merchants 
+-----------------------+-----------
+                     1 |    781329 
+                     2 |    223252 
+                     3 |    111719 
+(3 rows)
+-- SC06.3 every version of the merchant with the most versions (lowest merchant_id on a tie)
+
+trino> SELECT merchant_id, merchant_sk, merchant_name, category, valid_from_ts, valid_to_ts, is_current
+FROM delta.gold_zone.dim_merchant_scd2
+WHERE merchant_id = (SELECT merchant_id FROM delta.gold_zone.dim_merchant_scd2
+                     GROUP BY merchant_id ORDER BY count(*) DESC, merchant_id LIMIT 1)
+ORDER BY valid_from_ts;
+             merchant_id              |                           merchant_sk                            |              merchant_name              | category  |        valid_from_ts        |         valid_to_ts         | is_current 
+--------------------------------------+------------------------------------------------------------------+-----------------------------------------+-----------+-----------------------------+-----------------------------+------------
+ 0000ab8b-d8e6-4732-af77-60d9673db062 | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | Hoàng Hoàng Công ty Trách nhiệm hữu hạn | ecommerce | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | false      
+ 0000ab8b-d8e6-4732-af77-60d9673db062 | ced50470e27b2f533e7a571872549cf2966f21d34d6a39c6e591ac62c534f921 | Lê Công ty TNHH                         | utility   | 2026-01-31 00:00:00.000 UTC | 2026-05-31 00:00:00.000 UTC | false      
+ 0000ab8b-d8e6-4732-af77-60d9673db062 | f925de5014ed7878fb5be4329e6202643ef91d2f56c44d145b361ce03b124c0a | Lê Công ty TNHH                         | grocery   | 2026-05-31 00:00:00.000 UTC | NULL                        | true       
+(3 rows)
+-- SC06.4 one current version per merchant (expected: 0) -- rule one_current_version_per_merchant
+
+trino> SELECT count(*) AS merchants_without_exactly_one_current
+FROM (SELECT merchant_id, sum(CASE WHEN is_current THEN 1 ELSE 0 END) AS current_versions
+      FROM delta.gold_zone.dim_merchant_scd2 GROUP BY merchant_id)
+WHERE current_versions <> 1;
+ merchants_without_exactly_one_current 
+---------------------------------------
+                                     0 
+(1 row)
+-- SC06.5 contiguous, non-overlapping intervals (expected: 0) -- rule contiguous_non_overlapping_intervals
+
+trino> SELECT count(*) AS interval_violations
+FROM (SELECT valid_to_ts,
+             lead(valid_from_ts) OVER (PARTITION BY merchant_id ORDER BY valid_from_ts) AS next_from
+      FROM delta.gold_zone.dim_merchant_scd2)
+WHERE (next_from IS NOT NULL AND (valid_to_ts IS NULL OR valid_to_ts <> next_from))
+   OR (next_from IS NULL AND valid_to_ts IS NOT NULL);
+ interval_violations 
+---------------------
+                   0 
+(1 row)
+-- SC06.6 is_current agrees with an open end; valid_to after valid_from (expected: 0, 0)
+
+trino> SELECT sum(CASE WHEN is_current <> (valid_to_ts IS NULL) THEN 1 ELSE 0 END) AS flag_mismatches,
+       sum(CASE WHEN valid_to_ts IS NOT NULL AND valid_to_ts <= valid_from_ts THEN 1 ELSE 0 END) AS inverted_intervals
+FROM delta.gold_zone.dim_merchant_scd2;
+ flag_mismatches | inverted_intervals 
+-----------------+--------------------
+               0 |                  0 
+(1 row)
+-- SC06.7 current versions equal dim_merchant (expected: 0) -- rule current_version_equals_dim_merchant
+
+trino> SELECT count(*) AS current_attribute_mismatches
+FROM delta.gold_zone.dim_merchant d
+FULL OUTER JOIN (SELECT * FROM delta.gold_zone.dim_merchant_scd2 WHERE is_current) v
+  ON d.merchant_id = v.merchant_id
+WHERE d.merchant_id IS NULL OR v.merchant_id IS NULL
+   OR NOT (d.merchant_name IS NOT DISTINCT FROM v.merchant_name)
+   OR NOT (d.category IS NOT DISTINCT FROM v.category);
+ current_attribute_mismatches 
+------------------------------
+                            0 
+(1 row)
+-- SC06.8 as-of lookup: transactions of one merchant resolved to the version valid at their time
+
+trino> SELECT f.transaction_id, f.timestamp, v.merchant_sk, v.valid_from_ts, v.valid_to_ts, v.category
+FROM delta.gold_zone.fact_transactions f
+JOIN delta.gold_zone.dim_merchant_scd2 v
+  ON f.merchant_id = v.merchant_id
+ AND v.valid_from_ts <= f.timestamp AND (v.valid_to_ts IS NULL OR f.timestamp < v.valid_to_ts)
+WHERE f.merchant_id = (SELECT merchant_id FROM delta.gold_zone.dim_merchant_scd2
+                       GROUP BY merchant_id ORDER BY count(*) DESC, merchant_id LIMIT 1)
+ORDER BY f.timestamp
+LIMIT 20;
+            transaction_id            |          timestamp          |                           merchant_sk                            |        valid_from_ts        |         valid_to_ts         | category  
+--------------------------------------+-----------------------------+------------------------------------------------------------------+-----------------------------+-----------------------------+-----------
+ 7a1c0174-d8c9-453a-8632-f3d8f0d37597 | 2026-01-09 00:38:39.225 UTC | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | ecommerce 
+ 88bf1bf3-4fd7-474d-ab48-a2b3694462a7 | 2026-01-09 09:13:27.067 UTC | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | ecommerce 
+ 80607d76-52ef-41f0-bd1a-1a2c3c1dde05 | 2026-01-10 10:21:29.915 UTC | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | ecommerce 
+ b2bcd4f8-7937-4054-ae9d-b71ee52f2c89 | 2026-01-12 12:19:10.957 UTC | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | ecommerce 
+ bba483fa-c9e1-420b-ab46-8d6f78769768 | 2026-01-12 22:58:56.432 UTC | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | ecommerce 
+ 7b24eff7-bb8a-40cc-be21-0e024a846892 | 2026-01-15 20:52:39.385 UTC | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | ecommerce 
+ 072e32a9-bece-45a8-9fef-7d21383c4fa0 | 2026-01-16 07:48:58.401 UTC | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | ecommerce 
+ 3f353e82-ab89-4fa5-ba4d-edefa774b585 | 2026-01-17 10:43:44.000 UTC | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | ecommerce 
+ e562db5b-18d5-443b-a288-5442001d50dd | 2026-01-17 10:44:43.000 UTC | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | ecommerce 
+ 88cedaa3-585c-4179-b010-9235556e6998 | 2026-01-17 10:45:19.000 UTC | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | ecommerce 
+ 935a9b34-f904-4f87-9006-25a04add1ceb | 2026-01-17 10:47:03.000 UTC | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | ecommerce 
+ 7b5a3753-30ad-4cc4-a2c6-95ab9aed6381 | 2026-01-17 10:52:39.000 UTC | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | ecommerce 
+ 39679fb8-07c9-43a6-a867-caaeb9cd1b15 | 2026-01-27 20:00:25.196 UTC | a6b2496b44b7ed4aae68e75464de6de6f2ebc09f98e9ab1e55b34d789a37f671 | 2026-01-01 00:00:00.000 UTC | 2026-01-31 00:00:00.000 UTC | ecommerce 
+ e397b20c-0b2c-40a3-8471-43b99e87d766 | 2026-02-05 12:17:03.466 UTC | ced50470e27b2f533e7a571872549cf2966f21d34d6a39c6e591ac62c534f921 | 2026-01-31 00:00:00.000 UTC | 2026-05-31 00:00:00.000 UTC | utility   
+ a3f4c518-d41b-4335-a9bd-9fe5d69b2347 | 2026-02-23 08:19:27.642 UTC | ced50470e27b2f533e7a571872549cf2966f21d34d6a39c6e591ac62c534f921 | 2026-01-31 00:00:00.000 UTC | 2026-05-31 00:00:00.000 UTC | utility   
+ c7d84906-0ae2-4976-929d-def7a80b2201 | 2026-02-27 08:26:35.640 UTC | ced50470e27b2f533e7a571872549cf2966f21d34d6a39c6e591ac62c534f921 | 2026-01-31 00:00:00.000 UTC | 2026-05-31 00:00:00.000 UTC | utility   
+ 539063a9-2d43-429c-8b36-0d6fdd2aba9b | 2026-03-03 19:43:11.852 UTC | ced50470e27b2f533e7a571872549cf2966f21d34d6a39c6e591ac62c534f921 | 2026-01-31 00:00:00.000 UTC | 2026-05-31 00:00:00.000 UTC | utility   
+ e6e820b1-f867-4a59-9b07-46f0f176d68b | 2026-03-07 12:43:05.800 UTC | ced50470e27b2f533e7a571872549cf2966f21d34d6a39c6e591ac62c534f921 | 2026-01-31 00:00:00.000 UTC | 2026-05-31 00:00:00.000 UTC | utility   
+ ab180fa2-6bd0-4a61-9f84-997f7f85629f | 2026-03-18 08:28:05.998 UTC | ced50470e27b2f533e7a571872549cf2966f21d34d6a39c6e591ac62c534f921 | 2026-01-31 00:00:00.000 UTC | 2026-05-31 00:00:00.000 UTC | utility   
+ 0feab29e-509c-4de8-beea-939a95d1fc9b | 2026-03-21 16:02:38.961 UTC | ced50470e27b2f533e7a571872549cf2966f21d34d6a39c6e591ac62c534f921 | 2026-01-31 00:00:00.000 UTC | 2026-05-31 00:00:00.000 UTC | utility   
+(20 rows)
+-- SC07.1 event_timestamp and created per feature table (expected: no NULLs, exactly 1 created value)
+
+trino> SELECT 'feat_user_behavior' AS table_name, count(*) AS rows_, count(event_timestamp) AS event_ts_non_null,
+       count(created) AS created_non_null, count(DISTINCT created) AS created_values,
+       min(event_timestamp) AS min_event_ts, max(event_timestamp) AS max_event_ts, min(created) AS created
+FROM delta.gold_zone.feat_user_behavior
+UNION ALL
+SELECT 'feat_account_behavior', count(*), count(event_timestamp), count(created), count(DISTINCT created),
+       min(event_timestamp), max(event_timestamp), min(created)
+FROM delta.gold_zone.feat_account_behavior
+UNION ALL
+SELECT 'feat_device_behavior', count(*), count(event_timestamp), count(created), count(DISTINCT created),
+       min(event_timestamp), max(event_timestamp), min(created)
+FROM delta.gold_zone.feat_device_behavior
+UNION ALL
+SELECT 'feat_merchant_behavior', count(*), count(event_timestamp), count(created), count(DISTINCT created),
+       min(event_timestamp), max(event_timestamp), min(created)
+FROM delta.gold_zone.feat_merchant_behavior
+UNION ALL
+SELECT 'feat_user_90d', count(*), count(event_timestamp), count(created), count(DISTINCT created),
+       min(event_timestamp), max(event_timestamp), min(created)
+FROM delta.gold_zone.feat_user_90d
+ORDER BY table_name;
+       table_name       |   rows_   | event_ts_non_null | created_non_null | created_values |        min_event_ts         |        max_event_ts         |           created           
+------------------------+-----------+-------------------+------------------+----------------+-----------------------------+-----------------------------+-----------------------------
+ feat_account_behavior  | 372090877 |         372090877 |        372090877 |              1 | 2026-01-01 00:00:00.060 UTC | 2026-05-31 23:59:58.877 UTC | 2026-12-13 16:59:37.195 UTC 
+ feat_device_behavior   | 372091044 |         372091044 |        372091044 |              1 | 2026-01-01 00:00:00.060 UTC | 2026-05-31 23:59:58.877 UTC | 2026-12-13 16:59:37.195 UTC 
+ feat_merchant_behavior | 148826880 |         148826880 |        148826880 |              1 | 2026-01-01 00:00:00.370 UTC | 2026-05-31 23:59:58.877 UTC | 2026-12-13 16:59:37.195 UTC 
+ feat_user_90d          |  46512500 |          46512500 |         46512500 |              1 | 2026-05-31 23:59:58.877 UTC | 2026-05-31 23:59:58.877 UTC | 2026-12-13 14:49:28.556 UTC 
+ feat_user_behavior     | 372090877 |         372090877 |        372090877 |              1 | 2026-01-01 00:00:00.060 UTC | 2026-05-31 23:59:58.877 UTC | 2026-12-13 16:59:37.195 UTC 
+(5 rows)
+-- SC07.2 legacy created_timestamp of feat_user_90d equals created (expected: 0)
+
+trino> SELECT count(*) AS created_mismatches
+FROM delta.gold_zone.feat_user_90d
+WHERE NOT (created IS NOT DISTINCT FROM created_timestamp);
+ created_mismatches 
+--------------------
+                  0 
+(1 row)
+-- SC07.3 the four DP3 tables share one created value (expected: 1)
+
+trino> SELECT count(DISTINCT created) AS distinct_created_across_dp3
+FROM (SELECT created FROM delta.gold_zone.feat_user_behavior
+      UNION ALL SELECT created FROM delta.gold_zone.feat_account_behavior
+      UNION ALL SELECT created FROM delta.gold_zone.feat_device_behavior
+      UNION ALL SELECT created FROM delta.gold_zone.feat_merchant_behavior);
+ distinct_created_across_dp3 
+-----------------------------
+                           1 
+(1 row)
+-- SC07.4 point-in-time sample: five rows of one user, event time against materialization time
+
+trino> SELECT user_id, event_timestamp, created, user_tx_count_1h, user_tx_count_24h
+FROM delta.gold_zone.feat_user_behavior
+WHERE user_id = (SELECT min(user_id) FROM delta.gold_zone.feat_user_behavior)
+ORDER BY event_timestamp
+LIMIT 5;
+               user_id                |       event_timestamp       |           created           | user_tx_count_1h | user_tx_count_24h 
+--------------------------------------+-----------------------------+-----------------------------+------------------+-------------------
+ 0000004f-f87f-4ae4-9c13-2c7bf483f663 | 2026-01-22 12:55:58.155 UTC | 2026-12-13 16:59:37.195 UTC |                0 |                 0 
+ 0000004f-f87f-4ae4-9c13-2c7bf483f663 | 2026-01-25 20:25:37.660 UTC | 2026-12-13 16:59:37.195 UTC |                0 |                 0 
+ 0000004f-f87f-4ae4-9c13-2c7bf483f663 | 2026-01-30 18:12:00.942 UTC | 2026-12-13 16:59:37.195 UTC |                0 |                 0 
+ 0000004f-f87f-4ae4-9c13-2c7bf483f663 | 2026-02-06 09:15:33.781 UTC | 2026-12-13 16:59:37.195 UTC |                0 |                 0 
+ 0000004f-f87f-4ae4-9c13-2c7bf483f663 | 2026-02-12 08:06:16.188 UTC | 2026-12-13 16:59:37.195 UTC |                0 |                 0 
+(5 rows)

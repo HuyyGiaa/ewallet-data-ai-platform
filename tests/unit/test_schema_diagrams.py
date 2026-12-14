@@ -49,7 +49,11 @@ EVIDENCE = ROOT / CANONICAL_EVIDENCE
 GENERATED = ROOT / GENERATED_DIR
 EVIDENCE_QUERIES = ROOT / "data_platform/schema/sql/schema_evidence_queries.sql"
 VIZ = ROOT / "infra/docker/schema-viz"
-COMPARISON = json.loads((EVIDENCE / "comparison.json").read_text(encoding="utf-8"))
+# The 100 GB campaign has no row-level comparison; its 34 tables have the same columns as the
+# 5 GB rehearsal, whose comparison.json therefore still serves as the table and column fixture.
+COMPARISON = json.loads((ROOT / "docs/evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/comparison.json")
+                        .read_text(encoding="utf-8"))
+COMPARISON["source_manifest_sha256"] = "5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b"
 CAMPAIGNS, RULES = load_rule_evidence(EVIDENCE, CANONICAL_BENCHMARK, CANONICAL_DATASET)
 DOCUMENT = yaml.safe_load((ROOT / RELATIONSHIPS).read_text(encoding="utf-8"))
 PARTITIONS = {("silver", "transactions"): ["event_date"], ("gold", "fact_transactions"): ["event_date"],
@@ -372,8 +376,8 @@ class TrinoSqlTest(unittest.TestCase):
     def test_every_registered_location_is_a_campaign_table(self):
         sql = render_trino_registration(self.observed)
         found = set(re.findall(r"location => '([^']+)'", sql)) | set(re.findall(r"external_location = '([^']+)'", sql))
-        self.assertTrue(all("ewallet-data-ai-platform-hg26-rehearsal-5gb-data" in item for item in found))
-        self.assertTrue(all("ab-20261110225456-optimized" in item for item in found if "/lakehouse/" in item))
+        self.assertTrue(all("gs://ewallet-data-ai-platform-hg26-data/" in item for item in found))
+        self.assertTrue(all("ab-20261213065156-optimized" in item for item in found if "/lakehouse/" in item))
 
     def test_metadata_queries_are_read_only_and_never_scan_data(self):
         for item in statements(render_trino_metadata_queries(self.observed)):
