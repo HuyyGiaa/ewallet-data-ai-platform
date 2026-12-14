@@ -1,0 +1,13 @@
+WARNING: Unknown module: jdk.compiler specified to --add-exports
+WARNING: Unknown module: jdk.compiler specified to --add-exports
+WARNING: Unknown module: jdk.compiler specified to --add-exports
+WARNING: Unknown module: jdk.compiler specified to --add-exports
+WARNING: Unknown module: jdk.compiler specified to --add-exports
+block-a profile=optimized-shared parallelism=2 checkpoint_interval=0:00:30 state_backend=rocksdb incremental=True config_sha256=7f84c8fcd643ca2f12dcb97bae0b8d915c767e95a95225fffd6d853e7c0e4a6a
+/opt/venv/lib/python3.10/site-packages/apache_beam/runners/portability/stager.py:63: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+2026-12-14 04:38:14,670 INFO  org.apache.flink.kubernetes.kubeclient.Fabric8FlinkKubeClient [] - Creating configmap shared watcher for ewallet-streaming-cluster-config-map.
+2026-12-14 04:38:15,984 INFO  org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMapSharedInformer [] - Starting to watch for ml-platform/ewallet-streaming-cluster-config-map, watching id:a1ed1140-0200-4144-84bf-4614d3127dea
+2026-12-14 04:38:28,488 INFO  org.apache.flink.kubernetes.highavailability.KubernetesLeaderRetrievalDriver [] - Stopping KubernetesLeaderRetrievalDriver{configMapName='ewallet-streaming-cluster-config-map'}.
+2026-12-14 04:38:28,490 INFO  org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMapSharedInformer [] - Stopped to watch for ml-platform/ewallet-streaming-cluster-config-map, watching id:a1ed1140-0200-4144-84bf-4614d3127dea
+Job has been submitted with JobID afe9dd783f7568323c2d3f33f921ada0

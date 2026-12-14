@@ -1,0 +1,1 @@
+Error: encountered 15 deletion errors. First is: secrets "sh.helm.release.v1.llm-agent-mcp.v10" is forbidden: User "system:serviceaccount:ewallet-ci:ewallet-cicd-agents-release" cannot delete resource "secrets" in API group "" in the namespace "ewallet-mcp"

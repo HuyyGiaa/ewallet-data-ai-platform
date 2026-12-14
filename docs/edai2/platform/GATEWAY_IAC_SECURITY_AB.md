@@ -48,7 +48,7 @@ Neither the plan binary nor any credentials are stored. The runbook is [`docs/cl
 | Cluster control plane | Master authorized networks: two `/32` operator addresses |
 | Operator access to UIs (Grafana, kagent, Agent Registry, Jenkins, Kubeflow, MLflow) | `kubectl port-forward` from an authorized network ([UI runbook](../../runbooks/edai2/UI_REPLAY.md)). Grafana, kagent UI, Agent Registry and the Feature API lookup can also be published temporarily through the [external gateway](../gateway/EXTERNAL_GATEWAY_ARCHITECTURE.md) (Istio, Basic Auth, rate limits, HTTPS), only during supervised campaigns; it is private and offline otherwise |
 | Workload identity to GCP | Workload Identity: pods use Kubernetes service accounts mapped to GCP service accounts, so no key files exist |
-| CI/CD | The Jenkins service account may write only to its target namespace ([CI/CD architecture §11](../cicd/CICD_ARCHITECTURE.md#11-identities-isolation-and-least-privilege)) |
+| CI/CD | Jenkins deploys with one short-lived ServiceAccount token per job, each limited by namespace-scoped RBAC to the objects of its own part ([CI/CD architecture §6](../cicd/CICD_ARCHITECTURE.md#6-deploy-identities)) |
 | LLM, MCP and A2A traffic | agentgateway with client keys, per-agent tool authorization and rate limits ([LLM Platform §3.2](../llm/LLM_PLATFORM.md#4-agentgateway), [Agent operations §11](../agents/AGENT_PLATFORM_OPERATIONS.md#11-gateway-security-policies)) |
 
 ## 3. In-cluster network security

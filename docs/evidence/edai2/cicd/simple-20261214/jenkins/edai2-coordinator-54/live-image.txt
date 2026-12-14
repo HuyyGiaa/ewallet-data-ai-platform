@@ -1,0 +1,1 @@
+asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator@sha256:df8bb44ab69d03891456b6c79364e7743af8630f16933b3d44454ce35adf2d84

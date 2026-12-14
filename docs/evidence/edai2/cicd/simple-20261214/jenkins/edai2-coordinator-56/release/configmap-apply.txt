@@ -1,0 +1,1 @@
+configmap/fraud-coordinator-intake-prompt-managed unchanged

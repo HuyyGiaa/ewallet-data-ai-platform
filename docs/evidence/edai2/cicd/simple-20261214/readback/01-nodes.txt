@@ -1,0 +1,7 @@
+NAME                                     STATUS   ROLES    AGE   VERSION
+gke-ewallet-dev-cpu-pool-58daed59-03lm   Ready    <none>   9h    v1.36.6-gke.1146000
+gke-ewallet-dev-cpu-pool-58daed59-1jhx   Ready    <none>   9h    v1.36.6-gke.1146000
+gke-ewallet-dev-cpu-pool-58daed59-3ktj   Ready    <none>   9h    v1.36.6-gke.1146000
+gke-ewallet-dev-cpu-pool-58daed59-74rc   Ready    <none>   9h    v1.36.6-gke.1146000
+gke-ewallet-dev-cpu-pool-58daed59-gcpl   Ready    <none>   9h    v1.36.6-gke.1146000
+gke-ewallet-dev-cpu-pool-58daed59-z007   Ready    <none>   9h    v1.36.6-gke.1146000

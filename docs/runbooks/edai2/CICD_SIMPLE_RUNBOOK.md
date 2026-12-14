@@ -1,4 +1,8 @@
-# CI/CD runbook: push to main → test → build → deploy (RAG, Streaming, Agents, Coordinator)
+# CI/CD runbook: push to main, then test, build and deploy (RAG, Streaming, Agents, Coordinator)
+
+Design: [CICD_ARCHITECTURE.md](../../edai2/cicd/CICD_ARCHITECTURE.md). Day-to-day use:
+[CICD_OPERATIONS.md](../../edai2/cicd/CICD_OPERATIONS.md). Recorded runs (campaign `simple-20261214`):
+[CICD_RELEASE_EVIDENCE.md](../../edai2/cicd/CICD_RELEASE_EVIDENCE.md).
 
 Rubric rows 34 (MCP servers + data Specialists), 35 (Coordinator, system prompt from Prompt Management) and
 36 (streaming feature jobs to the offline and online store), with RAG as the template. Each part has one
@@ -172,7 +176,7 @@ Agents ≈ 10 min, Coordinator ≈ 6 min).
 `data_platform/streaming/flink/job.py`, pushed to `main`.
 
 **Watch.** The build starts within 2 minutes (*Started by an SCM change*). Stages: Checkout + change
-detection → Test → Cloud Build → Deploy + verify. The console must end with:
+detection > Test > Cloud Build > Deploy + verify. The console must end with:
 
 ```
 STREAMING_RELEASE WRITER_VERIFIED sha256:…
@@ -184,11 +188,11 @@ STREAMING_RELEASE RELEASE_VERIFIED <sha12> writer sha256:… flink sha256:…
 
 | # | Screenshot | Shows |
 |---|---|---|
-| S1 | Jenkins `edai2-streaming` build page: *Started by an SCM change*, commit, all stages green | push → auto CI/CD, no manual step |
+| S1 | Jenkins `edai2-streaming` build page: *Started by an SCM change*, commit, all stages green | push > auto CI/CD, no manual step |
 | S2 | Console: the `Ran … OK` test lines and the Cloud Build JSON (`digest_ref`, `registry_readback: VERIFIED`) | test + build by digest |
 | S3 | Console: the five `STREAMING_RELEASE` lines above | deploy, savepoint handover, verify |
-| S4 | Flink UI → Running Jobs: `ewallet-feature-state`, `ewallet-cdc-landing` RUNNING | jobs back on the new image |
-| S5 | Flink UI → each job → Checkpoints → Overview: *Restored* = the release savepoint path, ≥ 1 completed | state carried over, not reset |
+| S4 | Flink UI > Running Jobs: `ewallet-feature-state`, `ewallet-cdc-landing` RUNNING | jobs back on the new image |
+| S5 | Flink UI > each job > Checkpoints > Overview: *Restored* = the release savepoint path, ≥ 1 completed | state carried over, not reset |
 | S6 | terminal: the readback below | Writer feeds offline + online store again |
 
 ```bash
@@ -219,7 +223,7 @@ AGENTS_RELEASE RELEASE_VERIFIED <sha12> mcp sha256:… specialists sha256:…
 | A1 | Jenkins `edai2-agents` build page, all stages green, *Started by an SCM change* | auto CI/CD |
 | A2 | Console: the two pytest summaries and the Cloud Build JSON for `mcp-tools` and `g3-byo-coordinator` | test + build |
 | A3 | Console: the `AGENTS_RELEASE` / `SPECIALIST … PASS` lines | MCP + Specialists deployed and answering over A2A |
-| A4 | Build → *Build Artifacts* → `evidence/agents/<tag>/release/` (the smoke JSON) | pinned known answers |
+| A4 | Build > *Build Artifacts* > `evidence/agents/<tag>/release/` (the smoke JSON) | pinned known answers |
 | A5 | terminal: the readback below | live = released digests |
 
 ```bash
@@ -234,7 +238,7 @@ Two runs: a **prompt-only** release (the rubric point: the system prompt comes f
 tool), then optionally a code release.
 
 **Run 1: new prompt version in Langfuse, no Git change.**
-1. Langfuse UI → project `ewallet` → *Prompts* → `fraud-coordinator-intake` → *New version*. Keep the
+1. Langfuse UI > project `ewallet` > *Prompts* > `fraud-coordinator-intake` > *New version*. Keep the
    text, append one sentence (e.g. *"Answer in the language of the request."*), tick *Set the "production"
    label* and save. **Screenshot L1**: the prompt list/version view, v2 with label
    `production` (v1 still listed).
@@ -268,7 +272,7 @@ kubectl --context $CTX -n ewallet-agents get deploy fraud-coordinator -o json \
 helm --kube-context $CTX -n default history llm-agent --max 2
 ```
 
-The NL request and the verdict are archived under *Build Artifacts* → `evidence/coordinator/<tag>/release/`.
+The NL request and the verdict are archived under *Build Artifacts* > `evidence/coordinator/<tag>/release/`.
 
 ### 4.4 RAG last (`edai2-rag-v2`, needs DataHub)
 

@@ -1,6 +1,6 @@
 # CI/CD V2 release evidence (2026-11-20 to 2026-11-21)
 
-This is the published evidence for [CICD_RELEASE_EVIDENCE.md](../../../../edai2/cicd/CICD_RELEASE_EVIDENCE.md).
+**Historical.** This is the evidence of the earlier CI/CD V2 design (source snapshot, release branches, rehearsal namespace, manual approval). That design was replaced on 2026-12-13 by four jobs that release on every push to `main`; the current documents are [CICD_ARCHITECTURE.md](../../../../edai2/cicd/CICD_ARCHITECTURE.md) and [CICD_RELEASE_EVIDENCE.md](../../../../edai2/cicd/CICD_RELEASE_EVIDENCE.md), which no longer describe these runs. The files are kept unchanged as a record.
 
 **How it was copied.** Every file is a byte-preserving copy (`cp -p`) of the archive Jenkins kept on the `ewallet-dev` controller, or of an owner screenshot. Nothing was edited, and machine-generated verdicts are unchanged. `SHA256SUMS` covers every file in this directory.
 

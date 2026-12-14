@@ -1,0 +1,139 @@
+{
+  "artifacts": {
+    "images": [
+      "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator:9779a01ff417544bb4a67b452974ebe7ad0849a6"
+    ]
+  },
+  "createTime": "2026-12-14T04:50:43.320110746Z",
+  "finishTime": "2026-12-14T04:52:17.970180Z",
+  "id": "86c678e9-75d0-4144-85cc-ed28e38a7c25",
+  "images": [
+    "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator:9779a01ff417544bb4a67b452974ebe7ad0849a6"
+  ],
+  "logUrl": "https://console.cloud.google.com/cloud-build/builds;region=asia-southeast1/86c678e9-75d0-4144-85cc-ed28e38a7c25?project=198818809719",
+  "logsBucket": "gs://ewallet-data-ai-platform-hg26-cicd-build-logs",
+  "name": "projects/198818809719/locations/asia-southeast1/builds/86c678e9-75d0-4144-85cc-ed28e38a7c25",
+  "options": {
+    "logging": "GCS_ONLY",
+    "pool": {},
+    "requestedVerifyOption": "VERIFIED"
+  },
+  "projectId": "ewallet-data-ai-platform-hg26",
+  "queueTtl": "3600s",
+  "results": {
+    "buildStepImages": [
+      "sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36"
+    ],
+    "buildStepOutputs": [
+      ""
+    ],
+    "images": [
+      {
+        "artifactRegistryPackage": "projects/ewallet-data-ai-platform-hg26/locations/asia-southeast1/repositories/ewallet-platform/packages/g3-byo-coordinator/versions/sha256:f5c49f74949838735f0c267ea828cb951c8108e1433c8f59f58a737cb797ba09",
+        "digest": "sha256:f5c49f74949838735f0c267ea828cb951c8108e1433c8f59f58a737cb797ba09",
+        "name": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator:9779a01ff417544bb4a67b452974ebe7ad0849a6",
+        "pushTiming": {
+          "endTime": "2026-12-14T04:52:17.317519854Z",
+          "startTime": "2026-12-14T04:52:09.275237933Z"
+        }
+      }
+    ],
+    "resourceUsage": {
+      "averageCpuUtilization": 0.7181567,
+      "averageMemoryUtilization": 0.10396132,
+      "peakCpuUtilization": 1,
+      "peakMemoryUtilization": 0.12856911,
+      "totalCpuDuration": "130.600s"
+    }
+  },
+  "serviceAccount": "projects/ewallet-data-ai-platform-hg26/serviceAccounts/ewallet-cloudbuild@ewallet-data-ai-platform-hg26.iam.gserviceaccount.com",
+  "source": {
+    "storageSource": {
+      "bucket": "ewallet-data-ai-platform-hg26-cicd-builds",
+      "generation": "1797223843246342",
+      "object": "source/9779a01ff417544bb4a67b452974ebe7ad0849a6/g3-byo-coordinator.tar.gz"
+    }
+  },
+  "sourceProvenance": {
+    "fileHashes": {
+      "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/9779a01ff417544bb4a67b452974ebe7ad0849a6/g3-byo-coordinator.tar.gz#1797223843246342": {
+        "fileHash": [
+          {
+            "type": "MD5",
+            "value": "Y5RFFeucMV+T34DuN3zXvg=="
+          },
+          {
+            "type": "SHA256",
+            "value": "NdbNP0ZY/zG7ipdiOcsdGQsYhomP2TTjrkF/2rJ1XVA="
+          }
+        ]
+      }
+    },
+    "resolvedStorageSource": {
+      "bucket": "ewallet-data-ai-platform-hg26-cicd-builds",
+      "generation": "1797223843246342",
+      "object": "source/9779a01ff417544bb4a67b452974ebe7ad0849a6/g3-byo-coordinator.tar.gz"
+    }
+  },
+  "startTime": "2026-12-14T04:50:44.579542394Z",
+  "status": "SUCCESS",
+  "steps": [
+    {
+      "args": [
+        "build",
+        "-f",
+        "infra/docker/g3-byo-coordinator/Dockerfile",
+        "--build-arg",
+        "EWALLET_RELEASE_SHA=9779a01ff417544bb4a67b452974ebe7ad0849a6",
+        "--label",
+        "org.opencontainers.image.revision=9779a01ff417544bb4a67b452974ebe7ad0849a6",
+        "--label",
+        "io.ewallet.build.dockerfile=infra/docker/g3-byo-coordinator/Dockerfile",
+        "--label",
+        "io.ewallet.build.target=",
+        "--label",
+        "io.ewallet.build.builder=gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36",
+        "-t",
+        "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator:9779a01ff417544bb4a67b452974ebe7ad0849a6",
+        "."
+      ],
+      "env": [
+        "DOCKER_BUILDKIT=1"
+      ],
+      "name": "gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36",
+      "pullTiming": {
+        "endTime": "2026-12-14T04:51:23.825019774Z",
+        "startTime": "2026-12-14T04:50:58.513515849Z"
+      },
+      "status": "SUCCESS",
+      "timing": {
+        "endTime": "2026-12-14T04:52:09.230602670Z",
+        "startTime": "2026-12-14T04:50:58.513515849Z"
+      }
+    }
+  ],
+  "tags": [
+    "ewallet-jenkins",
+    "g3-byo-coordinator",
+    "sha-9779a01ff417"
+  ],
+  "timeout": "2400s",
+  "timing": {
+    "BUILD": {
+      "endTime": "2026-12-14T04:52:09.275120088Z",
+      "startTime": "2026-12-14T04:50:58.510599609Z"
+    },
+    "FETCHSOURCE": {
+      "endTime": "2026-12-14T04:50:58.510354380Z",
+      "startTime": "2026-12-14T04:50:44.822709727Z"
+    },
+    "PUSH": {
+      "endTime": "2026-12-14T04:52:17.320445038Z",
+      "startTime": "2026-12-14T04:52:09.275236904Z"
+    },
+    "STORAGE_SOURCE": {
+      "endTime": "2026-12-14T04:50:58.510354380Z",
+      "startTime": "2026-12-14T04:50:44.822709727Z"
+    }
+  }
+}

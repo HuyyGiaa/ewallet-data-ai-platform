@@ -1,0 +1,108 @@
+Started by an SCM change
+Checking out git https://github.com/HuyyGiaa/ewallet-data-ai-platform.git into /var/jenkins_home/workspace/edai2-agents@script/75f2c8ce38cd6addb3e3cc509e91da198af5be7d021c47088e4a6090a2bd56d3 to read Jenkinsfile.agents
+The recommended git tool is: NONE
+No credentials specified
+ > git rev-parse --resolve-git-dir /var/jenkins_home/workspace/edai2-agents@script/75f2c8ce38cd6addb3e3cc509e91da198af5be7d021c47088e4a6090a2bd56d3/.git # timeout=10
+Fetching changes from the remote Git repository
+ > git config remote.origin.url https://github.com/HuyyGiaa/ewallet-data-ai-platform.git # timeout=10
+Cleaning workspace
+ > git rev-parse --verify HEAD # timeout=10
+Resetting working tree
+ > git reset --hard # timeout=10
+ > git clean -fdx # timeout=10
+Fetching upstream changes from https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+ > git fetch --tags --force --progress -- https://github.com/HuyyGiaa/ewallet-data-ai-platform.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse refs/remotes/origin/main^{commit} # timeout=10
+Checking out Revision 79a7bd55a2c6ddeb6a5908b1425376731864f610 (refs/remotes/origin/main)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 79a7bd55a2c6ddeb6a5908b1425376731864f610 # timeout=10
+Commit message: "docs(streaming): note which Jenkins job releases the Flink job"
+ > git rev-list --no-walk 758cb27f1ef1edde4d11e00c7ae7cf39209f4638 # timeout=10
+ Start of Pipeline
+ node
+Running on  in /var/jenkins_home/workspace/edai2-agents
+ {
+ stage
+ { (Declarative: Checkout SCM)
+ checkout
+The recommended git tool is: NONE
+No credentials specified
+ > git rev-parse --resolve-git-dir /var/jenkins_home/workspace/edai2-agents/.git # timeout=10
+Fetching changes from the remote Git repository
+ > git config remote.origin.url https://github.com/HuyyGiaa/ewallet-data-ai-platform.git # timeout=10
+Cleaning workspace
+ > git rev-parse --verify HEAD # timeout=10
+Resetting working tree
+ > git reset --hard # timeout=10
+ > git clean -fdx # timeout=10
+Fetching upstream changes from https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+ > git fetch --tags --force --progress -- https://github.com/HuyyGiaa/ewallet-data-ai-platform.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse refs/remotes/origin/main^{commit} # timeout=10
+Checking out Revision 79a7bd55a2c6ddeb6a5908b1425376731864f610 (refs/remotes/origin/main)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 79a7bd55a2c6ddeb6a5908b1425376731864f610 # timeout=10
+Commit message: "docs(streaming): note which Jenkins job releases the Flink job"
+ }
+ // stage
+ withEnv
+ {
+ withEnv
+ {
+ timeout
+Timeout set to expire in 1 hr 30 min
+ {
+ stage
+ { (Checkout + change detection)
+ sh
+agents changed since 758cb27f1ef1edde4d11e00c7ae7cf39209f4638: false
+ script
+ {
+ readFile
+ }
+ // script
+ }
+ // stage
+ stage
+ { (Test)
+Stage "Test" skipped due to when conditional
+ getContext
+ }
+ // stage
+ stage
+ { (Cloud Build -> Artifact Registry)
+Stage "Cloud Build -> Artifact Registry" skipped due to when conditional
+ getContext
+ }
+ // stage
+ stage
+ { (Deploy + verify, rollback on failure)
+Stage "Deploy + verify, rollback on failure" skipped due to when conditional
+ getContext
+ }
+ // stage
+ stage
+ { (Declarative: Post Actions)
+ junit
+Recording test results
+No test report files were found. Configuration error?
+None of the test reports contained any result
+[Checks API] No suitable checks publisher found.
+ archiveArtifacts
+Archiving artifacts
+Recording fingerprints
+ }
+ // stage
+ }
+ // timeout
+ }
+ // withEnv
+ }
+ // withEnv
+ }
+ // node
+ End of Pipeline
+Finished: SUCCESS

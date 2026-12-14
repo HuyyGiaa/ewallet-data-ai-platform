@@ -37,6 +37,7 @@ runbook. They are not part of the current 5GB workflow.
 | LLM P0 smoke | [Manual fixes and CPU smoke](../../archive/legacy-docs/docs/llm_agent/manual_p0_fixes_and_cpu_smoke.md) | Local/CPU smoke sequence | Local runtime and exact source state | Earlier procedure |
 | kagent | [Agent Platform architecture](../edai2/agents/AGENT_PLATFORM_ARCHITECTURE.md) | kagent source/runtime pilot | Agent platform prerequisites | Earlier pilot |
 | Data platform | [C1 to C3 runbook](edai2/C_DATA_PLATFORM_RUNBOOK.md) | Airflow Feast materialization, Flink dual-store verification, Gold equivalence, schema diagrams, Spark UI | Mixed; every step is marked read-only or mutating | Cloud steps need owner approval |
+| CI/CD | [CI/CD runbook](edai2/CICD_SIMPLE_RUNBOOK.md) | Four Jenkins jobs (RAG, Streaming, Agents, Coordinator): setup, daily use, GKE sleep and wake, failed releases, evidence run | GKE awake; Jenkins, Langfuse, Vault and ESO running | Every push to `main` releases; see [CI/CD operations](../edai2/cicd/CICD_OPERATIONS.md) |
 | EDAI-2 UI evidence | [UI replay](edai2/UI_REPLAY.md) | Read-only port-forwards, runtime renders, Grafana panels | GKE access from an authorized network | Read-only access to the cloud UIs |
 | B1 testing quality | [B1 testing runbook](edai2/B1_TESTING_RUNBOOK.md) | Coverage, Hypothesis, mutmut and Locust runs and evidence capture | uv; local only, no cloud access | Final results come from the owner's runs |
 

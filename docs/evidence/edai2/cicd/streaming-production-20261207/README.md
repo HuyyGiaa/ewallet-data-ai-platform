@@ -1,7 +1,10 @@
 # Streaming production release evidence (2026-12-06 to 2026-12-07)
 
-This is the published evidence for the streaming production releases in
-[CICD_RELEASE_EVIDENCE.md §9](../../../../edai2/cicd/CICD_RELEASE_EVIDENCE.md#9-streaming-production-releases-r1-and-s4).
+**Historical.** This is the evidence of the streaming production releases R1 and S4 under the earlier CI/CD V2
+design (jobs `edai2-cd-streaming` #7 and #8, single-owner approval). That design was replaced on 2026-12-13; the
+current streaming release is `edai2-streaming`, reported in
+[CICD_RELEASE_EVIDENCE.md §3](../../../../edai2/cicd/CICD_RELEASE_EVIDENCE.md#3-streaming-release-edai2-streaming-11).
+The files are kept unchanged as a record.
 The historical rehearsal evidence of Streaming Build #3 stays unchanged in [`../cicd-v2-20261121/`](../cicd-v2-20261121/README.md).
 
 **How it was copied.** Every file is a byte-preserving copy (`cp -p`) of one of these sources, with no edits:

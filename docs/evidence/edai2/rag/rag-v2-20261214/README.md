@@ -3,7 +3,7 @@
 Owner-run evidence for the RAG-V2 pipeline on the `ewallet-dev` GKE cluster (6 nodes), source commit
 `e532dba3af01ef78e6f9d95307e47d14920247e7`. It is the evidence of
 [RAG_PIPELINE.md §9](../../../../edai2/rag/RAG_PIPELINE.md#9-verification-on-gke-2026-12-14) and of
-[CICD_RELEASE_EVIDENCE.md §7](../../../../edai2/cicd/CICD_RELEASE_EVIDENCE.md#7-rag-v2-release-on-gke-2026-12-14).
+[CICD_RELEASE_EVIDENCE.md §6](../../../../edai2/cicd/CICD_RELEASE_EVIDENCE.md#6-rag-v2-release-on-gke).
 
 The run followed `docs/runbooks/edai2/llm_agent/RAG_V2_EVIDENCE_RUNBOOK.md`:
 

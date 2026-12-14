@@ -159,7 +159,7 @@ The footer shows the only work the LLM did: it chose the `fraud-evidence` tool a
 
 ## 5. Fraud workflow
 
-For a fraud investigation, the Coordinator's [`_handle_fraud`](../../../ai_platform/llm_agent/programmatic_coordinator.py#L615) builds a typed request and sends it through the A2A Gateway to the Feature-RAG SandboxAgent, on the exact route `/api/a2a-sandboxes/ewallet-sandbox/feature-rag-specialist/`. Inside the actor, [`FeatureRagMCPClient`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L215) opens an MCP session through the MCP Gateway and calls the three approved tools. `agent_replay.sh e2e fraud` sends one typed request and then checks the logs of every hop.
+For a fraud investigation, the Coordinator's [`_handle_fraud`](../../../ai_platform/llm_agent/programmatic_coordinator.py#L615) builds a typed request and sends it through the A2A Gateway to the Feature-RAG SandboxAgent, on the exact route `/api/a2a-sandboxes/ewallet-sandbox/feature-rag-specialist/`. Inside the actor, [`FeatureRagMCPClient`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L220) opens an MCP session through the MCP Gateway and calls the three approved tools. `agent_replay.sh e2e fraud` sends one typed request and then checks the logs of every hop.
 
 [![Fraud hops](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_B02_FRAUD_HOPS.png)](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_B02_FRAUD_HOPS.png)
 

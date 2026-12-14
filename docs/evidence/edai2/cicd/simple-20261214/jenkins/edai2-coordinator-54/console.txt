@@ -1,0 +1,122 @@
+Started by timer
+Checking out git https://github.com/HuyyGiaa/ewallet-data-ai-platform.git into /var/jenkins_home/workspace/edai2-coordinator@script/75f2c8ce38cd6addb3e3cc509e91da198af5be7d021c47088e4a6090a2bd56d3 to read Jenkinsfile.coordinator
+The recommended git tool is: NONE
+No credentials specified
+ > git rev-parse --resolve-git-dir /var/jenkins_home/workspace/edai2-coordinator@script/75f2c8ce38cd6addb3e3cc509e91da198af5be7d021c47088e4a6090a2bd56d3/.git # timeout=10
+Fetching changes from the remote Git repository
+ > git config remote.origin.url https://github.com/HuyyGiaa/ewallet-data-ai-platform.git # timeout=10
+Cleaning workspace
+ > git rev-parse --verify HEAD # timeout=10
+Resetting working tree
+ > git reset --hard # timeout=10
+ > git clean -fdx # timeout=10
+Fetching upstream changes from https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+ > git fetch --tags --force --progress -- https://github.com/HuyyGiaa/ewallet-data-ai-platform.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse refs/remotes/origin/main^{commit} # timeout=10
+Checking out Revision 9779a01ff417544bb4a67b452974ebe7ad0849a6 (refs/remotes/origin/main)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 9779a01ff417544bb4a67b452974ebe7ad0849a6 # timeout=10
+Commit message: "docs(agents): note which Jenkins job releases the Specialists"
+ > git rev-list --no-walk 9779a01ff417544bb4a67b452974ebe7ad0849a6 # timeout=10
+ Start of Pipeline
+ node
+Running on  in /var/jenkins_home/workspace/edai2-coordinator
+ {
+ stage
+ { (Declarative: Checkout SCM)
+ checkout
+The recommended git tool is: NONE
+No credentials specified
+ > git rev-parse --resolve-git-dir /var/jenkins_home/workspace/edai2-coordinator/.git # timeout=10
+Fetching changes from the remote Git repository
+ > git config remote.origin.url https://github.com/HuyyGiaa/ewallet-data-ai-platform.git # timeout=10
+Cleaning workspace
+ > git rev-parse --verify HEAD # timeout=10
+Resetting working tree
+ > git reset --hard # timeout=10
+ > git clean -fdx # timeout=10
+Fetching upstream changes from https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+ > git fetch --tags --force --progress -- https://github.com/HuyyGiaa/ewallet-data-ai-platform.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse refs/remotes/origin/main^{commit} # timeout=10
+Checking out Revision 9779a01ff417544bb4a67b452974ebe7ad0849a6 (refs/remotes/origin/main)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 9779a01ff417544bb4a67b452974ebe7ad0849a6 # timeout=10
+Commit message: "docs(agents): note which Jenkins job releases the Specialists"
+ }
+ // stage
+ withEnv
+ {
+ withEnv
+ {
+ timeout
+Timeout set to expire in 1 hr 30 min
+ {
+ stage
+ { (Checkout, change detection, prompt from Langfuse)
+ sh
+identity system:serviceaccount:ewallet-ci:ewallet-cicd-coordinator-release
+PROMPT fraud-coordinator-intake v2 2498388873223930a69834e65d7b6fd55dd04afe76f49bdf5cf96f8e1148d0b1
+code changed: false; prompt changed: true (live cbb0c51b0edad83bd5640a3d03e542c44e5070018c2b83a5565ee82c17244380)
+ script
+ {
+ readFile
+ readFile
+ }
+ // script
+ }
+ // stage
+ stage
+ { (Test)
+Stage "Test" skipped due to when conditional
+ getContext
+ }
+ // stage
+ stage
+ { (Cloud Build -> Artifact Registry)
+Stage "Cloud Build -> Artifact Registry" skipped due to when conditional
+ getContext
+ }
+ // stage
+ stage
+ { (Deploy + verify, rollback on failure)
+ sh
+identity system:serviceaccount:ewallet-ci:ewallet-cicd-coordinator-release
+COORDINATOR_RELEASE previous: llm-agent revision 75; new: image sha256:df8bb44ab69d03891456b6c79364e7743af8630f16933b3d44454ce35adf2d84, prompt fraud-coordinator-intake/v2 249838887322
+Waiting for deployment "fraud-coordinator" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "fraud-coordinator" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "fraud-coordinator" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "fraud-coordinator" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "fraud-coordinator" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "fraud-coordinator" rollout to finish: 1 old replicas are pending termination...
+deployment "fraud-coordinator" successfully rolled out
+COORDINATOR_RELEASE DEPLOYED image sha256:df8bb44ab69d03891456b6c79364e7743af8630f16933b3d44454ce35adf2d84 prompt fraud-coordinator-intake/v2
+{"verdict": "COMPLETE", "case": "nl-fraud", "elapsed_seconds": 103.828, "state": "completed", "contract_version": "g3-orchestration/v1", "status": "ok", "workflow": null, "unavailable": [], "request_id": "nl-46e76ce9794feea2b0b6cd6d780c63a7", "fraud_probability": 0.0639895560144887}
+COORDINATOR_RELEASE RELEASE_VERIFIED 9779a01ff417 image sha256:df8bb44ab69d03891456b6c79364e7743af8630f16933b3d44454ce35adf2d84 prompt fraud-coordinator-intake/v2 249838887322
+ }
+ // stage
+ stage
+ { (Declarative: Post Actions)
+ junit
+Recording test results
+No test report files were found. Configuration error?
+None of the test reports contained any result
+[Checks API] No suitable checks publisher found.
+ archiveArtifacts
+Archiving artifacts
+Recording fingerprints
+ }
+ // stage
+ }
+ // timeout
+ }
+ // withEnv
+ }
+ // withEnv
+ }
+ // node
+ End of Pipeline
+Finished: SUCCESS

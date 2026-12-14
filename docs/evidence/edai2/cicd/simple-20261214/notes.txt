@@ -1,0 +1,31 @@
+Simple CI/CD evidence, GKE, 2026-12-14
+== Streaming (edai2-streaming #11, row 36)
+trigger commit 79a7bd55a2c6ddeb6a5908b1425376731864f610 (docs comment in data_platform/streaming/flink/job.py), Started by an SCM change
+tests: 15 + 26 OK; Cloud Build flink-block-a sha256:003af282..., streaming-sinks sha256:96d9ae6a... (registry_readback VERIFIED)
+writer sha256:9d912119... replaced by sha256:96d9ae6a...; WRITER_VERIFIED
+savepoints: features savepoint-48024b-cc01980e7866, cdc-landing savepoint-5cc111-60b1b70274f4 (release-79a7bd55a2c6/)
+new jobs: features afe9dd783f7568323c2d3f33f921ada0, cdc-landing 19d0c0acacffec88caf84a3ebe40c507; both Latest Restore = release savepoint
+RELEASE_VERIFIED; Finished: SUCCESS; build took 12 min
+readback: group ewallet-feature-writer-v1 Stable, 1 member, lag 0
+observation: each new job shows 1 failed checkpoint early after restore (aged out of history, no job exceptions); all later checkpoints completed (features 10/11, cdc-landing 28/29 at 11:44Z). Cause not determined.
+== Agents (edai2-agents #12, row 34)
+trigger commit 9779a01ff417544bb4a67b452974ebe7ad0849a6 (docstring in ai_platform/llm_agent/byo_feature_rag_specialist.py)
+#11 (queued during streaming) checked out 79a7bd55: agents changed false, no release (change gate works)
+#12: changed true since 79a7bd55; tests 62 passed (114 subtests) + 17 passed (18 subtests)
+previous: llm-agent-mcp revision 38; specialists sha256:df8bb44a...
+MCP_DEPLOYED mcp-tools sha256:7018c8a4... (Helm revision 39); specialists READY g3-byo-coordinator sha256:f5c49f74...
+SPECIALIST feature-rag-specialist PASS, drift-specialist PASS; RELEASE_VERIFIED; Finished: SUCCESS
+note: build #1 (2026-12-12) red is the other session's first run before the job was fixed
+== Coordinator run 1 (prompt-only, row 35)
+Langfuse prompt fraud-coordinator-intake v2 created by admin in the UI 2026-12-14 12:01:57 local (05:01:57Z), label production; v1 (pushed by ops/llm_agent/prompt_langfuse.py 02:24:17 local) kept
+v2 text = v1 text + "Answer in the language of the request."; no Git change
+edai2-coordinator #54 Started by timer: PROMPT v2 sha256 2498388873223930..., code changed false, prompt changed true (live cbb0c51b...)
+previous llm-agent revision 75; deployed revision 76; image reused sha256:df8bb44a... (no Test/Cloud Build)
+smoke nl-fraud verdict COMPLETE, request nl-46e76ce9794feea2b0b6cd6d780c63a7, 103.8 s; RELEASE_VERIFIED; Finished: SUCCESS
+readback: ConfigMap v2 / same sha / source langfuse; deploy env PROMPT_VERSION v2; 2 ready
+== Coordinator run 2 (code change, C4)
+trigger commit 62ca54b1004f86aca3952410b470daf27729e094 (docstring in ai_platform/llm_agent/nl_intake.py); #56 Started by an SCM change
+code changed true; prompt changed false (live v2); tests 18 passed + 18 passed (23 subtests); Cloud Build g3-byo-coordinator sha256:19678060...
+previous llm-agent revision 76; deployed 77; prompt v2 kept
+smoke nl-fraud COMPLETE, request nl-753dd7ac30da0fe88efe0db3b0b6378b, 64.9 s; RELEASE_VERIFIED; Finished: SUCCESS
+note: #54 post step prints "No test report files were found" because Test was skipped (prompt-only); build result SUCCESS

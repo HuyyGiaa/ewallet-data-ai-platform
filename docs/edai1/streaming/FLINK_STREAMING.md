@@ -29,7 +29,7 @@ The streaming platform has four separate responsibilities. Flink owns only the s
 | 3. Feature serving | consumers of the online topic. On GKE this is the single dual-sink Feature Writer [`sinks/feature_writer.py`](../../../data_platform/streaming/sinks/feature_writer.py) (Deployment `feature-writer`: canonical offline Delta and Feast Redis DB 0; [FEATURE_STORE.md §2.4](../../edai2/mlops/FEATURE_STORE.md#24-feature-writer-dual-write)). The earlier separate consumers [`feast/service.py`](../../../data_platform/streaming/feast/service.py) (Feast push to Redis) and [`sinks/offline_features.py`](../../../data_platform/streaming/sinks/offline_features.py) (immutable Parquet) remain in the code | Redis via Feast; offline feature storage |
 | 4. Historical / batch | [`sinks/historical_service.py`](../../../data_platform/streaming/sinks/historical_service.py) consumes the accepted topic and writes immutable, run-scoped JSONL objects to GCS; the DP1–DP3 batch pipelines reconcile and correct features | GCS; lakehouse tables |
 
-**The Flink job never writes to GCS, Delta, Parquet or Redis.** Every output goes through the Table API Kafka connector ([`_add_kafka_sink`](../../../data_platform/streaming/flink/job.py#L175)). Storage writes belong to the downstream consumers, which commit their Kafka offsets only after their own store accepts a batch. The earlier separate consumers are wired in [`block_a_cloud.sh`](../../../scripts/streaming/block_a_cloud.sh#L179); the GKE Feature Writer is released by Jenkins ([CICD_RELEASE_EVIDENCE.md](../../edai2/cicd/CICD_RELEASE_EVIDENCE.md)). None of the consumers run in the R2 benchmark: there the benchmark's own reader collects the Flink output topics directly.
+**The Flink job never writes to GCS, Delta, Parquet or Redis.** Every output goes through the Table API Kafka connector ([`_add_kafka_sink`](../../../data_platform/streaming/flink/job.py#L178)). Storage writes belong to the downstream consumers, which commit their Kafka offsets only after their own store accepts a batch. The earlier separate consumers are wired in [`block_a_cloud.sh`](../../../scripts/streaming/block_a_cloud.sh#L179); the GKE Feature Writer is released by Jenkins ([CICD_RELEASE_EVIDENCE.md](../../edai2/cicd/CICD_RELEASE_EVIDENCE.md)). None of the consumers run in the R2 benchmark: there the benchmark's own reader collects the Flink output topics directly.
 
 ```mermaid
 flowchart LR
@@ -71,11 +71,11 @@ The topic contract is in [`contracts/topics.py`](../../../data_platform/streamin
 | `ewallet.transactions.accepted.v1` | 12 | 720 h | Flink | every deduplicated transaction, ON_TIME, LATE_ACCEPTED or TOO_LATE |
 | `ewallet.features.online.v1` | 12 | 72 h | Flink | one feature snapshot per (entity view, entity, event timestamp) |
 
-The accepted topic holds history, not just feature input. It receives ELIGIBLE events (ON_TIME and LATE_ACCEPTED) **and** TOO_LATE events, so the historical record stays complete ([`job.py` L277](../../../data_platform/streaming/flink/job.py#L277)). The feature path receives only ELIGIBLE events.
+The accepted topic holds history, not just feature input. It receives ELIGIBLE events (ON_TIME and LATE_ACCEPTED) **and** TOO_LATE events, so the historical record stays complete ([`job.py` L280](../../../data_platform/streaming/flink/job.py#L280)). The feature path receives only ELIGIBLE events.
 
 ### 2.2 Operator graph
 
-The graph is built in [`build_executable_job`](../../../data_platform/streaming/flink/job.py#L223); the operators are in [`operators.py`](../../../data_platform/streaming/flink/operators.py).
+The graph is built in [`build_executable_job`](../../../data_platform/streaming/flink/job.py#L226); the operators are in [`operators.py`](../../../data_platform/streaming/flink/operators.py).
 
 ```mermaid
 flowchart LR
@@ -125,7 +125,7 @@ Counters: `duplicates_detected_total`, `duplicates_removed_total`, `output_event
 
 ### 3.1 Watermarks
 
-The watermark strategy is set in [`build_source_watermark_strategy`](../../../data_platform/streaming/flink/job.py#L113):
+The watermark strategy is set in [`build_source_watermark_strategy`](../../../data_platform/streaming/flink/job.py#L116):
 
 - bounded out-of-orderness of 120 s;
 - source idleness of 30 s, except in benchmark mode, which drains with explicit per-partition markers instead;
@@ -180,13 +180,13 @@ The benchmark's feature latency therefore reflects the replay speed-up, not the 
 | State backend | RocksDB (embedded) | RocksDB (embedded) | same |
 | Incremental checkpoints | false | true | same |
 | Checkpoint mode | EXACTLY_ONCE | EXACTLY_ONCE | same |
-| Externalized checkpoints | retained on cancellation | retained on cancellation | [`job.py` L247](../../../data_platform/streaming/flink/job.py#L247) |
+| Externalized checkpoints | retained on cancellation | retained on cancellation | [`job.py` L250](../../../data_platform/streaming/flink/job.py#L250) |
 | Restart strategy | fixed delay, 3 attempts, 10 s | fixed delay, 3 attempts, 10 s | profiles |
 
 These are the only differences between the profiles. The semantics (watermarks, lateness, dedup TTL, history TTL) come from `block-a.yaml` and are identical for both. A third profile, `flink-optimized-shared.yaml` (parallelism 2), exists for a shared session cluster that also runs the CDC landing job; it was not used in R2.
 
 **Delivery semantics.** EXACTLY_ONCE checkpointing makes Flink state and the source offsets consistent with each other. It does **not** make the outputs exactly-once:
-- the Kafka sinks use `sink.delivery-guarantee = at-least-once` ([`job.py` L187](../../../data_platform/streaming/flink/job.py#L187));
+- the Kafka sinks use `sink.delivery-guarantee = at-least-once` ([`job.py` L190](../../../data_platform/streaming/flink/job.py#L190));
 - `block-a.yaml` states `end_to_end_exactly_once_claimed: false`.
 
 After a restart from a checkpoint, records emitted since that checkpoint can be written again. Two different properties are involved, and the report keeps them apart:

@@ -1,0 +1,1 @@
+Error: UPGRADE FAILED: execution error at (llm-agent-platform/templates/mcp-services.yaml:24:4): mcpServices.identity.imageDigest must equal the image digest

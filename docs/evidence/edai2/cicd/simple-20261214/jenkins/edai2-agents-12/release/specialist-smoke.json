@@ -1,0 +1,58 @@
+[
+ {
+  "agent": "feature-rag-specialist",
+  "target": "feature-rag-specialist",
+  "verdict": "PASS",
+  "request_id": "cicd-9779a01ff417-feature-rag-specialist",
+  "endpoint": "http://127.0.0.1:18083/api/a2a-sandboxes/ewallet-sandbox/feature-rag-specialist/",
+  "environment": "production",
+  "git_sha": "9779a01ff417544bb4a67b452974ebe7ad0849a6",
+  "image": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator@sha256:f5c49f74949838735f0c267ea828cb951c8108e1433c8f59f58a737cb797ba09",
+  "state": "completed",
+  "gate": "PASS",
+  "reasons": [],
+  "observed": {
+   "state": "completed",
+   "status": "ok",
+   "request_id": "cicd-9779a01ff417-feature-rag-specialist",
+   "contract_version": "g3-orchestration/v1",
+   "unavailable": [],
+   "prompt_revision": "feature-rag-specialist/byo-v1",
+   "fraud_probability": 0.0639895560144887
+  },
+  "elapsed_seconds": 31.292,
+  "side_effects": [
+   "one A2A session actor per request on the shared WorkerPool (suspended after the reply)",
+   "read-only MCP tool calls (feature_lookup, fraud_scoring, knowledge_search | drift_detection)",
+   "MCP and kagent audit log lines"
+  ]
+ },
+ {
+  "agent": "drift-specialist",
+  "target": "drift-specialist",
+  "verdict": "PASS",
+  "request_id": "cicd-9779a01ff417-drift-specialist",
+  "endpoint": "http://127.0.0.1:18083/api/a2a-sandboxes/ewallet-sandbox/drift-specialist/",
+  "environment": "production",
+  "git_sha": "9779a01ff417544bb4a67b452974ebe7ad0849a6",
+  "image": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator@sha256:f5c49f74949838735f0c267ea828cb951c8108e1433c8f59f58a737cb797ba09",
+  "state": "completed",
+  "gate": "PASS",
+  "reasons": [],
+  "observed": {
+   "state": "completed",
+   "status": "ok",
+   "request_id": "cicd-9779a01ff417-drift-specialist",
+   "contract_version": "g3-orchestration/v1",
+   "unavailable": [],
+   "prompt_revision": "drift-specialist/byo-v1",
+   "psi": 0.0004795543627041439
+  },
+  "elapsed_seconds": 28.799,
+  "side_effects": [
+   "one A2A session actor per request on the shared WorkerPool (suspended after the reply)",
+   "read-only MCP tool calls (feature_lookup, fraud_scoring, knowledge_search | drift_detection)",
+   "MCP and kagent audit log lines"
+  ]
+ }
+]

@@ -1,0 +1,15 @@
+$ helm -n ewallet-mcp history llm-agent-mcp --max 3
+REVISION	UPDATED                 	STATUS    	CHART                   	APP VERSION 	DESCRIPTION     
+37      	Mon Dec 14 03:50:29 2026	superseded	llm-agent-platform-0.1.0	llm-agent-v1	Upgrade complete
+38      	Mon Dec 14 03:52:29 2026	superseded	llm-agent-platform-0.1.0	llm-agent-v1	Rollback to 36  
+39      	Mon Dec 14 04:52:57 2026	deployed  	llm-agent-platform-0.1.0	llm-agent-v1	Upgrade complete
+
+$ MCP deployment images
+NAME              READY   IMAGE
+drift-mcp         2       asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/mcp-tools@sha256:7018c8a41623c81e5a4c4953569c49c1c01118a42408862a2be2badc77d8db06
+feature-rag-mcp   2       asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/mcp-tools@sha256:7018c8a41623c81e5a4c4953569c49c1c01118a42408862a2be2badc77d8db06
+
+$ SandboxAgent images
+NAME                     IMAGE
+drift-specialist         asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator@sha256:f5c49f74949838735f0c267ea828cb951c8108e1433c8f59f58a737cb797ba09
+feature-rag-specialist   asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator@sha256:f5c49f74949838735f0c267ea828cb951c8108e1433c8f59f58a737cb797ba09

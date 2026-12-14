@@ -1,0 +1,14 @@
+$ ConfigMap fraud-coordinator-intake-prompt-managed (version sha256 source)
+fraud-coordinator-intake/v2 2498388873223930a69834e65d7b6fd55dd04afe76f49bdf5cf96f8e1148d0b1 langfuse
+
+$ fraud-coordinator image and PROMPT env
+asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator@sha256:df8bb44ab69d03891456b6c79364e7743af8630f16933b3d44454ce35adf2d84
+EWALLET_NL_PROMPT_SOURCE langfuse
+EWALLET_NL_PROMPT_VERSION fraud-coordinator-intake/v2
+EWALLET_NL_PROMPT_SHA256 2498388873223930a69834e65d7b6fd55dd04afe76f49bdf5cf96f8e1148d0b1
+ready 2
+
+$ helm -n default history llm-agent --max 2
+REVISION	UPDATED                 	STATUS    	CHART                   	APP VERSION 	DESCRIPTION     
+75      	Sun Dec 13 20:34:01 2026	superseded	llm-agent-platform-0.1.0	llm-agent-v1	Upgrade complete
+76      	Mon Dec 14 05:10:07 2026	deployed  	llm-agent-platform-0.1.0	llm-agent-v1	Upgrade complete

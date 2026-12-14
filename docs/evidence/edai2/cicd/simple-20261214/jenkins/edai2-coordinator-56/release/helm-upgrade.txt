@@ -1,0 +1,9 @@
+I1214 05:34:28.895023   60913 warnings.go:107] "Warning: PollingInterval is configured but is not relevant for scaling. It only affects scaling when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it still controls how often KEDA refreshes the ScaledObject status conditions and events"
+I1214 05:34:28.895134   60913 warnings.go:107] "Warning: CooldownPeriod is configured but is not relevant. CooldownPeriod is only relevant when minReplicaCount = 0 or idleReplicaCount is set"
+Release "llm-agent" has been upgraded. Happy Helming!
+NAME: llm-agent
+LAST DEPLOYED: Mon Dec 14 05:34:11 2026
+NAMESPACE: default
+STATUS: deployed
+REVISION: 77
+TEST SUITE: None

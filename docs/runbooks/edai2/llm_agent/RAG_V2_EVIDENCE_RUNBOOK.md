@@ -211,7 +211,7 @@ The Hybrid RAG screenshots in `docs/evidence/edai2/rag/screenshots/` and the RAG
 
 The port-forwards drop when Airflow is replaced by a release. Restart them with `airflow-ui start` and `datahub-ui start` after each build.
 
-The official text is `docs/edai2/rag/RAG_PIPELINE.md` §9 and `docs/edai2/cicd/CICD_RELEASE_EVIDENCE.md` §7.
+The official text is `docs/edai2/rag/RAG_PIPELINE.md` §9 and `docs/edai2/cicd/CICD_RELEASE_EVIDENCE.md` §6.
 
 Known limitations to state with the evidence:
 

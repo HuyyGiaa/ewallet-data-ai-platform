@@ -1,0 +1,25 @@
+{
+    "apiVersion": "v1",
+    "data": {
+        "prompt.json": "{\"agent\": \"fraud-coordinator-intake\", \"sha256\": \"2498388873223930a69834e65d7b6fd55dd04afe76f49bdf5cf96f8e1148d0b1\", \"source\": \"langfuse\", \"version\": \"v2\"}",
+        "system.md": "You are a fraud operations assistant. Use the provided tool when it matches the request. Answer in the language of the request."
+    },
+    "kind": "ConfigMap",
+    "metadata": {
+        "annotations": {
+            "ewallet.io/prompt-sha256": "2498388873223930a69834e65d7b6fd55dd04afe76f49bdf5cf96f8e1148d0b1",
+            "ewallet.io/prompt-source": "langfuse",
+            "ewallet.io/prompt-version": "fraud-coordinator-intake/v2",
+            "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"data\":{\"prompt.json\":\"{\\\"agent\\\": \\\"fraud-coordinator-intake\\\", \\\"sha256\\\": \\\"2498388873223930a69834e65d7b6fd55dd04afe76f49bdf5cf96f8e1148d0b1\\\", \\\"source\\\": \\\"langfuse\\\", \\\"version\\\": \\\"v2\\\"}\",\"system.md\":\"You are a fraud operations assistant. Use the provided tool when it matches the request. Answer in the language of the request.\"},\"kind\":\"ConfigMap\",\"metadata\":{\"annotations\":{\"ewallet.io/prompt-sha256\":\"2498388873223930a69834e65d7b6fd55dd04afe76f49bdf5cf96f8e1148d0b1\",\"ewallet.io/prompt-source\":\"langfuse\",\"ewallet.io/prompt-version\":\"fraud-coordinator-intake/v2\"},\"labels\":{\"app.kubernetes.io/part-of\":\"ewallet-agents\",\"ewallet.io/agent\":\"fraud-coordinator-intake\"},\"name\":\"fraud-coordinator-intake-prompt-managed\",\"namespace\":\"ewallet-agents\"}}\n"
+        },
+        "creationTimestamp": "2026-12-13T19:25:35Z",
+        "labels": {
+            "app.kubernetes.io/part-of": "ewallet-agents",
+            "ewallet.io/agent": "fraud-coordinator-intake"
+        },
+        "name": "fraud-coordinator-intake-prompt-managed",
+        "namespace": "ewallet-agents",
+        "resourceVersion": "1797225006908367005",
+        "uid": "7b7a66bb-869d-4405-bfbf-91034af133d7"
+    }
+}

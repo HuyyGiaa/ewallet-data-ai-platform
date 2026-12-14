@@ -1,0 +1,13 @@
+{
+  "verdict": "COMPLETE",
+  "reasons": [],
+  "case": "nl-fraud",
+  "elapsed_seconds": 64.934,
+  "state": "completed",
+  "contract_version": "g3-orchestration/v1",
+  "status": "ok",
+  "workflow": null,
+  "unavailable": [],
+  "request_id": "nl-753dd7ac30da0fe88efe0db3b0b6378b",
+  "fraud_probability": 0.0639895560144887
+}

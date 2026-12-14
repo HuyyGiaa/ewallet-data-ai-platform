@@ -232,7 +232,7 @@ On any failure the script undoes its changes in reverse order and verifies each 
 
 The result is `FAILED_ROLLED_BACK` (exit 1), or `ROLLBACK_UNVERIFIED` (exit 2) if a step could not be
 verified. The CI/CD view of the same release is in
-[CICD_RELEASE_EVIDENCE.md §7](../cicd/CICD_RELEASE_EVIDENCE.md#7-rag-v2-release-on-gke-2026-12-14).
+[CICD_RELEASE_EVIDENCE.md §6](../cicd/CICD_RELEASE_EVIDENCE.md#6-rag-v2-release-on-gke).
 
 ## 9. Verification on GKE, 2026-12-14
 

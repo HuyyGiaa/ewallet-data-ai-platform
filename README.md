@@ -102,13 +102,16 @@ The platform runs on two datasets from the same deterministic generator, with th
   [Architecture](docs/edai2/agents/AGENT_PLATFORM_ARCHITECTURE.md) ·
   [evidence](docs/edai2/agents/AGENT_PLATFORM_EVIDENCE.md).
 - **RAG:** fraud-policy documents are chunked, embedded, published through Feast and retrieved with citations;
-  Airflow runs ingestion and DataHub records lineage. [RAG](docs/edai2/rag/RAG_PIPELINE.md).
+  Airflow runs ingestion and DataHub records lineage; Jenkins releases the MCP server, the DAG and the index.
+  [RAG](docs/edai2/rag/RAG_PIPELINE.md).
 - **Novel idea:** grounded agent intake and exact agent telemetry.
   [Novel ideas](docs/edai2/novel_ideas/NOVEL_IDEAS.md).
 
 ## CI/CD, infrastructure and security
 
-- **CI/CD:** Jenkins on GKE builds images with Cloud Build, scans them with Trivy and deploys by digest.
+- **CI/CD:** four Jenkins jobs on GKE (RAG, Streaming, Agents, Coordinator) release on every push to `main`: each
+  tests only what changed, builds images with Cloud Build, deploys them by digest with its own narrow identity,
+  checks the running system and rolls back on failure. The Coordinator's prompt is released from Langfuse.
   [Architecture](docs/edai2/cicd/CICD_ARCHITECTURE.md) · [operations](docs/edai2/cicd/CICD_OPERATIONS.md) ·
   [evidence](docs/edai2/cicd/CICD_RELEASE_EVIDENCE.md).
 - **External gateway:** an Istio gateway with Gateway API (TLS, Basic Auth, rate limits), private by default and

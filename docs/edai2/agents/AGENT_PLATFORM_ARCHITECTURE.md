@@ -114,14 +114,14 @@ The Coordinator **never calls an MCP tool itself**. It only delegates to Special
 
 Module: [`byo_feature_rag_specialist.py`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py). This is the "fraud investigation / evidence" Specialist.
 
-- **Tools:** it may call exactly three tools, `feature_lookup`, `fraud_scoring` and `knowledge_search` (`APPROVED_TOOLS`, [L80](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L80)). The tool arguments come from the typed request ([`_tool_arguments`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L104)).
-- **Session:** [`FeatureRagMCPClient._run_once`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L258) opens an official MCP Streamable HTTP session to the approved gateway route `/feature-rag/mcp`. It then checks that `tools/list` returns exactly the approved set before calling anything.
+- **Tools:** it may call exactly three tools, `feature_lookup`, `fraud_scoring` and `knowledge_search` (`APPROVED_TOOLS`, [L85](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L85)). The tool arguments come from the typed request ([`_tool_arguments`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L109)).
+- **Session:** [`FeatureRagMCPClient._run_once`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L267) opens an official MCP Streamable HTTP session to the approved gateway route `/feature-rag/mcp`. It then checks that `tools/list` returns exactly the approved set before calling anything.
 - **Validation:** each result is validated against the request:
-  - [`_validated_features`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L135)
-  - [`_validated_score`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L157)
-  - [`_validated_citations`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L185)
-- **Failover:** transient transport failures are retried on a new session, which can land on the other MCP replica. This uses [`with_failover`](../../../ai_platform/llm_agent/mcp_failover.py#L177) inside one overall deadline ([`run`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L236)). The deployed attempt budget is `EWALLET_MCP_MAX_ATTEMPTS=3` ([fleet manifest L48](../../../infra/kubernetes/agent-sandbox/fleet.yaml.tmpl#L48)).
-- **Idempotency and output:** the executor ([L350](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L350)) fingerprints each request so that a retried session returns the same evidence ([`_run_idempotently`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L381)). It emits one Coordinator-compatible terminal artifact.
+  - [`_validated_features`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L140)
+  - [`_validated_score`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L162)
+  - [`_validated_citations`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L190)
+- **Failover:** transient transport failures are retried on a new session, which can land on the other MCP replica. This uses [`with_failover`](../../../ai_platform/llm_agent/mcp_failover.py#L177) inside one overall deadline ([`run`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L245)). The deployed attempt budget is `EWALLET_MCP_MAX_ATTEMPTS=3` ([fleet manifest L48](../../../infra/kubernetes/agent-sandbox/fleet.yaml.tmpl#L48)).
+- **Idempotency and output:** the executor ([L359](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L359)) fingerprints each request so that a retried session returns the same evidence ([`_run_idempotently`](../../../ai_platform/llm_agent/byo_feature_rag_specialist.py#L390)). It emits one Coordinator-compatible terminal artifact.
 
 ## 6. Drift Specialist
 
@@ -249,7 +249,7 @@ Specialists never connect to an MCP server directly. Both call the **MCP Gateway
 The only LLM call in the business path is the Coordinator's **natural-language intake**. It turns a free-text question into a typed request, choosing a tool such as `fraud-evidence` and extracting its arguments. The live release enables it (`naturalLanguageIntake.enabled: true`).
 
 - **Typed requests skip the LLM.** Typed requests (`CALL_AGENT=` / `REQUEST_JSON=`), such as those of the load benchmarks, never reach the LLM.
-- **The Specialists do not call the LLM.** The Drift Specialist has no LLM path at all. The Feature-RAG module can build a planner, but only when `EWALLET_NL_INTAKE_ENABLED=true` ([`planner_from_env`](../../../ai_platform/llm_agent/nl_intake.py#L363-L375)); the SandboxAgent sets it to `false` and receives no LLM credential (fleet manifest [L8](../../../infra/kubernetes/agent-sandbox/fleet.yaml.tmpl#L8), [L47](../../../infra/kubernetes/agent-sandbox/fleet.yaml.tmpl#L47)). Both Specialists execute the typed requests the Coordinator sends.
+- **The Specialists do not call the LLM.** The Drift Specialist has no LLM path at all. The Feature-RAG module can build a planner, but only when `EWALLET_NL_INTAKE_ENABLED=true` ([`planner_from_env`](../../../ai_platform/llm_agent/nl_intake.py#L365-L377)); the SandboxAgent sets it to `false` and receives no LLM credential (fleet manifest [L8](../../../infra/kubernetes/agent-sandbox/fleet.yaml.tmpl#L8), [L47](../../../infra/kubernetes/agent-sandbox/fleet.yaml.tmpl#L47)). Both Specialists execute the typed requests the Coordinator sends.
 - **Where the LLM config comes from.** The LLM settings come from the single global kagent **`ModelConfig` `ewallet-global-llm`**:
   - provider OpenAI-compatible;
   - model `ewallet-fraud-llm`;

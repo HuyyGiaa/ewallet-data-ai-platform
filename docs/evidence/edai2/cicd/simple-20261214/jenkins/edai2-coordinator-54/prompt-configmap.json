@@ -1,0 +1,21 @@
+{
+ "apiVersion": "v1",
+ "kind": "ConfigMap",
+ "metadata": {
+  "name": "fraud-coordinator-intake-prompt-managed",
+  "namespace": "ewallet-agents",
+  "labels": {
+   "app.kubernetes.io/part-of": "ewallet-agents",
+   "ewallet.io/agent": "fraud-coordinator-intake"
+  },
+  "annotations": {
+   "ewallet.io/prompt-version": "fraud-coordinator-intake/v2",
+   "ewallet.io/prompt-sha256": "2498388873223930a69834e65d7b6fd55dd04afe76f49bdf5cf96f8e1148d0b1",
+   "ewallet.io/prompt-source": "langfuse"
+  }
+ },
+ "data": {
+  "system.md": "You are a fraud operations assistant. Use the provided tool when it matches the request. Answer in the language of the request.",
+  "prompt.json": "{\"agent\": \"fraud-coordinator-intake\", \"sha256\": \"2498388873223930a69834e65d7b6fd55dd04afe76f49bdf5cf96f8e1148d0b1\", \"source\": \"langfuse\", \"version\": \"v2\"}"
+ }
+}

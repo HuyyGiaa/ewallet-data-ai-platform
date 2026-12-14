@@ -1,0 +1,16 @@
+Using CPython 3.10.19
+Creating virtual environment at: infra/docker/streaming-sinks/.venv
+Installed 103 packages in 645ms
+.............../var/jenkins_home/workspace/edai2-streaming/infra/docker/streaming-sinks/.venv/lib/python3.10/site-packages/dask/dataframe/dask_expr/_shuffle.py:1406: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  mins = mins.bfill()
+/var/jenkins_home/workspace/edai2-streaming/infra/docker/streaming-sinks/.venv/lib/python3.10/site-packages/dask/dataframe/dask_expr/_shuffle.py:1407: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  maxes = maxes.bfill()
+......./var/jenkins_home/workspace/edai2-streaming/infra/docker/streaming-sinks/.venv/lib/python3.10/site-packages/dask/dataframe/dask_expr/_shuffle.py:1406: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  mins = mins.bfill()
+/var/jenkins_home/workspace/edai2-streaming/infra/docker/streaming-sinks/.venv/lib/python3.10/site-packages/dask/dataframe/dask_expr/_shuffle.py:1407: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  maxes = maxes.bfill()
+....
+----------------------------------------------------------------------
+Ran 26 tests in 13.247s
+
+OK

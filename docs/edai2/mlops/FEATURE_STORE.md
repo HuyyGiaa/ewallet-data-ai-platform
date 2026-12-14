@@ -805,7 +805,7 @@ remains a GKE evidence gap (FS-02).
   than window events, window aggregates of the affected entities are undercounted
   until those events age out of the windows in event time: 24 h for the 24 h
   features, 30 days for the 30-day counts.
-- **Fix.** In [`job.py`](../../../data_platform/streaming/flink/job.py#L70), the
+- **Fix.** In [`job.py`](../../../data_platform/streaming/flink/job.py#L73), the
   bootstrap's timestamp assigner ignores CDC envelopes. The test
   `test_bootstrap_assigner_ignores_cdc_event_time` covers it. The fix is in P1
   commit `65948d82`.

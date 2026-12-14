@@ -1,0 +1,36 @@
+NAME                READY   UP-TO-DATE   AVAILABLE   AGE
+vllm-primary        1/1     1            1           42d
+fraud-coordinator   2/2     2            2           42d
+a2a-gateway         1/1     1            1           42d
+NAME              READY   UP-TO-DATE   AVAILABLE   AGE
+drift-mcp         2/2     2            2           42d
+feature-rag-mcp   2/2     2            2           42d
+NAME                              READY   STATUS    RESTARTS   AGE
+langfuse-clickhouse-0             1/1     Running   0          9h
+langfuse-postgresql-0             1/1     Running   0          9h
+langfuse-redis-7849fb94fd-hrbdc   1/1     Running   0          9h
+langfuse-web-77c99795df-8pmq2     1/1     Running   0          9h
+langfuse-worker-544d79fc5-rvvs5   1/1     Running   0          9h
+NAMESPACE    NAME           STORETYPE            STORE           REFRESH INTERVAL   STATUS         READY   LAST SYNC
+ewallet-ci   langfuse-api   ClusterSecretStore   ewallet-vault   1h                 SecretSynced   True    15m
+langfuse     langfuse       ClusterSecretStore   ewallet-vault   1h                 SecretSynced   True    15m
+NAME                                           READY   STATUS    RESTARTS     AGE
+cdc-connect-56c5bd5c8c-bld8h                   1/1     Running   3 (9h ago)   42h
+cdc-postgres-0                                 1/1     Running   0            42h
+feature-api-5768d9b94c-g8mdq                   1/1     Running   0            42h
+feature-writer-57b64c566b-bdkz2                1/1     Running   0            8h
+fraud-api-7897f5b5cc-79fw5                     1/1     Running   0            42h
+mlflow-df68bccb-rswzr                          1/1     Running   1 (9h ago)   42h
+mlflow-postgresql-0                            1/1     Running   0            42h
+streaming-flink-jobmanager-0                   1/1     Running   0            8h
+streaming-flink-taskmanager-7bbcfd67c9-qzmxc   1/1     Running   0            8h
+streaming-redpanda-0                           1/1     Running   0            42h
+NAME                               READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/datahub-actions    0/0     0            0           43h
+deployment.apps/datahub-frontend   0/0     0            0           43h
+deployment.apps/datahub-gms        0/0     0            0           43h
+
+NAME                                  READY   AGE
+statefulset.apps/datahub-broker       0/0     43h
+statefulset.apps/datahub-mysql        0/0     43h
+statefulset.apps/datahub-opensearch   0/0     43h

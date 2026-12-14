@@ -1,0 +1,143 @@
+Started by an SCM change
+Checking out git https://github.com/HuyyGiaa/ewallet-data-ai-platform.git into /var/jenkins_home/workspace/edai2-streaming@script/75f2c8ce38cd6addb3e3cc509e91da198af5be7d021c47088e4a6090a2bd56d3 to read Jenkinsfile.streaming
+The recommended git tool is: NONE
+No credentials specified
+ > git rev-parse --resolve-git-dir /var/jenkins_home/workspace/edai2-streaming@script/75f2c8ce38cd6addb3e3cc509e91da198af5be7d021c47088e4a6090a2bd56d3/.git # timeout=10
+Fetching changes from the remote Git repository
+ > git config remote.origin.url https://github.com/HuyyGiaa/ewallet-data-ai-platform.git # timeout=10
+Cleaning workspace
+ > git rev-parse --verify HEAD # timeout=10
+Resetting working tree
+ > git reset --hard # timeout=10
+ > git clean -fdx # timeout=10
+Fetching upstream changes from https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+ > git fetch --tags --force --progress -- https://github.com/HuyyGiaa/ewallet-data-ai-platform.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse refs/remotes/origin/main^{commit} # timeout=10
+Checking out Revision 79a7bd55a2c6ddeb6a5908b1425376731864f610 (refs/remotes/origin/main)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 79a7bd55a2c6ddeb6a5908b1425376731864f610 # timeout=10
+Commit message: "docs(streaming): note which Jenkins job releases the Flink job"
+ > git rev-list --no-walk 758cb27f1ef1edde4d11e00c7ae7cf39209f4638 # timeout=10
+ Start of Pipeline
+ node
+Running on  in /var/jenkins_home/workspace/edai2-streaming
+ {
+ stage
+ { (Declarative: Checkout SCM)
+ checkout
+The recommended git tool is: NONE
+No credentials specified
+ > git rev-parse --resolve-git-dir /var/jenkins_home/workspace/edai2-streaming/.git # timeout=10
+Fetching changes from the remote Git repository
+ > git config remote.origin.url https://github.com/HuyyGiaa/ewallet-data-ai-platform.git # timeout=10
+Cleaning workspace
+ > git rev-parse --verify HEAD # timeout=10
+Resetting working tree
+ > git reset --hard # timeout=10
+ > git clean -fdx # timeout=10
+Fetching upstream changes from https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+ > git fetch --tags --force --progress -- https://github.com/HuyyGiaa/ewallet-data-ai-platform.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse refs/remotes/origin/main^{commit} # timeout=10
+Checking out Revision 79a7bd55a2c6ddeb6a5908b1425376731864f610 (refs/remotes/origin/main)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 79a7bd55a2c6ddeb6a5908b1425376731864f610 # timeout=10
+Commit message: "docs(streaming): note which Jenkins job releases the Flink job"
+ }
+ // stage
+ withEnv
+ {
+ withEnv
+ {
+ timeout
+Timeout set to expire in 1 hr 30 min
+ {
+ stage
+ { (Checkout + change detection)
+ sh
+streaming changed since 758cb27f1ef1edde4d11e00c7ae7cf39209f4638: true
+ script
+ {
+ readFile
+ }
+ // script
+ }
+ // stage
+ stage
+ { (Test)
+ sh
+Using CPython 3.11.17
+Creating virtual environment at: infra/docker/flink-benchmark/.venv
+Installed 47 packages in 547ms
+...............
+----------------------------------------------------------------------
+Ran 15 tests in 0.016s
+
+OK
+Using CPython 3.10.19
+Creating virtual environment at: infra/docker/streaming-sinks/.venv
+Installed 103 packages in 645ms
+.............../var/jenkins_home/workspace/edai2-streaming/infra/docker/streaming-sinks/.venv/lib/python3.10/site-packages/dask/dataframe/dask_expr/_shuffle.py:1406: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  mins = mins.bfill()
+/var/jenkins_home/workspace/edai2-streaming/infra/docker/streaming-sinks/.venv/lib/python3.10/site-packages/dask/dataframe/dask_expr/_shuffle.py:1407: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  maxes = maxes.bfill()
+......./var/jenkins_home/workspace/edai2-streaming/infra/docker/streaming-sinks/.venv/lib/python3.10/site-packages/dask/dataframe/dask_expr/_shuffle.py:1406: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  mins = mins.bfill()
+/var/jenkins_home/workspace/edai2-streaming/infra/docker/streaming-sinks/.venv/lib/python3.10/site-packages/dask/dataframe/dask_expr/_shuffle.py:1407: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  maxes = maxes.bfill()
+....
+----------------------------------------------------------------------
+Ran 26 tests in 13.247s
+
+OK
+ }
+ // stage
+ stage
+ { (Cloud Build -> Artifact Registry)
+ sh
+{"builder": "gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36", "git_sha": "79a7bd55a2c6ddeb6a5908b1425376731864f610", "images": {"flink-block-a": {"build_id": "cdaaab36-b568-41d2-8b58-b2cb01f4fd38", "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a@sha256:003af2820aa1e3c96b77fad2f390b03a96577f42cf8ae5fa4bed8a862c00a64d", "dockerfile": "infra/docker/flink-benchmark/Dockerfile", "registry_readback": "VERIFIED", "reused": false, "revision": "79a7bd55a2c6ddeb6a5908b1425376731864f610", "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/79a7bd55a2c6ddeb6a5908b1425376731864f610/flink-block-a.tar.gz#1797222484585953", "source_sha256": "87179956a545224e755f7ad3ede742f78fd3d6fd3daaf7798e86a83b87855dfe", "target": null}, "streaming-sinks": {"build_id": "ba929503-6229-4d8e-b29a-62f590284a5c", "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/streaming-sinks@sha256:96d9ae6a7ecdefb066371d735a40331cbb18e92b658eab14c2f488fb8605c4a7", "dockerfile": "infra/docker/streaming-sinks/Dockerfile", "registry_readback": "VERIFIED", "reused": false, "revision": "79a7bd55a2c6ddeb6a5908b1425376731864f610", "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/79a7bd55a2c6ddeb6a5908b1425376731864f610/streaming-sinks.tar.gz#1797222745992193", "source_sha256": "87179956a545224e755f7ad3ede742f78fd3d6fd3daaf7798e86a83b87855dfe", "target": null}}}
+ }
+ // stage
+ stage
+ { (Deploy + verify, rollback on failure)
+ sh
+identity system:serviceaccount:ewallet-ci:ewallet-cicd-streaming-release
+STREAMING_RELEASE writer sha256:9d912119c70f9822282223d4d34190a273b939b31982d27db3530501deadd37b -> sha256:96d9ae6a7ecdefb066371d735a40331cbb18e92b658eab14c2f488fb8605c4a7
+Waiting for deployment "feature-writer" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "feature-writer" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "feature-writer" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "feature-writer" rollout to finish: 0 of 1 updated replicas are available...
+deployment "feature-writer" successfully rolled out
+STREAMING_RELEASE WRITER_VERIFIED sha256:96d9ae6a7ecdefb066371d735a40331cbb18e92b658eab14c2f488fb8605c4a7
+STREAMING_RELEASE stopped ewallet-feature-state savepoint gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/streaming-state/flink/savepoints/release-79a7bd55a2c6/features/savepoint-48024b-cc01980e7866
+STREAMING_RELEASE stopped ewallet-cdc-landing savepoint gs://ewallet-data-ai-platform-hg26-rehearsal-5gb-data/streaming-state/flink/savepoints/release-79a7bd55a2c6/cdc-landing/savepoint-5cc111-60b1b70274f4
+waiting for statefulset rolling update to complete 0 pods at revision streaming-flink-jobmanager-5b899d67fc...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+Waiting for 1 pods to be ready...
+statefulset rolling update complete 1 pods at revision streaming-flink-jobmanager-5b899d67fc...
+deployment "streaming-flink-taskmanager" successfully rolled out
+STREAMING_RELEASE FLINK_VERIFIED sha256:003af2820aa1e3c96b77fad2f390b03a96577f42cf8ae5fa4bed8a862c00a64d jobs features=afe9dd783f7568323c2d3f33f921ada0 cdc-landing=19d0c0acacffec88caf84a3ebe40c507
+STREAMING_RELEASE RELEASE_VERIFIED 79a7bd55a2c6 writer sha256:96d9ae6a7ecdefb066371d735a40331cbb18e92b658eab14c2f488fb8605c4a7 flink sha256:003af2820aa1e3c96b77fad2f390b03a96577f42cf8ae5fa4bed8a862c00a64d
+ }
+ // stage
+ stage
+ { (Declarative: Post Actions)
+ archiveArtifacts
+Archiving artifacts
+Recording fingerprints
+ }
+ // stage
+ }
+ // timeout
+ }
+ // withEnv
+ }
+ // withEnv
+ }
+ // node
+ End of Pipeline
+Finished: SUCCESS

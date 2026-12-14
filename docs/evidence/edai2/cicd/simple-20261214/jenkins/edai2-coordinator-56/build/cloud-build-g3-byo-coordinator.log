@@ -1,0 +1,830 @@
+starting build "2881af93-ae23-47b5-85e1-81f1cd862553"
+
+FETCHSOURCE
+Fetching storage object: gs://ewallet-data-ai-platform-hg26-cicd-builds/source/62ca54b1004f86aca3952410b470daf27729e094/g3-byo-coordinator.tar.gz#1797226313470808
+BUILD
+Pulling image: gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36
+gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36: Pulling from cloud-builders/docker
+d2aa1518a716: Already exists
+76ff73118202: Already exists
+3c2cba919283: Already exists
+e8044f737d3d: Pulling fs layer
+b1e5e86992f6: Pulling fs layer
+e8044f737d3d: Verifying Checksum
+e8044f737d3d: Download complete
+b1e5e86992f6: Verifying Checksum
+b1e5e86992f6: Download complete
+e8044f737d3d: Pull complete
+b1e5e86992f6: Pull complete
+Digest: sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36
+Status: Downloaded newer image for gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36
+gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36
+#1 [internal] load build definition from Dockerfile
+#1 sha256:fa3fbc0164bef80a24d108008edf62b9fd7504957b8bc9a514ff6d4050e5a077
+#1 transferring dockerfile: 2.14kB done
+#1 DONE 0.0s
+
+#2 [internal] load .dockerignore
+#2 sha256:8da20159f2eec1f772b1fd121969f7629c9b8abe3064e059c92e5d7545365150
+#2 transferring context: 709B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/python:3.12.12-slim-trixie@sha256:f3fa41d74a768c2fce8016b98c191ae8c1bacd8f1152870a3f9f87d350920b7c
+#3 sha256:e51d635a857e1629fe15ede80110327d9f55724e6f618d74f815e6c05fe8dc55
+#3 DONE 0.3s
+
+#11 [internal] load build context
+#11 sha256:52988142cc175a65856fb4672b8f4c4e2245db3d7cb4e42aeb2cee1461a9492a
+#11 DONE 0.0s
+
+#4 [deps 1/6] FROM docker.io/library/python:3.12.12-slim-trixie@sha256:f3fa41d74a768c2fce8016b98c191ae8c1bacd8f1152870a3f9f87d350920b7c
+#4 sha256:fe2b5083098d4eda6a0b886077e65277201dc45537503fc57469e66f7836f47d
+#4 resolve docker.io/library/python:3.12.12-slim-trixie@sha256:f3fa41d74a768c2fce8016b98c191ae8c1bacd8f1152870a3f9f87d350920b7c 0.0s done
+#4 DONE 0.0s
+
+#7 FROM ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff
+#7 sha256:de22f0429ddc72600a3b3652c836b1d973d91dd816a3d0e100d66dccafd75a1c
+#7 resolve ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff
+#7 resolve ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff 2.2s done
+#7 ...
+
+#11 [internal] load build context
+#11 sha256:52988142cc175a65856fb4672b8f4c4e2245db3d7cb4e42aeb2cee1461a9492a
+#11 transferring context: 1.15MB 0.1s done
+#11 DONE 0.1s
+
+#7 FROM ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff
+#7 sha256:de22f0429ddc72600a3b3652c836b1d973d91dd816a3d0e100d66dccafd75a1c
+#7 sha256:2ded3f959e5d71c0de7340c3dba896a4c03ecbc00c24f2720f9a560ec5ec4b1c 1.30kB / 1.30kB done
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 0B / 19.24MB 0.2s
+#7 sha256:c8ca5d962b54eadac791008a11730a7a89f7d2aeec5d4cbb9f4f1d2181b18142 0B / 98B 0.2s
+#7 sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff 2.19kB / 2.19kB done
+#7 sha256:a12ede1e6dc90d3b3e600d0901731e71f0ab0f4d72683ea097b76c19c43cc8df 669B / 669B done
+#7 sha256:c8ca5d962b54eadac791008a11730a7a89f7d2aeec5d4cbb9f4f1d2181b18142 98B / 98B 0.5s done
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 1.05MB / 19.24MB 0.7s
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 2.44MB / 19.24MB 0.9s
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 4.19MB / 19.24MB 1.0s
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 5.24MB / 19.24MB 1.1s
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 7.34MB / 19.24MB 1.2s
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 10.49MB / 19.24MB 1.3s
+#7 ...
+
+#4 [deps 1/6] FROM docker.io/library/python:3.12.12-slim-trixie@sha256:f3fa41d74a768c2fce8016b98c191ae8c1bacd8f1152870a3f9f87d350920b7c
+#4 sha256:fe2b5083098d4eda6a0b886077e65277201dc45537503fc57469e66f7836f47d
+#4 sha256:90b93dccd534efdf46d219fcfa008ddce66480ce0259a99f6e756f629f018030 12.11MB / 12.11MB 0.4s done
+#4 sha256:2d517a4d89f51a6619f3e61d8e80559d6e1529e85e8343bfcdc6ce0536f2195f 248B / 248B 0.1s done
+#4 sha256:f3fa41d74a768c2fce8016b98c191ae8c1bacd8f1152870a3f9f87d350920b7c 10.37kB / 10.37kB done
+#4 sha256:42f1689d6d6b906c7e829f9d9ec38491550344ac9adc01e464ff9a08df1ffb48 1.75kB / 1.75kB done
+#4 sha256:5265ced2e36c835ba9c04ed8be4eea1ec30d9523da97c7797bbc6d9a4b3fcfcb 5.66kB / 5.66kB done
+#4 sha256:206356c42440674ecbdf1070cf70ce8ef7885ac2e5c56f1ecf800b758f6b0419 29.78MB / 29.78MB 0.6s done
+#4 sha256:a546a81ba946fd444a8e2632f1d09e8ce28083a58f8f066327d665d943a6695b 1.29MB / 1.29MB 0.2s done
+#4 extracting sha256:206356c42440674ecbdf1070cf70ce8ef7885ac2e5c56f1ecf800b758f6b0419 1.7s done
+#4 extracting sha256:a546a81ba946fd444a8e2632f1d09e8ce28083a58f8f066327d665d943a6695b 0.2s done
+#4 extracting sha256:90b93dccd534efdf46d219fcfa008ddce66480ce0259a99f6e756f629f018030 0.9s done
+#4 extracting sha256:2d517a4d89f51a6619f3e61d8e80559d6e1529e85e8343bfcdc6ce0536f2195f done
+#4 DONE 3.8s
+
+#7 FROM ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff
+#7 sha256:de22f0429ddc72600a3b3652c836b1d973d91dd816a3d0e100d66dccafd75a1c
+#7 ...
+
+#5 [runtime  2/13] WORKDIR /workspace
+#5 sha256:6a53b08034035c8acce5aa30c08dcc2e975c977347c3a6de117e05cdfb136ec8
+#5 DONE 0.5s
+
+#7 FROM ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff
+#7 sha256:de22f0429ddc72600a3b3652c836b1d973d91dd816a3d0e100d66dccafd75a1c
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 11.53MB / 19.24MB 2.1s
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 12.58MB / 19.24MB 2.7s
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 13.63MB / 19.24MB 3.0s
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 14.68MB / 19.24MB 3.3s
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 15.73MB / 19.24MB 4.0s
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 16.78MB / 19.24MB 4.1s
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 17.83MB / 19.24MB 4.8s
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 18.87MB / 19.24MB 5.0s
+#7 extracting sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057
+#7 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 19.24MB / 19.24MB 5.0s done
+#7 extracting sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 1.3s done
+#7 extracting sha256:c8ca5d962b54eadac791008a11730a7a89f7d2aeec5d4cbb9f4f1d2181b18142 done
+#7 DONE 6.6s
+
+#6 [runtime  3/13] RUN apt-get update  && apt-get -y --no-install-recommends upgrade  && rm -rf /var/lib/apt/lists/*  && groupadd --system --gid 10001 app  && useradd --system --uid 10001 --gid app --no-create-home app
+#6 sha256:7bfd9b112aa5c1f2b86e4fc9f2e0e21fd4abf7b035ae4c659bb94d018104522d
+#6 0.376 Get:1 http://deb.debian.org/debian trixie InRelease [140 kB]
+#6 0.396 Get:2 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]
+#6 0.397 Get:3 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]
+#6 0.428 Get:4 http://deb.debian.org/debian trixie/main amd64 Packages [9679 kB]
+#6 0.536 Get:5 http://deb.debian.org/debian trixie-updates/main amd64 Packages [1108 B]
+#6 0.540 Get:6 http://deb.debian.org/debian-security trixie-security/main amd64 Packages [329 kB]
+#6 2.041 Fetched 10.2 MB in 2s (6099 kB/s)
+#6 2.041 Reading package lists...
+#6 2.990 Reading package lists...
+#6 4.335 Building dependency tree...
+#6 4.617 Reading state information...
+#6 4.705 Calculating upgrade...
+#6 ...
+
+#8 [deps 2/6] COPY --from=ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff /uv /usr/local/bin/uv
+#8 sha256:0a6b95b68482f2e3394c07cb7d81cf6635189254323d23a5f180f6983d5aa878
+#8 DONE 0.2s
+
+#9 [deps 3/6] WORKDIR /opt/coordinator-project
+#9 sha256:b5678eafb12610f72352c487af4adb9858666c0b088569d4c752478dcf598b4b
+#9 DONE 0.0s
+
+#10 [deps 4/6] RUN apt-get update  && apt-get install -y --no-install-recommends git ca-certificates  && rm -rf /var/lib/apt/lists/*
+#10 sha256:31d577e06da9f2e156eb155b611b003948d07f8ba5452d5d7bbee951caeeaac8
+#10 0.511 Get:1 http://deb.debian.org/debian trixie InRelease [140 kB]
+#10 0.537 Get:2 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]
+#10 0.538 Get:3 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]
+#10 0.599 Get:4 http://deb.debian.org/debian trixie/main amd64 Packages [9679 kB]
+#10 0.750 Get:5 http://deb.debian.org/debian trixie-updates/main amd64 Packages [1108 B]
+#10 0.751 Get:6 http://deb.debian.org/debian-security trixie-security/main amd64 Packages [329 kB]
+#10 2.589 Fetched 10.2 MB in 2s (4900 kB/s)
+#10 2.589 Reading package lists...
+#10 3.955 Reading package lists...
+#10 5.266 Building dependency tree...
+#10 ...
+
+#6 [runtime  3/13] RUN apt-get update  && apt-get -y --no-install-recommends upgrade  && rm -rf /var/lib/apt/lists/*  && groupadd --system --gid 10001 app  && useradd --system --uid 10001 --gid app --no-create-home app
+#6 sha256:7bfd9b112aa5c1f2b86e4fc9f2e0e21fd4abf7b035ae4c659bb94d018104522d
+#6 5.429 The following packages will be upgraded:
+#6 5.429   apt base-files bash bsdutils ca-certificates dpkg gzip libapt-pkg7.0
+#6 5.429   libaudit-common libaudit1 libblkid1 libc-bin libc6 libcap2 liblastlog2-2
+#6 5.430   liblzma5 libmount1 libpcre2-8-0 libsmartcols1 libsqlite3-0 libssl3t64
+#6 5.430   libsystemd0 libudev1 libuuid1 libzstd1 login login.defs mount openssl
+#6 5.450   openssl-provider-legacy passwd perl-base sed tzdata util-linux zlib1g
+#6 5.497 36 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+#6 5.497 Need to get 22.3 MB of archives.
+#6 5.497 After this operation, 314 kB of additional disk space will be used.
+#6 5.497 Get:1 http://deb.debian.org/debian-security trixie-security/main amd64 libc6 amd64 2.41-12+deb13u6 [2853 kB]
+#6 5.534 Get:2 http://deb.debian.org/debian trixie/main amd64 base-files amd64 13.8+deb13u8 [88.3 kB]
+#6 5.536 Get:3 http://deb.debian.org/debian trixie/main amd64 bash amd64 5.2.37-2+b10 [1501 kB]
+#6 5.553 Get:4 http://deb.debian.org/debian trixie/main amd64 bsdutils amd64 1:2.41.5-0+deb13u1 [110 kB]
+#6 5.556 Get:5 http://deb.debian.org/debian trixie/main amd64 liblzma5 amd64 5.8.1-1+deb13u2 [310 kB]
+#6 5.560 Get:6 http://deb.debian.org/debian-security trixie-security/main amd64 openssl-provider-legacy amd64 3.5.10-1~deb13u1 [326 kB]
+#6 5.564 Get:7 http://deb.debian.org/debian-security trixie-security/main amd64 libzstd1 amd64 1.5.7+dfsg-1+deb13u1 [304 kB]
+#6 5.568 Get:8 http://deb.debian.org/debian trixie/main amd64 zlib1g amd64 1:1.3.dfsg+really1.3.1-1+deb13u1 [88.7 kB]
+#6 5.570 Get:9 http://deb.debian.org/debian-security trixie-security/main amd64 libssl3t64 amd64 3.5.10-1~deb13u1 [2472 kB]
+#6 5.591 Get:10 http://deb.debian.org/debian trixie/main amd64 libcap2 amd64 1:2.75-10+deb13u1+b3 [29.0 kB]
+#6 5.592 Get:11 http://deb.debian.org/debian trixie/main amd64 libsystemd0 amd64 257.13-1~deb13u1 [455 kB]
+#6 5.597 Get:12 http://deb.debian.org/debian trixie/main amd64 libudev1 amd64 257.13-1~deb13u1 [152 kB]
+#6 5.599 Get:13 http://deb.debian.org/debian trixie/main amd64 libapt-pkg7.0 amd64 3.0.4 [1114 kB]
+#6 5.613 Get:14 http://deb.debian.org/debian trixie/main amd64 dpkg amd64 1.22.22 [1537 kB]
+#6 5.632 Get:15 http://deb.debian.org/debian trixie/main amd64 gzip amd64 1.13-1+deb13u1 [139 kB]
+#6 5.635 Get:16 http://deb.debian.org/debian trixie/main amd64 perl-base amd64 5.40.1-6+deb13u1 [1666 kB]
+#6 5.656 Get:17 http://deb.debian.org/debian trixie/main amd64 sed amd64 4.9-2+deb13u1 [331 kB]
+#6 5.661 Get:18 http://deb.debian.org/debian trixie/main amd64 liblastlog2-2 amd64 2.41.5-0+deb13u1 [28.8 kB]
+#6 5.662 Get:19 http://deb.debian.org/debian trixie/main amd64 libuuid1 amd64 2.41.5-0+deb13u1 [37.8 kB]
+#6 5.663 Get:20 http://deb.debian.org/debian trixie/main amd64 libblkid1 amd64 2.41.5-0+deb13u1 [172 kB]
+#6 5.666 Get:21 http://deb.debian.org/debian trixie/main amd64 libmount1 amd64 2.41.5-0+deb13u1 [210 kB]
+#6 5.669 Get:22 http://deb.debian.org/debian trixie/main amd64 libsmartcols1 amd64 2.41.5-0+deb13u1 [143 kB]
+#6 5.671 Get:23 http://deb.debian.org/debian trixie/main amd64 util-linux amd64 2.41.5-0+deb13u1 [1242 kB]
+#6 5.687 Get:24 http://deb.debian.org/debian trixie/main amd64 mount amd64 2.41.5-0+deb13u1 [163 kB]
+#6 5.690 Get:25 http://deb.debian.org/debian trixie/main amd64 libsqlite3-0 amd64 3.46.1-7+deb13u2 [915 kB]
+#6 5.705 Get:26 http://deb.debian.org/debian trixie/main amd64 apt amd64 3.0.4 [1453 kB]
+#6 5.725 Get:27 http://deb.debian.org/debian-security trixie-security/main amd64 libc-bin amd64 2.41-12+deb13u6 [640 kB]
+#6 5.731 Get:28 http://deb.debian.org/debian trixie/main amd64 libaudit-common all 1:4.0.2-2+deb13u1 [12.8 kB]
+#6 5.732 Get:29 http://deb.debian.org/debian trixie/main amd64 libaudit1 amd64 1:4.0.2-2+deb13u1 [57.7 kB]
+#6 5.734 Get:30 http://deb.debian.org/debian trixie/main amd64 login amd64 1:4.16.0-2+really2.41.5-0+deb13u1 [115 kB]
+#6 5.736 Get:31 http://deb.debian.org/debian-security trixie-security/main amd64 login.defs all 1:4.17.4-2+deb13u1 [186 kB]
+#6 5.738 Get:32 http://deb.debian.org/debian-security trixie-security/main amd64 passwd amd64 1:4.17.4-2+deb13u1 [1228 kB]
+#6 5.749 Get:33 http://deb.debian.org/debian trixie/main amd64 libpcre2-8-0 amd64 10.46-1~deb13u3 [299 kB]
+#6 5.754 Get:34 http://deb.debian.org/debian trixie/main amd64 tzdata all 2026f-0+deb13u1 [268 kB]
+#6 5.757 Get:35 http://deb.debian.org/debian-security trixie-security/main amd64 openssl amd64 3.5.10-1~deb13u1 [1524 kB]
+#6 5.772 Get:36 http://deb.debian.org/debian trixie/main amd64 ca-certificates all 20250419+deb13u1 [161 kB]
+#6 6.039 debconf: unable to initialize frontend: Dialog
+#6 6.040 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#6 6.040 debconf: falling back to frontend: Readline
+#6 6.041 debconf: unable to initialize frontend: Readline
+#6 6.042 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/x86_64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8, <STDIN> line 36.)
+#6 6.042 debconf: falling back to frontend: Teletype
+#6 6.051 debconf: unable to initialize frontend: Teletype
+#6 6.052 debconf: (This frontend requires a controlling tty.)
+#6 6.052 debconf: falling back to frontend: Noninteractive
+#6 8.723 Preconfiguring packages ...
+#6 9.820 Fetched 22.3 MB in 0s (69.9 MB/s)
+#6 9.868 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5645 files and directories currently installed.)
+#6 9.897 Preparing to unpack .../libc6_2.41-12+deb13u6_amd64.deb ...
+#6 10.05 debconf: unable to initialize frontend: Dialog
+#6 10.05 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#6 10.05 debconf: falling back to frontend: Readline
+#6 10.06 debconf: unable to initialize frontend: Readline
+#6 10.06 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/x86_64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8.)
+#6 10.06 debconf: falling back to frontend: Teletype
+#6 10.07 debconf: unable to initialize frontend: Teletype
+#6 10.07 debconf: (This frontend requires a controlling tty.)
+#6 10.07 debconf: falling back to frontend: Noninteractive
+#6 10.16 Unpacking libc6:amd64 (2.41-12+deb13u6) over (2.41-12+deb13u1) ...
+#6 10.93 Setting up libc6:amd64 (2.41-12+deb13u6) ...
+#6 11.09 debconf: unable to initialize frontend: Dialog
+#6 11.09 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#6 11.09 debconf: falling back to frontend: Readline
+#6 11.09 debconf: unable to initialize frontend: Readline
+#6 11.09 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/x86_64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8.)
+#6 11.09 debconf: falling back to frontend: Teletype
+#6 11.10 debconf: unable to initialize frontend: Teletype
+#6 11.10 debconf: (This frontend requires a controlling tty.)
+#6 11.10 debconf: falling back to frontend: Noninteractive
+#6 11.21 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5645 files and directories currently installed.)
+#6 11.24 Preparing to unpack .../base-files_13.8+deb13u8_amd64.deb ...
+#6 11.28 Unpacking base-files (13.8+deb13u8) over (13.8+deb13u3) ...
+#6 11.38 Setting up base-files (13.8+deb13u8) ...
+#6 11.38 Installing new version of config file /etc/debian_version ...
+#6 11.52 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5654 files and directories currently installed.)
+#6 11.53 Preparing to unpack .../bash_5.2.37-2+b10_amd64.deb ...
+#6 11.54 update-alternatives: warning: alternative /usr/share/man/man7/bash-builtins.7.gz (part of link group builtins.7.gz) doesn't exist; removing from list of alternatives
+#6 11.55 update-alternatives: warning: /etc/alternatives/builtins.7.gz is dangling; it will be updated with best choice
+#6 11.55 Unpacking bash (5.2.37-2+b10) over (5.2.37-2+b7) ...
+#6 11.77 Setting up bash (5.2.37-2+b10) ...
+#6 11.80 update-alternatives: error: alternative path /usr/share/man/man7/bash-builtins.7.gz doesn't exist
+#6 11.85 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5654 files and directories currently installed.)
+#6 11.85 Preparing to unpack .../bsdutils_1%3a2.41.5-0+deb13u1_amd64.deb ...
+#6 11.86 Unpacking bsdutils (1:2.41.5-0+deb13u1) over (1:2.41-5) ...
+#6 11.94 Setting up bsdutils (1:2.41.5-0+deb13u1) ...
+#6 11.99 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5654 files and directories currently installed.)
+#6 12.00 Preparing to unpack .../liblzma5_5.8.1-1+deb13u2_amd64.deb ...
+#6 12.01 Unpacking liblzma5:amd64 (5.8.1-1+deb13u2) over (5.8.1-1) ...
+#6 12.09 Setting up liblzma5:amd64 (5.8.1-1+deb13u2) ...
+#6 12.14 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5654 files and directories currently installed.)
+#6 12.19 Preparing to unpack .../openssl-provider-legacy_3.5.10-1~deb13u1_amd64.deb ...
+#6 12.20 Unpacking openssl-provider-legacy (3.5.10-1~deb13u1) over (3.5.4-1~deb13u2) ...
+#6 12.26 Setting up openssl-provider-legacy (3.5.10-1~deb13u1) ...
+#6 12.31 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5654 files and directories currently installed.)
+#6 12.33 Preparing to unpack .../libzstd1_1.5.7+dfsg-1+deb13u1_amd64.deb ...
+#6 12.34 Unpacking libzstd1:amd64 (1.5.7+dfsg-1+deb13u1) over (1.5.7+dfsg-1) ...
+#6 12.44 Setting up libzstd1:amd64 (1.5.7+dfsg-1+deb13u1) ...
+#6 12.50 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5654 files and directories currently installed.)
+#6 12.52 Preparing to unpack .../zlib1g_1%3a1.3.dfsg+really1.3.1-1+deb13u1_amd64.deb ...
+#6 12.52 Unpacking zlib1g:amd64 (1:1.3.dfsg+really1.3.1-1+deb13u1) over (1:1.3.dfsg+really1.3.1-1+b1) ...
+#6 12.58 Setting up zlib1g:amd64 (1:1.3.dfsg+really1.3.1-1+deb13u1) ...
+#6 12.64 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5653 files and directories currently installed.)
+#6 12.65 Preparing to unpack .../libssl3t64_3.5.10-1~deb13u1_amd64.deb ...
+#6 12.66 Unpacking libssl3t64:amd64 (3.5.10-1~deb13u1) over (3.5.4-1~deb13u2) ...
+#6 12.99 Setting up libssl3t64:amd64 (3.5.10-1~deb13u1) ...
+#6 13.04 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5653 files and directories currently installed.)
+#6 13.07 Preparing to unpack .../libcap2_1%3a2.75-10+deb13u1+b3_amd64.deb ...
+#6 13.08 Unpacking libcap2:amd64 (1:2.75-10+deb13u1+b3) over (1:2.75-10+b3) ...
+#6 13.14 Setting up libcap2:amd64 (1:2.75-10+deb13u1+b3) ...
+#6 13.19 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5653 files and directories currently installed.)
+#6 13.22 Preparing to unpack .../libsystemd0_257.13-1~deb13u1_amd64.deb ...
+#6 13.23 Unpacking libsystemd0:amd64 (257.13-1~deb13u1) over (257.9-1~deb13u1) ...
+#6 13.35 Setting up libsystemd0:amd64 (257.13-1~deb13u1) ...
+#6 13.40 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5653 files and directories currently installed.)
+#6 13.44 Preparing to unpack .../libudev1_257.13-1~deb13u1_amd64.deb ...
+#6 13.45 Unpacking libudev1:amd64 (257.13-1~deb13u1) over (257.9-1~deb13u1) ...
+#6 13.52 Setting up libudev1:amd64 (257.13-1~deb13u1) ...
+#6 13.58 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5653 files and directories currently installed.)
+#6 13.61 Preparing to unpack .../libapt-pkg7.0_3.0.4_amd64.deb ...
+#6 13.62 Unpacking libapt-pkg7.0:amd64 (3.0.4) over (3.0.3) ...
+#6 13.80 Setting up libapt-pkg7.0:amd64 (3.0.4) ...
+#6 13.86 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5653 files and directories currently installed.)
+#6 13.89 Preparing to unpack .../dpkg_1.22.22_amd64.deb ...
+#6 13.90 Unpacking dpkg (1.22.22) over (1.22.21) ...
+#6 14.12 Setting up dpkg (1.22.22) ...
+#6 14.41 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5653 files and directories currently installed.)
+#6 14.42 Preparing to unpack .../gzip_1.13-1+deb13u1_amd64.deb ...
+#6 14.47 Unpacking gzip (1.13-1+deb13u1) over (1.13-1) ...
+#6 14.54 Setting up gzip (1.13-1+deb13u1) ...
+#6 14.62 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5653 files and directories currently installed.)
+#6 14.63 Preparing to unpack .../perl-base_5.40.1-6+deb13u1_amd64.deb ...
+#6 14.64 Unpacking perl-base (5.40.1-6+deb13u1) over (5.40.1-6) ...
+#6 16.23 Setting up perl-base (5.40.1-6+deb13u1) ...
+#6 16.28 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5654 files and directories currently installed.)
+#6 16.29 Preparing to unpack .../sed_4.9-2+deb13u1_amd64.deb ...
+#6 16.30 Unpacking sed (4.9-2+deb13u1) over (4.9-2) ...
+#6 16.38 Setting up sed (4.9-2+deb13u1) ...
+#6 16.43 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5654 files and directories currently installed.)
+#6 16.44 Preparing to unpack .../liblastlog2-2_2.41.5-0+deb13u1_amd64.deb ...
+#6 16.45 Unpacking liblastlog2-2:amd64 (2.41.5-0+deb13u1) over (2.41-5) ...
+#6 16.50 Setting up liblastlog2-2:amd64 (2.41.5-0+deb13u1) ...
+#6 16.56 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5654 files and directories currently installed.)
+#6 16.57 Preparing to unpack .../libuuid1_2.41.5-0+deb13u1_amd64.deb ...
+#6 16.58 Unpacking libuuid1:amd64 (2.41.5-0+deb13u1) over (2.41-5) ...
+#6 16.64 Setting up libuuid1:amd64 (2.41.5-0+deb13u1) ...
+#6 16.69 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5654 files and directories currently installed.)
+#6 16.70 Preparing to unpack .../libblkid1_2.41.5-0+deb13u1_amd64.deb ...
+#6 16.71 Unpacking libblkid1:amd64 (2.41.5-0+deb13u1) over (2.41-5) ...
+#6 16.78 Setting up libblkid1:amd64 (2.41.5-0+deb13u1) ...
+#6 16.83 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5654 files and directories currently installed.)
+#6 16.84 Preparing to unpack .../libmount1_2.41.5-0+deb13u1_amd64.deb ...
+#6 16.86 Unpacking libmount1:amd64 (2.41.5-0+deb13u1) over (2.41-5) ...
+#6 16.93 Setting up libmount1:amd64 (2.41.5-0+deb13u1) ...
+#6 16.99 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5654 files and directories currently installed.)
+#6 16.99 Preparing to unpack .../libsmartcols1_2.41.5-0+deb13u1_amd64.deb ...
+#6 17.01 Unpacking libsmartcols1:amd64 (2.41.5-0+deb13u1) over (2.41-5) ...
+#6 17.07 Setting up libsmartcols1:amd64 (2.41.5-0+deb13u1) ...
+#6 17.13 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5654 files and directories currently installed.)
+#6 17.14 Preparing to unpack .../util-linux_2.41.5-0+deb13u1_amd64.deb ...
+#6 17.17 Unpacking util-linux (2.41.5-0+deb13u1) over (2.41-5) ...
+#6 17.62 Setting up util-linux (2.41.5-0+deb13u1) ...
+#6 17.65 update-alternatives: warning: forcing reinstallation of alternative /bin/more because link group pager is broken
+#6 17.65 update-alternatives: warning: skip creation of /usr/share/man/man1/pager.1.gz because associated file /usr/share/man/man1/more.1.gz (of link group pager) doesn't exist
+#6 17.89 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5659 files and directories currently installed.)
+#6 17.91 Preparing to unpack .../mount_2.41.5-0+deb13u1_amd64.deb ...
+#6 17.92 Unpacking mount (2.41.5-0+deb13u1) over (2.41-5) ...
+#6 18.02 Preparing to unpack .../libsqlite3-0_3.46.1-7+deb13u2_amd64.deb ...
+#6 18.03 Unpacking libsqlite3-0:amd64 (3.46.1-7+deb13u2) over (3.46.1-7) ...
+#6 18.17 Setting up libsqlite3-0:amd64 (3.46.1-7+deb13u2) ...
+#6 18.24 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5659 files and directories currently installed.)
+#6 18.26 Preparing to unpack .../archives/apt_3.0.4_amd64.deb ...
+#6 18.32 Unpacking apt (3.0.4) over (3.0.3) ...
+#6 18.53 Setting up apt (3.0.4) ...
+#6 19.10 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5659 files and directories currently installed.)
+#6 19.12 Preparing to unpack .../libc-bin_2.41-12+deb13u6_amd64.deb ...
+#6 19.13 Unpacking libc-bin (2.41-12+deb13u6) over (2.41-12+deb13u1) ...
+#6 19.31 Setting up libc-bin (2.41-12+deb13u6) ...
+#6 19.40 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5659 files and directories currently installed.)
+#6 19.41 Preparing to unpack .../libaudit-common_1%3a4.0.2-2+deb13u1_all.deb ...
+#6 19.42 Unpacking libaudit-common (1:4.0.2-2+deb13u1) over (1:4.0.2-2) ...
+#6 19.48 Setting up libaudit-common (1:4.0.2-2+deb13u1) ...
+#6 19.55 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5659 files and directories currently installed.)
+#6 19.56 Preparing to unpack .../libaudit1_1%3a4.0.2-2+deb13u1_amd64.deb ...
+#6 19.58 Unpacking libaudit1:amd64 (1:4.0.2-2+deb13u1) over (1:4.0.2-2+b2) ...
+#6 19.66 Setting up libaudit1:amd64 (1:4.0.2-2+deb13u1) ...
+#6 19.72 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5658 files and directories currently installed.)
+#6 19.74 Preparing to unpack .../login_1%3a4.16.0-2+really2.41.5-0+deb13u1_amd64.deb ...
+#6 19.78 Unpacking login (1:4.16.0-2+really2.41.5-0+deb13u1) over (1:4.16.0-2+really2.41-5) ...
+#6 19.89 Preparing to unpack .../login.defs_1%3a4.17.4-2+deb13u1_all.deb ...
+#6 19.91 Unpacking login.defs (1:4.17.4-2+deb13u1) over (1:4.17.4-2) ...
+#6 19.98 Setting up login.defs (1:4.17.4-2+deb13u1) ...
+#6 20.04 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5660 files and directories currently installed.)
+#6 20.06 Preparing to unpack .../passwd_1%3a4.17.4-2+deb13u1_amd64.deb ...
+#6 20.09 Unpacking passwd (1:4.17.4-2+deb13u1) over (1:4.17.4-2) ...
+#6 20.29 Setting up passwd (1:4.17.4-2+deb13u1) ...
+#6 20.38 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5660 files and directories currently installed.)
+#6 20.38 Preparing to unpack .../libpcre2-8-0_10.46-1~deb13u3_amd64.deb ...
+#6 20.39 Unpacking libpcre2-8-0:amd64 (10.46-1~deb13u3) over (10.46-1~deb13u1) ...
+#6 20.48 Setting up libpcre2-8-0:amd64 (10.46-1~deb13u3) ...
+#6 20.54 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5660 files and directories currently installed.)
+#6 20.56 Preparing to unpack .../tzdata_2026f-0+deb13u1_all.deb ...
+#6 20.57 Unpacking tzdata (2026f-0+deb13u1) over (2025b-4+deb13u1) ...
+#6 ...
+
+#10 [deps 4/6] RUN apt-get update  && apt-get install -y --no-install-recommends git ca-certificates  && rm -rf /var/lib/apt/lists/*
+#10 sha256:31d577e06da9f2e156eb155b611b003948d07f8ba5452d5d7bbee951caeeaac8
+#10 5.266 Building dependency tree...
+#10 5.576 Reading state information...
+#10 5.902 The following additional packages will be installed:
+#10 5.902   git-man libbrotli1 libcom-err2 libcurl3t64-gnutls liberror-perl libexpat1
+#10 5.902   libgdbm-compat4t64 libgnutls30t64 libgssapi-krb5-2 libidn2-0 libk5crypto3
+#10 5.903   libkeyutils1 libkrb5-3 libkrb5support0 libldap2 libnghttp2-14 libnghttp3-9
+#10 5.903   libngtcp2-16 libngtcp2-crypto-gnutls8 libp11-kit0 libperl5.40 libpsl5t64
+#10 5.904   librtmp1 libsasl2-2 libsasl2-modules-db libssh2-1t64 libtasn1-6
+#10 5.904   libunistring5 perl perl-base perl-modules-5.40
+#10 5.907 Suggested packages:
+#10 5.907   gettext-base git-doc git-email git-gui gitk gitweb git-cvs git-mediawiki
+#10 5.907   git-svn gnutls-bin krb5-doc krb5-user sensible-utils perl-doc
+#10 5.907   libterm-readline-gnu-perl | libterm-readline-perl-perl make
+#10 5.907   libtap-harness-archive-perl
+#10 5.907 Recommended packages:
+#10 5.907   patch less ssh-client krb5-locales libldap-common publicsuffix
+#10 5.907   libsasl2-modules
+#10 6.258 The following NEW packages will be installed:
+#10 6.259   git git-man libbrotli1 libcom-err2 libcurl3t64-gnutls liberror-perl
+#10 6.259   libexpat1 libgdbm-compat4t64 libgnutls30t64 libgssapi-krb5-2 libidn2-0
+#10 6.260   libk5crypto3 libkeyutils1 libkrb5-3 libkrb5support0 libldap2 libnghttp2-14
+#10 6.260   libnghttp3-9 libngtcp2-16 libngtcp2-crypto-gnutls8 libp11-kit0 libperl5.40
+#10 6.261   libpsl5t64 librtmp1 libsasl2-2 libsasl2-modules-db libssh2-1t64 libtasn1-6
+#10 6.262   libunistring5 perl perl-modules-5.40
+#10 6.263 The following packages will be upgraded:
+#10 6.265   ca-certificates perl-base
+#10 6.300 2 upgraded, 31 newly installed, 0 to remove and 34 not upgraded.
+#10 6.300 Need to get 25.5 MB of archives.
+#10 6.300 After this operation, 119 MB of additional disk space will be used.
+#10 6.300 Get:1 http://deb.debian.org/debian trixie/main amd64 perl-base amd64 5.40.1-6+deb13u1 [1666 kB]
+#10 6.326 Get:2 http://deb.debian.org/debian trixie/main amd64 libexpat1 amd64 2.9.0-1~deb13u1 [126 kB]
+#10 6.329 Get:3 http://deb.debian.org/debian trixie/main amd64 ca-certificates all 20250419+deb13u1 [161 kB]
+#10 6.332 Get:4 http://deb.debian.org/debian trixie/main amd64 perl-modules-5.40 all 5.40.1-6+deb13u1 [3014 kB]
+#10 6.385 Get:5 http://deb.debian.org/debian trixie/main amd64 libgdbm-compat4t64 amd64 1.24-2 [50.3 kB]
+#10 6.387 Get:6 http://deb.debian.org/debian trixie/main amd64 libperl5.40 amd64 5.40.1-6+deb13u1 [4326 kB]
+#10 6.447 Get:7 http://deb.debian.org/debian trixie/main amd64 perl amd64 5.40.1-6+deb13u1 [268 kB]
+#10 6.451 Get:8 http://deb.debian.org/debian trixie/main amd64 libbrotli1 amd64 1.1.0-2+deb13u1 [304 kB]
+#10 6.455 Get:9 http://deb.debian.org/debian trixie/main amd64 libunistring5 amd64 1.3-2 [477 kB]
+#10 6.463 Get:10 http://deb.debian.org/debian trixie/main amd64 libidn2-0 amd64 2.3.8-2 [109 kB]
+#10 6.465 Get:11 http://deb.debian.org/debian trixie/main amd64 libp11-kit0 amd64 0.25.5-3 [425 kB]
+#10 6.471 Get:12 http://deb.debian.org/debian trixie/main amd64 libtasn1-6 amd64 4.20.0-2+deb13u1 [50.1 kB]
+#10 6.473 Get:13 http://deb.debian.org/debian trixie/main amd64 libgnutls30t64 amd64 3.8.9-3+deb13u4 [1469 kB]
+#10 6.493 Get:14 http://deb.debian.org/debian-security trixie-security/main amd64 libkrb5support0 amd64 1.21.3-5+deb13u2 [34.0 kB]
+#10 6.494 Get:15 http://deb.debian.org/debian trixie/main amd64 libcom-err2 amd64 1.47.2-3+b12 [25.0 kB]
+#10 6.495 Get:16 http://deb.debian.org/debian-security trixie-security/main amd64 libk5crypto3 amd64 1.21.3-5+deb13u2 [82.0 kB]
+#10 6.497 Get:17 http://deb.debian.org/debian trixie/main amd64 libkeyutils1 amd64 1.6.3-6 [9456 B]
+#10 6.498 Get:18 http://deb.debian.org/debian-security trixie-security/main amd64 libkrb5-3 amd64 1.21.3-5+deb13u2 [328 kB]
+#10 6.502 Get:19 http://deb.debian.org/debian-security trixie-security/main amd64 libgssapi-krb5-2 amd64 1.21.3-5+deb13u2 [139 kB]
+#10 6.505 Get:20 http://deb.debian.org/debian trixie/main amd64 libsasl2-modules-db amd64 2.1.28+dfsg1-9 [19.8 kB]
+#10 6.506 Get:21 http://deb.debian.org/debian trixie/main amd64 libsasl2-2 amd64 2.1.28+dfsg1-9 [57.5 kB]
+#10 6.508 Get:22 http://deb.debian.org/debian trixie/main amd64 libldap2 amd64 2.6.10+dfsg-1 [194 kB]
+#10 6.511 Get:23 http://deb.debian.org/debian trixie/main amd64 libnghttp2-14 amd64 1.64.0-1.1+deb13u2 [75.4 kB]
+#10 6.513 Get:24 http://deb.debian.org/debian trixie/main amd64 libnghttp3-9 amd64 1.8.0-1 [67.7 kB]
+#10 6.515 Get:25 http://deb.debian.org/debian trixie/main amd64 libngtcp2-16 amd64 1.11.0-1+deb13u1 [132 kB]
+#10 6.517 Get:26 http://deb.debian.org/debian trixie/main amd64 libngtcp2-crypto-gnutls8 amd64 1.11.0-1+deb13u1 [29.5 kB]
+#10 6.518 Get:27 http://deb.debian.org/debian trixie/main amd64 libpsl5t64 amd64 0.21.2-1.1+b1 [57.2 kB]
+#10 6.520 Get:28 http://deb.debian.org/debian trixie/main amd64 librtmp1 amd64 2.4+20151223.gitfa8646d.1-2+b5 [58.8 kB]
+#10 6.522 Get:29 http://deb.debian.org/debian trixie/main amd64 libssh2-1t64 amd64 1.11.1-1+deb13u2 [245 kB]
+#10 6.525 Get:30 http://deb.debian.org/debian trixie/main amd64 libcurl3t64-gnutls amd64 8.14.1-2+deb13u7 [385 kB]
+#10 6.530 Get:31 http://deb.debian.org/debian trixie/main amd64 liberror-perl all 0.17030-1 [26.9 kB]
+#10 6.532 Get:32 http://deb.debian.org/debian trixie/main amd64 git-man all 1:2.47.3-0+deb13u1 [2205 kB]
+#10 6.563 Get:33 http://deb.debian.org/debian trixie/main amd64 git amd64 1:2.47.3-0+deb13u1 [8862 kB]
+#10 6.896 debconf: unable to initialize frontend: Dialog
+#10 6.896 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#10 6.896 debconf: falling back to frontend: Readline
+#10 6.899 debconf: unable to initialize frontend: Readline
+#10 6.900 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/x86_64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8, <STDIN> line 33.)
+#10 6.900 debconf: falling back to frontend: Teletype
+#10 6.912 debconf: unable to initialize frontend: Teletype
+#10 6.912 debconf: (This frontend requires a controlling tty.)
+#10 6.912 debconf: falling back to frontend: Noninteractive
+#10 9.401 Preconfiguring packages ...
+#10 10.36 Fetched 25.5 MB in 0s (66.1 MB/s)
+#10 10.39 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5645 files and directories currently installed.)
+#10 10.40 Preparing to unpack .../perl-base_5.40.1-6+deb13u1_amd64.deb ...
+#10 10.41 Unpacking perl-base (5.40.1-6+deb13u1) over (5.40.1-6) ...
+#10 12.19 Setting up perl-base (5.40.1-6+deb13u1) ...
+#10 12.24 Selecting previously unselected package libexpat1:amd64.
+#10 12.24 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 5646 files and directories currently installed.)
+#10 12.25 Preparing to unpack .../00-libexpat1_2.9.0-1~deb13u1_amd64.deb ...
+#10 12.26 Unpacking libexpat1:amd64 (2.9.0-1~deb13u1) ...
+#10 12.32 Preparing to unpack .../01-ca-certificates_20250419+deb13u1_all.deb ...
+#10 12.33 Unpacking ca-certificates (20250419+deb13u1) over (20250419) ...
+#10 12.76 Selecting previously unselected package perl-modules-5.40.
+#10 12.76 Preparing to unpack .../02-perl-modules-5.40_5.40.1-6+deb13u1_all.deb ...
+#10 12.77 Unpacking perl-modules-5.40 (5.40.1-6+deb13u1) ...
+#10 13.40 Selecting previously unselected package libgdbm-compat4t64:amd64.
+#10 13.40 Preparing to unpack .../03-libgdbm-compat4t64_1.24-2_amd64.deb ...
+#10 13.41 Unpacking libgdbm-compat4t64:amd64 (1.24-2) ...
+#10 13.45 Selecting previously unselected package libperl5.40:amd64.
+#10 13.46 Preparing to unpack .../04-libperl5.40_5.40.1-6+deb13u1_amd64.deb ...
+#10 13.46 Unpacking libperl5.40:amd64 (5.40.1-6+deb13u1) ...
+#10 14.19 Selecting previously unselected package perl.
+#10 14.20 Preparing to unpack .../05-perl_5.40.1-6+deb13u1_amd64.deb ...
+#10 14.21 Unpacking perl (5.40.1-6+deb13u1) ...
+#10 14.28 Selecting previously unselected package libbrotli1:amd64.
+#10 14.28 Preparing to unpack .../06-libbrotli1_1.1.0-2+deb13u1_amd64.deb ...
+#10 14.28 Unpacking libbrotli1:amd64 (1.1.0-2+deb13u1) ...
+#10 14.39 Selecting previously unselected package libunistring5:amd64.
+#10 14.39 Preparing to unpack .../07-libunistring5_1.3-2_amd64.deb ...
+#10 14.40 Unpacking libunistring5:amd64 (1.3-2) ...
+#10 14.52 Selecting previously unselected package libidn2-0:amd64.
+#10 14.52 Preparing to unpack .../08-libidn2-0_2.3.8-2_amd64.deb ...
+#10 14.53 Unpacking libidn2-0:amd64 (2.3.8-2) ...
+#10 14.59 Selecting previously unselected package libp11-kit0:amd64.
+#10 14.60 Preparing to unpack .../09-libp11-kit0_0.25.5-3_amd64.deb ...
+#10 14.61 Unpacking libp11-kit0:amd64 (0.25.5-3) ...
+#10 14.73 Selecting previously unselected package libtasn1-6:amd64.
+#10 14.73 Preparing to unpack .../10-libtasn1-6_4.20.0-2+deb13u1_amd64.deb ...
+#10 14.74 Unpacking libtasn1-6:amd64 (4.20.0-2+deb13u1) ...
+#10 14.80 Selecting previously unselected package libgnutls30t64:amd64.
+#10 14.80 Preparing to unpack .../11-libgnutls30t64_3.8.9-3+deb13u4_amd64.deb ...
+#10 14.81 Unpacking libgnutls30t64:amd64 (3.8.9-3+deb13u4) ...
+#10 14.94 Selecting previously unselected package libkrb5support0:amd64.
+#10 14.95 Preparing to unpack .../12-libkrb5support0_1.21.3-5+deb13u2_amd64.deb ...
+#10 14.95 Unpacking libkrb5support0:amd64 (1.21.3-5+deb13u2) ...
+#10 15.00 Selecting previously unselected package libcom-err2:amd64.
+#10 15.01 Preparing to unpack .../13-libcom-err2_1.47.2-3+b12_amd64.deb ...
+#10 15.01 Unpacking libcom-err2:amd64 (1.47.2-3+b12) ...
+#10 15.06 Selecting previously unselected package libk5crypto3:amd64.
+#10 15.06 Preparing to unpack .../14-libk5crypto3_1.21.3-5+deb13u2_amd64.deb ...
+#10 15.06 Unpacking libk5crypto3:amd64 (1.21.3-5+deb13u2) ...
+#10 15.12 Selecting previously unselected package libkeyutils1:amd64.
+#10 15.12 Preparing to unpack .../15-libkeyutils1_1.6.3-6_amd64.deb ...
+#10 15.12 Unpacking libkeyutils1:amd64 (1.6.3-6) ...
+#10 15.17 Selecting previously unselected package libkrb5-3:amd64.
+#10 15.17 Preparing to unpack .../16-libkrb5-3_1.21.3-5+deb13u2_amd64.deb ...
+#10 15.17 Unpacking libkrb5-3:amd64 (1.21.3-5+deb13u2) ...
+#10 15.26 Selecting previously unselected package libgssapi-krb5-2:amd64.
+#10 15.26 Preparing to unpack .../17-libgssapi-krb5-2_1.21.3-5+deb13u2_amd64.deb ...
+#10 15.27 Unpacking libgssapi-krb5-2:amd64 (1.21.3-5+deb13u2) ...
+#10 15.32 Selecting previously unselected package libsasl2-modules-db:amd64.
+#10 15.33 Preparing to unpack .../18-libsasl2-modules-db_2.1.28+dfsg1-9_amd64.deb ...
+#10 15.33 Unpacking libsasl2-modules-db:amd64 (2.1.28+dfsg1-9) ...
+#10 15.38 Selecting previously unselected package libsasl2-2:amd64.
+#10 15.38 Preparing to unpack .../19-libsasl2-2_2.1.28+dfsg1-9_amd64.deb ...
+#10 15.39 Unpacking libsasl2-2:amd64 (2.1.28+dfsg1-9) ...
+#10 15.43 Selecting previously unselected package libldap2:amd64.
+#10 15.44 Preparing to unpack .../20-libldap2_2.6.10+dfsg-1_amd64.deb ...
+#10 15.44 Unpacking libldap2:amd64 (2.6.10+dfsg-1) ...
+#10 15.51 Selecting previously unselected package libnghttp2-14:amd64.
+#10 15.51 Preparing to unpack .../21-libnghttp2-14_1.64.0-1.1+deb13u2_amd64.deb ...
+#10 15.52 Unpacking libnghttp2-14:amd64 (1.64.0-1.1+deb13u2) ...
+#10 15.56 Selecting previously unselected package libnghttp3-9:amd64.
+#10 15.57 Preparing to unpack .../22-libnghttp3-9_1.8.0-1_amd64.deb ...
+#10 15.57 Unpacking libnghttp3-9:amd64 (1.8.0-1) ...
+#10 15.63 Selecting previously unselected package libngtcp2-16:amd64.
+#10 15.63 Preparing to unpack .../23-libngtcp2-16_1.11.0-1+deb13u1_amd64.deb ...
+#10 15.64 Unpacking libngtcp2-16:amd64 (1.11.0-1+deb13u1) ...
+#10 15.69 Selecting previously unselected package libngtcp2-crypto-gnutls8:amd64.
+#10 15.69 Preparing to unpack .../24-libngtcp2-crypto-gnutls8_1.11.0-1+deb13u1_amd64.deb ...
+#10 15.69 Unpacking libngtcp2-crypto-gnutls8:amd64 (1.11.0-1+deb13u1) ...
+#10 15.74 Selecting previously unselected package libpsl5t64:amd64.
+#10 15.74 Preparing to unpack .../25-libpsl5t64_0.21.2-1.1+b1_amd64.deb ...
+#10 15.75 Unpacking libpsl5t64:amd64 (0.21.2-1.1+b1) ...
+#10 15.79 Selecting previously unselected package librtmp1:amd64.
+#10 15.79 Preparing to unpack .../26-librtmp1_2.4+20151223.gitfa8646d.1-2+b5_amd64.deb ...
+#10 15.80 Unpacking librtmp1:amd64 (2.4+20151223.gitfa8646d.1-2+b5) ...
+#10 15.85 Selecting previously unselected package libssh2-1t64:amd64.
+#10 15.86 Preparing to unpack .../27-libssh2-1t64_1.11.1-1+deb13u2_amd64.deb ...
+#10 15.86 Unpacking libssh2-1t64:amd64 (1.11.1-1+deb13u2) ...
+#10 15.92 Selecting previously unselected package libcurl3t64-gnutls:amd64.
+#10 15.93 Preparing to unpack .../28-libcurl3t64-gnutls_8.14.1-2+deb13u7_amd64.deb ...
+#10 15.93 Unpacking libcurl3t64-gnutls:amd64 (8.14.1-2+deb13u7) ...
+#10 16.00 Selecting previously unselected package liberror-perl.
+#10 16.00 Preparing to unpack .../29-liberror-perl_0.17030-1_all.deb ...
+#10 16.01 Unpacking liberror-perl (0.17030-1) ...
+#10 16.05 Selecting previously unselected package git-man.
+#10 16.05 Preparing to unpack .../30-git-man_1%3a2.47.3-0+deb13u1_all.deb ...
+#10 16.05 Unpacking git-man (1:2.47.3-0+deb13u1) ...
+#10 16.17 Selecting previously unselected package git.
+#10 16.18 Preparing to unpack .../31-git_1%3a2.47.3-0+deb13u1_amd64.deb ...
+#10 16.19 Unpacking git (1:2.47.3-0+deb13u1) ...
+#10 ...
+
+#6 [runtime  3/13] RUN apt-get update  && apt-get -y --no-install-recommends upgrade  && rm -rf /var/lib/apt/lists/*  && groupadd --system --gid 10001 app  && useradd --system --uid 10001 --gid app --no-create-home app
+#6 sha256:7bfd9b112aa5c1f2b86e4fc9f2e0e21fd4abf7b035ae4c659bb94d018104522d
+#6 21.62 Preparing to unpack .../openssl_3.5.10-1~deb13u1_amd64.deb ...
+#6 21.63 Unpacking openssl (3.5.10-1~deb13u1) over (3.5.4-1~deb13u2) ...
+#6 21.81 Preparing to unpack .../ca-certificates_20250419+deb13u1_all.deb ...
+#6 21.82 Unpacking ca-certificates (20250419+deb13u1) over (20250419) ...
+#6 22.18 Setting up tzdata (2026f-0+deb13u1) ...
+#6 22.32 debconf: unable to initialize frontend: Dialog
+#6 22.32 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#6 22.32 debconf: falling back to frontend: Readline
+#6 22.32 debconf: unable to initialize frontend: Readline
+#6 22.32 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/x86_64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8.)
+#6 22.32 debconf: falling back to frontend: Teletype
+#6 22.33 debconf: unable to initialize frontend: Teletype
+#6 22.33 debconf: (This frontend requires a controlling tty.)
+#6 22.33 debconf: falling back to frontend: Noninteractive
+#6 22.42 
+#6 22.42 Current default time zone: 'Etc/UTC'
+#6 22.42 Local time is now:      Mon Dec 14 05:33:01 UTC 2026.
+#6 22.43 Universal Time is now:  Mon Dec 14 05:33:01 UTC 2026.
+#6 22.43 Run 'dpkg-reconfigure tzdata' if you wish to change it.
+#6 22.43 
+#6 22.46 Setting up mount (2.41.5-0+deb13u1) ...
+#6 22.47 Setting up openssl (3.5.10-1~deb13u1) ...
+#6 22.48 Setting up login (1:4.16.0-2+really2.41.5-0+deb13u1) ...
+#6 22.51 Setting up ca-certificates (20250419+deb13u1) ...
+#6 22.67 debconf: unable to initialize frontend: Dialog
+#6 22.67 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#6 22.67 debconf: falling back to frontend: Readline
+#6 22.67 debconf: unable to initialize frontend: Readline
+#6 22.67 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/x86_64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8.)
+#6 22.67 debconf: falling back to frontend: Teletype
+#6 22.68 debconf: unable to initialize frontend: Teletype
+#6 22.68 debconf: (This frontend requires a controlling tty.)
+#6 22.68 debconf: falling back to frontend: Noninteractive
+#6 26.31 Updating certificates in /etc/ssl/certs...
+#6 27.84 rehash: warning: skipping ca-certificates.crt, it does not contain exactly one certificate or CRL
+#6 27.84 0 added, 2 removed; done.
+#6 27.91 Processing triggers for libc-bin (2.41-12+deb13u6) ...
+#6 27.93 Processing triggers for debianutils (5.23.2) ...
+#6 28.01 Processing triggers for ca-certificates (20250419+deb13u1) ...
+#6 28.02 Updating certificates in /etc/ssl/certs...
+#6 29.10 0 added, 0 removed; done.
+#6 29.10 Running hooks in /etc/ca-certificates/update.d...
+#6 29.10 done.
+#6 29.19 useradd warning: app's uid 10001 is greater than SYS_UID_MAX 999
+#6 DONE 29.7s
+
+#10 [deps 4/6] RUN apt-get update  && apt-get install -y --no-install-recommends git ca-certificates  && rm -rf /var/lib/apt/lists/*
+#10 sha256:31d577e06da9f2e156eb155b611b003948d07f8ba5452d5d7bbee951caeeaac8
+#10 17.11 Setting up libexpat1:amd64 (2.9.0-1~deb13u1) ...
+#10 17.12 Setting up libkeyutils1:amd64 (1.6.3-6) ...
+#10 17.13 Setting up libgdbm-compat4t64:amd64 (1.24-2) ...
+#10 17.14 Setting up libbrotli1:amd64 (1.1.0-2+deb13u1) ...
+#10 17.15 Setting up libnghttp2-14:amd64 (1.64.0-1.1+deb13u2) ...
+#10 17.16 Setting up libcom-err2:amd64 (1.47.2-3+b12) ...
+#10 17.17 Setting up libkrb5support0:amd64 (1.21.3-5+deb13u2) ...
+#10 17.18 Setting up libsasl2-modules-db:amd64 (2.1.28+dfsg1-9) ...
+#10 17.19 Setting up ca-certificates (20250419+deb13u1) ...
+#10 17.35 debconf: unable to initialize frontend: Dialog
+#10 17.35 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#10 17.35 debconf: falling back to frontend: Readline
+#10 17.37 debconf: unable to initialize frontend: Readline
+#10 17.37 debconf: (This frontend requires a controlling tty.)
+#10 17.37 debconf: falling back to frontend: Teletype
+#10 17.38 debconf: unable to initialize frontend: Teletype
+#10 17.38 debconf: (This frontend requires a controlling tty.)
+#10 17.38 debconf: falling back to frontend: Noninteractive
+#10 21.19 Updating certificates in /etc/ssl/certs...
+#10 22.85 rehash: warning: skipping ca-certificates.crt, it does not contain exactly one certificate or CRL
+#10 22.85 0 added, 2 removed; done.
+#10 22.89 Setting up libp11-kit0:amd64 (0.25.5-3) ...
+#10 22.90 Setting up libunistring5:amd64 (1.3-2) ...
+#10 22.91 Setting up libk5crypto3:amd64 (1.21.3-5+deb13u2) ...
+#10 22.92 Setting up libsasl2-2:amd64 (2.1.28+dfsg1-9) ...
+#10 22.93 Setting up libnghttp3-9:amd64 (1.8.0-1) ...
+#10 22.94 Setting up perl-modules-5.40 (5.40.1-6+deb13u1) ...
+#10 22.95 Setting up libtasn1-6:amd64 (4.20.0-2+deb13u1) ...
+#10 22.96 Setting up git-man (1:2.47.3-0+deb13u1) ...
+#10 22.97 Setting up libngtcp2-16:amd64 (1.11.0-1+deb13u1) ...
+#10 22.98 Setting up libkrb5-3:amd64 (1.21.3-5+deb13u2) ...
+#10 22.99 Setting up libssh2-1t64:amd64 (1.11.1-1+deb13u2) ...
+#10 23.00 Setting up libldap2:amd64 (2.6.10+dfsg-1) ...
+#10 23.01 Setting up libidn2-0:amd64 (2.3.8-2) ...
+#10 23.02 Setting up libperl5.40:amd64 (5.40.1-6+deb13u1) ...
+#10 23.03 Setting up perl (5.40.1-6+deb13u1) ...
+#10 23.05 Setting up libgssapi-krb5-2:amd64 (1.21.3-5+deb13u2) ...
+#10 23.06 Setting up libgnutls30t64:amd64 (3.8.9-3+deb13u4) ...
+#10 23.06 Setting up libpsl5t64:amd64 (0.21.2-1.1+b1) ...
+#10 23.07 Setting up liberror-perl (0.17030-1) ...
+#10 23.08 Setting up librtmp1:amd64 (2.4+20151223.gitfa8646d.1-2+b5) ...
+#10 23.09 Setting up libngtcp2-crypto-gnutls8:amd64 (1.11.0-1+deb13u1) ...
+#10 23.10 Setting up libcurl3t64-gnutls:amd64 (8.14.1-2+deb13u7) ...
+#10 23.11 Setting up git (1:2.47.3-0+deb13u1) ...
+#10 23.13 Processing triggers for libc-bin (2.41-12+deb13u1) ...
+#10 23.16 Processing triggers for ca-certificates (20250419+deb13u1) ...
+#10 23.17 Updating certificates in /etc/ssl/certs...
+#10 24.31 0 added, 0 removed; done.
+#10 24.31 Running hooks in /etc/ca-certificates/update.d...
+#10 24.31 done.
+#10 DONE 24.7s
+
+#12 [deps 5/6] COPY infra/docker/g3-byo-coordinator/pyproject.toml infra/docker/g3-byo-coordinator/uv.lock ./
+#12 sha256:13d97e118bf5f6123b3aabde65d6320a1bd757e1c0b5a615c2a5c5d0d67d73e9
+#12 DONE 0.1s
+
+#13 [deps 6/6] RUN uv sync --locked --no-dev --no-install-project --no-cache       --python /usr/local/bin/python3.12
+#13 sha256:a7da806b7a99c6584120fd03d3ae52b4075ac72c9980d57e746e2a1a8d96a803
+#13 0.681 Using CPython 3.12.12 interpreter at: /usr/local/bin/python3.12
+#13 0.681 Creating virtual environment at: /opt/venv
+#13 0.689 Resolved 83 packages in 1ms
+#13 0.730    Updating https://github.com/kagent-dev/kagent.git (8878c39ac64421cb665c8e62ecc6411dd12f2fc2)
+#13 0.928 Downloading cryptography (4.5MiB)
+#13 0.929 Downloading openai (1.1MiB)
+#13 0.931 Downloading grpcio (7.0MiB)
+#13 0.933 Downloading pydantic-core (2.1MiB)
+#13 1.857  Downloaded pydantic-core
+#13 2.018  Downloaded openai
+#13 2.066  Downloaded cryptography
+#13 2.101  Downloaded grpcio
+#13 5.484     Updated https://github.com/kagent-dev/kagent.git (8878c39ac64421cb665c8e62ecc6411dd12f2fc2)
+#13 5.485    Building kagent-core @ git+https://github.com/kagent-dev/kagent.git@8878c39ac64421cb665c8e62ecc6411dd12f2fc2#subdirectory=python/packages/kagent-core
+#13 6.578       Built kagent-core @ git+https://github.com/kagent-dev/kagent.git@8878c39ac64421cb665c8e62ecc6411dd12f2fc2#subdirectory=python/packages/kagent-core
+#13 6.584 Prepared 73 packages in 5.89s
+#13 7.038 Installed 73 packages in 454ms
+#13 7.039  + a2a-sdk==0.3.26
+#13 7.039  + annotated-doc==0.0.5
+#13 7.039  + annotated-types==0.8.0
+#13 7.039  + anyio==4.16.0
+#13 7.039  + asgiref==3.13.0
+#13 7.039  + attrs==26.1.0
+#13 7.039  + certifi==2026.10.23
+#13 7.039  + cffi==2.1.1
+#13 7.040  + charset-normalizer==3.5.2
+#13 7.040  + click==8.5.0
+#13 7.040  + cryptography==50.0.2
+#13 7.040  + distro==1.9.0
+#13 7.040  + fastapi==0.141.1
+#13 7.040  + google-api-core==2.34.0
+#13 7.040  + google-auth==2.62.0
+#13 7.040  + googleapis-common-protos==1.76.0
+#13 7.040  + grpcio==1.85.1
+#13 7.040  + h11==0.16.0
+#13 7.041  + httpcore==1.0.9
+#13 7.041  + httpcore2==2.16.0
+#13 7.041  + httpx==0.28.1
+#13 7.041  + httpx-sse==0.4.3
+#13 7.041  + httpx2==2.16.0
+#13 7.041  + idna==3.20
+#13 7.041  + importlib-metadata==8.7.1
+#13 7.041  + jiter==0.18.0
+#13 7.041  + jsonschema==4.26.0
+#13 7.042  + jsonschema-specifications==2025.9.1
+#13 7.042  + kagent-core==0.1.0 (from git+https://github.com/kagent-dev/kagent.git@8878c39ac64421cb665c8e62ecc6411dd12f2fc2#subdirectory=python/packages/kagent-core)
+#13 7.042  + mcp==2.3.0
+#13 7.042  + mcp-types==2.3.0
+#13 7.042  + openai==2.21.0
+#13 7.042  + opentelemetry-api==1.38.0
+#13 7.042  + opentelemetry-exporter-otlp-proto-common==1.38.0
+#13 7.042  + opentelemetry-exporter-otlp-proto-grpc==1.38.0
+#13 7.043  + opentelemetry-exporter-otlp-proto-http==1.38.0
+#13 7.043  + opentelemetry-instrumentation==0.59b0
+#13 7.043  + opentelemetry-instrumentation-anthropic==0.52.6
+#13 7.043  + opentelemetry-instrumentation-asgi==0.59b0
+#13 7.043  + opentelemetry-instrumentation-fastapi==0.59b0
+#13 7.043  + opentelemetry-instrumentation-google-generativeai==0.52.6
+#13 7.043  + opentelemetry-instrumentation-httpx==0.59b0
+#13 7.043  + opentelemetry-instrumentation-openai==0.52.6
+#13 7.043  + opentelemetry-proto==1.38.0
+#13 7.046  + opentelemetry-sdk==1.38.0
+#13 7.046  + opentelemetry-semantic-conventions==0.59b0
+#13 7.046  + opentelemetry-semantic-conventions-ai==0.4.16
+#13 7.046  + opentelemetry-util-http==0.59b0
+#13 7.046  + packaging==26.3
+#13 7.046  + proto-plus==1.29.0
+#13 7.046  + protobuf==6.33.6
+#13 7.046  + pyasn1==0.6.5
+#13 7.046  + pyasn1-modules==0.4.2
+#13 7.046  + pycparser==3.12
+#13 7.046  + pydantic==2.14.1
+#13 7.046  + pydantic-core==2.50.1
+#13 7.046  + pyjwt==2.15.1
+#13 7.046  + python-multipart==0.0.33
+#13 7.046  + redis==8.1.0
+#13 7.046  + referencing==0.37.0
+#13 7.046  + requests==2.34.2
+#13 7.046  + rpds-py==2026.9.1
+#13 7.046  + sniffio==1.3.1
+#13 7.046  + sse-starlette==3.6.0
+#13 7.046  + starlette==1.10.0
+#13 7.046  + tqdm==4.70.1
+#13 7.046  + truststore==0.10.5
+#13 7.046  + typing-extensions==4.16.0
+#13 7.046  + typing-inspection==0.4.4
+#13 7.046  + urllib3==2.8.0
+#13 7.046  + uvicorn==0.38.0
+#13 7.046  + wrapt==1.17.3
+#13 7.046  + zipp==4.1.2
+#13 DONE 7.3s
+
+#14 [runtime  4/13] COPY --from=deps /opt/venv /opt/venv
+#14 sha256:1203f1439e2d7fab4521758a9f8131c27e211609488e3e5048df4f1509f778b3
+#14 DONE 0.7s
+
+#15 [runtime  5/13] COPY ai_platform/__init__.py ai_platform/__init__.py
+#15 sha256:37a29997f08d561e4c6b6af57aba5491cf508396f7f6dd5d8ca9f65128edeeb8
+#15 DONE 0.0s
+
+#16 [runtime  6/13] COPY ai_platform/inference ai_platform/inference
+#16 sha256:2dfae7df5fa6bfdca91ee37c0cffd864dccb5920c1ddeaaf197e4bb27511184b
+#16 DONE 0.0s
+
+#17 [runtime  7/13] COPY ai_platform/llm_agent ai_platform/llm_agent
+#17 sha256:f794159c54b63722999b5df67caf875dce728e4a11b255562b5907a33a98a05b
+#17 DONE 0.0s
+
+#18 [runtime  8/13] COPY ai_platform/features/__init__.py ai_platform/features/__init__.py
+#18 sha256:6979233d1a45971f2eaab04703e723da4301a946e559db31987da85f4b9b2bb6
+#18 DONE 0.0s
+
+#19 [runtime  9/13] COPY ai_platform/features/feast/__init__.py ai_platform/features/feast/__init__.py
+#19 sha256:5632e297cb298744074550a1feb624639bee4dd1395e785b4440366fc42323cb
+#19 DONE 0.0s
+
+#20 [runtime 10/13] COPY ai_platform/features/feast/schema.py ai_platform/features/feast/schema.py
+#20 sha256:3525940b09420d416d1087b0df10406b761eaf170f6afefda0cdfb1fa20b4e4e
+#20 DONE 0.0s
+
+#21 [runtime 11/13] COPY ai_platform/ml/__init__.py ai_platform/ml/__init__.py
+#21 sha256:a762f18585b50b3b9e320ccf55039257f961a243abb5acb2e035b529a98155de
+#21 DONE 0.0s
+
+#22 [runtime 12/13] COPY ai_platform/ml/training ai_platform/ml/training
+#22 sha256:95dff9275048a723f313e0880ff740c8bd9c16323845382c621f02f8dce970e9
+#22 DONE 0.0s
+
+#23 [runtime 13/13] RUN python -m compileall -q ai_platform
+#23 sha256:729ff0063cd6e14bced9e4d935807f2c6ce2696b8a739dda38c4157661ca7e8f
+#23 DONE 0.9s
+
+#24 exporting to image
+#24 sha256:e8c613e07b0b7ff33893b694f7759a10d42e180f2b4dc349fb57dc6b71dcab00
+#24 exporting layers
+#24 exporting layers 1.3s done
+#24 writing image sha256:bcba14ff9e8475b8b553f67c405047dccae8cf517a41848ef9e709857aa74429 done
+#24 naming to asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator:62ca54b1004f86aca3952410b470daf27729e094 done
+#24 DONE 1.4s
+PUSH
+Pushing asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator:62ca54b1004f86aca3952410b470daf27729e094
+The push refers to repository [asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator]
+17f8f1994aa4: Preparing
+d8a2afc974d8: Preparing
+fe2ef44b0a3c: Preparing
+e45ac66eb4ff: Preparing
+260fa5773800: Preparing
+4a9b3bf153b1: Preparing
+54397cda8934: Preparing
+44abadfd1cb4: Preparing
+960f1b51d43a: Preparing
+7458b99155dc: Preparing
+9d2a93b6f6ec: Preparing
+5cfdabf02eb5: Preparing
+a78468ad3279: Preparing
+c2a9fa0f49e5: Preparing
+38d85a17b111: Preparing
+a257f20c716c: Preparing
+9d2a93b6f6ec: Waiting
+5cfdabf02eb5: Waiting
+a78468ad3279: Waiting
+c2a9fa0f49e5: Waiting
+38d85a17b111: Waiting
+a257f20c716c: Waiting
+44abadfd1cb4: Pushed
+960f1b51d43a: Pushed
+54397cda8934: Pushed
+fe2ef44b0a3c: Pushed
+260fa5773800: Pushed
+d8a2afc974d8: Pushed
+e45ac66eb4ff: Pushed
+4a9b3bf153b1: Pushed
+a78468ad3279: Layer already exists
+38d85a17b111: Layer already exists
+c2a9fa0f49e5: Layer already exists
+17f8f1994aa4: Pushed
+a257f20c716c: Layer already exists
+5cfdabf02eb5: Pushed
+9d2a93b6f6ec: Pushed
+7458b99155dc: Pushed
+62ca54b1004f86aca3952410b470daf27729e094: digest: sha256:196780606ec35d234065e7d3f682f043fe72b09e6ea9d6002dba4efcd3fbf93a size: 3666
+DONE

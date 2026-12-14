@@ -1,0 +1,118 @@
+Started by an SCM change
+Checking out git https://github.com/HuyyGiaa/ewallet-data-ai-platform.git into /var/jenkins_home/workspace/edai2-agents@script/75f2c8ce38cd6addb3e3cc509e91da198af5be7d021c47088e4a6090a2bd56d3 to read Jenkinsfile.agents
+The recommended git tool is: NONE
+No credentials specified
+Cloning the remote Git repository
+Cloning repository https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git init /var/jenkins_home/workspace/edai2-agents@script/75f2c8ce38cd6addb3e3cc509e91da198af5be7d021c47088e4a6090a2bd56d3 # timeout=10
+Fetching upstream changes from https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+ > git fetch --tags --force --progress -- https://github.com/HuyyGiaa/ewallet-data-ai-platform.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git config remote.origin.url https://github.com/HuyyGiaa/ewallet-data-ai-platform.git # timeout=10
+ > git config --add remote.origin.fetch +refs/heads/*:refs/remotes/origin/* # timeout=10
+Avoid second fetch
+ > git rev-parse refs/remotes/origin/main^{commit} # timeout=10
+Checking out Revision 090e502720b4dc59e55647ab4f3ff68a32a949bc (refs/remotes/origin/main)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 090e502720b4dc59e55647ab4f3ff68a32a949bc # timeout=10
+Commit message: "docs(edai1): rewrite batch processing report on the 100 GB campaign ab-20261213065156"
+First time build. Skipping changelog.
+ Start of Pipeline
+ node
+Still waiting to schedule task
+Waiting for next available executor
+Running on  in /var/jenkins_home/workspace/edai2-agents
+ {
+ stage
+ { (Declarative: Checkout SCM)
+ checkout
+The recommended git tool is: NONE
+No credentials specified
+Cloning the remote Git repository
+Cloning repository https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git init /var/jenkins_home/workspace/edai2-agents # timeout=10
+Fetching upstream changes from https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+ > git fetch --tags --force --progress -- https://github.com/HuyyGiaa/ewallet-data-ai-platform.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git config remote.origin.url https://github.com/HuyyGiaa/ewallet-data-ai-platform.git # timeout=10
+ > git config --add remote.origin.fetch +refs/heads/*:refs/remotes/origin/* # timeout=10
+Avoid second fetch
+ > git rev-parse refs/remotes/origin/main^{commit} # timeout=10
+Checking out Revision 090e502720b4dc59e55647ab4f3ff68a32a949bc (refs/remotes/origin/main)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 090e502720b4dc59e55647ab4f3ff68a32a949bc # timeout=10
+Commit message: "docs(edai1): rewrite batch processing report on the 100 GB campaign ab-20261213065156"
+ }
+ // stage
+ withEnv
+ {
+ withEnv
+ {
+ timeout
+Timeout set to expire in 1 hr 30 min
+ {
+ stage
+ { (Checkout + change detection)
+ sh
+agents changed since <none>: true
+ script
+ {
+ readFile
+ }
+ // script
+ }
+ // stage
+ stage
+ { (Test)
+ sh
+Using CPython 3.12.12
+Creating virtual environment at: infra/docker/llm-agent-tooling/.venv
+Installed 107 packages in 314ms
+.......................................... [ 67%]
+....................                                         [100%]
+62 passed, 114 subtests passed in 10.88s
+Using CPython 3.12.12
+Creating virtual environment at: infra/docker/g3-byo-coordinator/.venv
+Installed 79 packages in 111ms
+.................                                      [100%]
+17 passed, 18 subtests passed in 6.23s
+ }
+ // stage
+ stage
+ { (Cloud Build -> Artifact Registry)
+ sh
+{"builder": "gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36", "git_sha": "090e502720b4dc59e55647ab4f3ff68a32a949bc", "images": {"g3-byo-coordinator": {"build_id": "b40cad20-c910-4d9d-b2a5-7557dbba4660", "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator@sha256:6d8feb31d28fa6a9fe53a7f8e3b2e845c43df92fc919cd85ff8a865d844ac4f8", "dockerfile": "infra/docker/g3-byo-coordinator/Dockerfile", "registry_readback": "VERIFIED", "reused": false, "revision": "090e502720b4dc59e55647ab4f3ff68a32a949bc", "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/090e502720b4dc59e55647ab4f3ff68a32a949bc/g3-byo-coordinator.tar.gz#1797188496694018", "source_sha256": "2c9117095d18a0b617475be8ea1b906fc4da7ea09453c4792eab27475f83a8f0", "target": null}, "mcp-tools": {"build_id": "9d3a6a42-42c9-422f-aded-a9cb85d80b56", "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/mcp-tools@sha256:303614a56536528b96ac799ba87d1f3f825b3a96948230881ecb3f83319115be", "dockerfile": "infra/docker/llm-agent-tooling/Dockerfile", "registry_readback": "VERIFIED", "reused": false, "revision": "090e502720b4dc59e55647ab4f3ff68a32a949bc", "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/090e502720b4dc59e55647ab4f3ff68a32a949bc/mcp-tools.tar.gz#1797188327055944", "source_sha256": "2c9117095d18a0b617475be8ea1b906fc4da7ea09453c4792eab27475f83a8f0", "target": "mcp-server"}}}
+ }
+ // stage
+ stage
+ { (Deploy + verify, rollback on failure)
+ sh
+identity system:serviceaccount:ewallet-ci:ewallet-cicd-agents-release
+AGENTS_RELEASE previous: llm-agent-mcp revision 33; feature-rag-specialist sha256:29867794f67f103ed434110a6ad220347384a1f3f5cc8c3b77f1a4d9c4988b77; drift-specialist sha256:29867794f67f103ed434110a6ad220347384a1f3f5cc8c3b77f1a4d9c4988b77
+AGENTS_RELEASE ROLLBACK_FAILED helm (see helm-rollback.txt)
+AGENTS_RELEASE FAIL: MCP helm upgrade failed (see helm-upgrade.txt); ROLLBACK_FAILED: operator action needed
+ }
+ // stage
+ stage
+ { (Declarative: Post Actions)
+ junit
+Recording test results
+[Checks API] No suitable checks publisher found.
+ archiveArtifacts
+Archiving artifacts
+Recording fingerprints
+ }
+ // stage
+ }
+ // timeout
+ }
+ // withEnv
+ }
+ // withEnv
+ }
+ // node
+ End of Pipeline
+ERROR: script returned exit code 2
+Finished: FAILURE

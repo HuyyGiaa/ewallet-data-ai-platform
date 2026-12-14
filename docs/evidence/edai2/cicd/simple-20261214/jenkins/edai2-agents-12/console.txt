@@ -1,0 +1,123 @@
+Started by an SCM change
+Checking out git https://github.com/HuyyGiaa/ewallet-data-ai-platform.git into /var/jenkins_home/workspace/edai2-agents@script/75f2c8ce38cd6addb3e3cc509e91da198af5be7d021c47088e4a6090a2bd56d3 to read Jenkinsfile.agents
+The recommended git tool is: NONE
+No credentials specified
+ > git rev-parse --resolve-git-dir /var/jenkins_home/workspace/edai2-agents@script/75f2c8ce38cd6addb3e3cc509e91da198af5be7d021c47088e4a6090a2bd56d3/.git # timeout=10
+Fetching changes from the remote Git repository
+ > git config remote.origin.url https://github.com/HuyyGiaa/ewallet-data-ai-platform.git # timeout=10
+Cleaning workspace
+ > git rev-parse --verify HEAD # timeout=10
+Resetting working tree
+ > git reset --hard # timeout=10
+ > git clean -fdx # timeout=10
+Fetching upstream changes from https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+ > git fetch --tags --force --progress -- https://github.com/HuyyGiaa/ewallet-data-ai-platform.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse refs/remotes/origin/main^{commit} # timeout=10
+Checking out Revision 9779a01ff417544bb4a67b452974ebe7ad0849a6 (refs/remotes/origin/main)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 9779a01ff417544bb4a67b452974ebe7ad0849a6 # timeout=10
+Commit message: "docs(agents): note which Jenkins job releases the Specialists"
+ > git rev-list --no-walk 79a7bd55a2c6ddeb6a5908b1425376731864f610 # timeout=10
+ Start of Pipeline
+ node
+Running on  in /var/jenkins_home/workspace/edai2-agents
+ {
+ stage
+ { (Declarative: Checkout SCM)
+ checkout
+The recommended git tool is: NONE
+No credentials specified
+ > git rev-parse --resolve-git-dir /var/jenkins_home/workspace/edai2-agents/.git # timeout=10
+Fetching changes from the remote Git repository
+ > git config remote.origin.url https://github.com/HuyyGiaa/ewallet-data-ai-platform.git # timeout=10
+Cleaning workspace
+ > git rev-parse --verify HEAD # timeout=10
+Resetting working tree
+ > git reset --hard # timeout=10
+ > git clean -fdx # timeout=10
+Fetching upstream changes from https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+ > git fetch --tags --force --progress -- https://github.com/HuyyGiaa/ewallet-data-ai-platform.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse refs/remotes/origin/main^{commit} # timeout=10
+Checking out Revision 9779a01ff417544bb4a67b452974ebe7ad0849a6 (refs/remotes/origin/main)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f 9779a01ff417544bb4a67b452974ebe7ad0849a6 # timeout=10
+Commit message: "docs(agents): note which Jenkins job releases the Specialists"
+ }
+ // stage
+ withEnv
+ {
+ withEnv
+ {
+ timeout
+Timeout set to expire in 1 hr 30 min
+ {
+ stage
+ { (Checkout + change detection)
+ sh
+agents changed since 79a7bd55a2c6ddeb6a5908b1425376731864f610: true
+ script
+ {
+ readFile
+ }
+ // script
+ }
+ // stage
+ stage
+ { (Test)
+ sh
+Using CPython 3.12.12
+Creating virtual environment at: infra/docker/llm-agent-tooling/.venv
+Installed 107 packages in 315ms
+.......................................... [ 67%]
+....................                                         [100%]
+62 passed, 114 subtests passed in 15.21s
+Using CPython 3.12.12
+Creating virtual environment at: infra/docker/g3-byo-coordinator/.venv
+Installed 79 packages in 273ms
+.................                                      [100%]
+17 passed, 18 subtests passed in 8.88s
+ }
+ // stage
+ stage
+ { (Cloud Build -> Artifact Registry)
+ sh
+{"builder": "gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36", "git_sha": "9779a01ff417544bb4a67b452974ebe7ad0849a6", "images": {"g3-byo-coordinator": {"build_id": "86c678e9-75d0-4144-85cc-ed28e38a7c25", "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator@sha256:f5c49f74949838735f0c267ea828cb951c8108e1433c8f59f58a737cb797ba09", "dockerfile": "infra/docker/g3-byo-coordinator/Dockerfile", "registry_readback": "VERIFIED", "reused": false, "revision": "9779a01ff417544bb4a67b452974ebe7ad0849a6", "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/9779a01ff417544bb4a67b452974ebe7ad0849a6/g3-byo-coordinator.tar.gz#1797223843246342", "source_sha256": "35d6cd3f4658ff31bb8a976239cb1d190b1886898fd934e3ae417fdab2755d50", "target": null}, "mcp-tools": {"build_id": "63c8c029-7b2d-4f89-b09b-b82e69bee14e", "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/mcp-tools@sha256:7018c8a41623c81e5a4c4953569c49c1c01118a42408862a2be2badc77d8db06", "dockerfile": "infra/docker/llm-agent-tooling/Dockerfile", "registry_readback": "VERIFIED", "reused": false, "revision": "9779a01ff417544bb4a67b452974ebe7ad0849a6", "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/9779a01ff417544bb4a67b452974ebe7ad0849a6/mcp-tools.tar.gz#1797223687434082", "source_sha256": "35d6cd3f4658ff31bb8a976239cb1d190b1886898fd934e3ae417fdab2755d50", "target": "mcp-server"}}}
+ }
+ // stage
+ stage
+ { (Deploy + verify, rollback on failure)
+ sh
+identity system:serviceaccount:ewallet-ci:ewallet-cicd-agents-release
+AGENTS_RELEASE previous: llm-agent-mcp revision 38; feature-rag-specialist sha256:df8bb44ab69d03891456b6c79364e7743af8630f16933b3d44454ce35adf2d84; drift-specialist sha256:df8bb44ab69d03891456b6c79364e7743af8630f16933b3d44454ce35adf2d84
+AGENTS_RELEASE MCP_DEPLOYED sha256:7018c8a41623c81e5a4c4953569c49c1c01118a42408862a2be2badc77d8db06
+AGENTS_RELEASE feature-rag-specialist READY sha256:f5c49f74949838735f0c267ea828cb951c8108e1433c8f59f58a737cb797ba09
+AGENTS_RELEASE drift-specialist READY sha256:f5c49f74949838735f0c267ea828cb951c8108e1433c8f59f58a737cb797ba09
+SPECIALIST feature-rag-specialist PASS 
+SPECIALIST drift-specialist PASS 
+AGENTS_RELEASE RELEASE_VERIFIED 9779a01ff417 mcp sha256:7018c8a41623c81e5a4c4953569c49c1c01118a42408862a2be2badc77d8db06 specialists sha256:f5c49f74949838735f0c267ea828cb951c8108e1433c8f59f58a737cb797ba09
+ }
+ // stage
+ stage
+ { (Declarative: Post Actions)
+ junit
+Recording test results
+[Checks API] No suitable checks publisher found.
+ archiveArtifacts
+Archiving artifacts
+Recording fingerprints
+ }
+ // stage
+ }
+ // timeout
+ }
+ // withEnv
+ }
+ // withEnv
+ }
+ // node
+ End of Pipeline
+Finished: SUCCESS

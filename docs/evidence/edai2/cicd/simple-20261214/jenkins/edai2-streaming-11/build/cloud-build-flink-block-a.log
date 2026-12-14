@@ -1,0 +1,977 @@
+starting build "cdaaab36-b568-41d2-8b58-b2cb01f4fd38"
+
+FETCHSOURCE
+Fetching storage object: gs://ewallet-data-ai-platform-hg26-cicd-builds/source/79a7bd55a2c6ddeb6a5908b1425376731864f610/flink-block-a.tar.gz#1797222484585953
+BUILD
+Pulling image: gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36
+gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36: Pulling from cloud-builders/docker
+d2aa1518a716: Already exists
+76ff73118202: Already exists
+3c2cba919283: Already exists
+e8044f737d3d: Pulling fs layer
+b1e5e86992f6: Pulling fs layer
+e8044f737d3d: Download complete
+b1e5e86992f6: Verifying Checksum
+b1e5e86992f6: Download complete
+e8044f737d3d: Pull complete
+b1e5e86992f6: Pull complete
+Digest: sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36
+Status: Downloaded newer image for gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36
+gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36
+#1 [internal] load build definition from Dockerfile
+#1 sha256:a49fbd511e13303b228a2fbab012892aaae724f16db88461ecb76a299bd8f782
+#1 transferring dockerfile: 10.03kB done
+#1 DONE 0.1s
+
+#2 [internal] load .dockerignore
+#2 sha256:e14694d7782671fc3e05982f9ab7a075af13d7fcee077768c216a2170f50c8cf
+#2 transferring context: 709B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/flink:1.19.1-scala_2.12-java11@sha256:ab8afa8fc74fb7138499be1ead80a4057669785efc7c43cc6944aa22a50c0339
+#3 sha256:f41219eb546b07154ccefc57de3feef59702188d01b07d99ec80345af74b5cef
+#3 DONE 0.5s
+
+#9 [internal] load build context
+#9 sha256:1db6a52802590c3bd7b5e3103122b207b9b2f67126056f1bffb3a9a9a7d5958c
+#9 DONE 0.0s
+
+#4 [stage-0  1/22] FROM docker.io/library/flink:1.19.1-scala_2.12-java11@sha256:ab8afa8fc74fb7138499be1ead80a4057669785efc7c43cc6944aa22a50c0339
+#4 sha256:1bae7dd21e024d30888c8eaad3663e9878e4dc62806f835605f0e33256aa6a93
+#4 resolve docker.io/library/flink:1.19.1-scala_2.12-java11@sha256:ab8afa8fc74fb7138499be1ead80a4057669785efc7c43cc6944aa22a50c0339 0.0s done
+#4 sha256:2218709e815fb56b0b64c187c009b0c907a7935bc70e1133db22c79cd58e71ee 0B / 16.14MB 0.2s
+#4 sha256:986015c96209b4b508faf04884697a514f52f2cf9a9a082cefe866d046c48dd1 0B / 1.17MB 0.1s
+#4 sha256:ab8afa8fc74fb7138499be1ead80a4057669785efc7c43cc6944aa22a50c0339 2.71kB / 2.71kB done
+#4 sha256:56ba1bdc3d39790129bead296fce984ed6b530368eb79c7606b5c9a5afca8126 11.35kB / 11.35kB done
+#4 sha256:f7988bfb5529fb85284fe5b1b20470912746d60c808fa72d6854fa5e964a4753 0B / 47.22MB 0.1s
+#4 sha256:d854889cc3907acabb01aa052b8f112d7bdff0b071fd1b8ab2cdccc59b516167 0B / 158B 0.1s
+#4 sha256:a35a3138a50e40665dbc4c2140cd73d357240cdd5fda08139d145e8708e70ea6 3.10kB / 3.10kB done
+#4 sha256:9cb31e2e37eab1bff50f727e979fcacb509e225fb853433a6fe21d2fb34e6305 0B / 29.54MB 0.1s
+#4 sha256:4bf2a4e8b353be69b442f45259691d65ef85a8dd97c02a339a0e128f05088536 0B / 2.28kB 0.1s
+#4 sha256:2218709e815fb56b0b64c187c009b0c907a7935bc70e1133db22c79cd58e71ee 2.10MB / 16.14MB 0.3s
+#4 sha256:986015c96209b4b508faf04884697a514f52f2cf9a9a082cefe866d046c48dd1 1.17MB / 1.17MB 0.3s
+#4 sha256:f7988bfb5529fb85284fe5b1b20470912746d60c808fa72d6854fa5e964a4753 3.15MB / 47.22MB 0.3s
+#4 sha256:d854889cc3907acabb01aa052b8f112d7bdff0b071fd1b8ab2cdccc59b516167 158B / 158B 0.2s done
+#4 sha256:9cb31e2e37eab1bff50f727e979fcacb509e225fb853433a6fe21d2fb34e6305 6.29MB / 29.54MB 0.3s
+#4 sha256:4bf2a4e8b353be69b442f45259691d65ef85a8dd97c02a339a0e128f05088536 2.28kB / 2.28kB 0.2s done
+#4 sha256:2ba27c1e65b0783e69ad54b89eb3dcd02893528e990217b5fd09304e511e8532 0B / 4.59kB 0.3s
+#4 sha256:317dc1fb72df69ccad7d891880e885b779cfdbc8a7e558cfb22acfb6637dab32 0B / 900.50kB 0.3s
+#4 sha256:2218709e815fb56b0b64c187c009b0c907a7935bc70e1133db22c79cd58e71ee 7.45MB / 16.14MB 0.4s
+#4 sha256:986015c96209b4b508faf04884697a514f52f2cf9a9a082cefe866d046c48dd1 1.17MB / 1.17MB 0.3s done
+#4 sha256:f7988bfb5529fb85284fe5b1b20470912746d60c808fa72d6854fa5e964a4753 8.29MB / 47.22MB 0.4s
+#4 sha256:9cb31e2e37eab1bff50f727e979fcacb509e225fb853433a6fe21d2fb34e6305 9.44MB / 29.54MB 0.4s
+#4 sha256:6274552df77e7d7fbc8b8f447453a5be1b855aa11f01542df47f902b64626de6 0B / 114B 0.4s
+#4 sha256:2218709e815fb56b0b64c187c009b0c907a7935bc70e1133db22c79cd58e71ee 14.68MB / 16.14MB 0.5s
+#4 sha256:f7988bfb5529fb85284fe5b1b20470912746d60c808fa72d6854fa5e964a4753 11.53MB / 47.22MB 0.5s
+#4 sha256:9cb31e2e37eab1bff50f727e979fcacb509e225fb853433a6fe21d2fb34e6305 15.73MB / 29.54MB 0.5s
+#4 sha256:2ba27c1e65b0783e69ad54b89eb3dcd02893528e990217b5fd09304e511e8532 4.59kB / 4.59kB 0.5s done
+#4 sha256:317dc1fb72df69ccad7d891880e885b779cfdbc8a7e558cfb22acfb6637dab32 900.50kB / 900.50kB 0.4s done
+#4 sha256:392b011d000469cba71e7869d7e2565237c440332ef80e4e89f448aaeb00b47b 0B / 2.27kB 0.5s
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 0B / 483.16MB 0.5s
+#4 sha256:2218709e815fb56b0b64c187c009b0c907a7935bc70e1133db22c79cd58e71ee 16.14MB / 16.14MB 0.6s done
+#4 sha256:f7988bfb5529fb85284fe5b1b20470912746d60c808fa72d6854fa5e964a4753 26.30MB / 47.22MB 0.7s
+#4 sha256:9cb31e2e37eab1bff50f727e979fcacb509e225fb853433a6fe21d2fb34e6305 29.54MB / 29.54MB 0.7s
+#4 sha256:6274552df77e7d7fbc8b8f447453a5be1b855aa11f01542df47f902b64626de6 114B / 114B 0.5s done
+#4 sha256:392b011d000469cba71e7869d7e2565237c440332ef80e4e89f448aaeb00b47b 2.27kB / 2.27kB 0.7s done
+#4 sha256:f7988bfb5529fb85284fe5b1b20470912746d60c808fa72d6854fa5e964a4753 40.89MB / 47.22MB 0.9s
+#4 sha256:9cb31e2e37eab1bff50f727e979fcacb509e225fb853433a6fe21d2fb34e6305 29.54MB / 29.54MB 0.7s done
+#4 sha256:f7988bfb5529fb85284fe5b1b20470912746d60c808fa72d6854fa5e964a4753 47.22MB / 47.22MB 1.0s
+#4 extracting sha256:9cb31e2e37eab1bff50f727e979fcacb509e225fb853433a6fe21d2fb34e6305
+#4 sha256:f7988bfb5529fb85284fe5b1b20470912746d60c808fa72d6854fa5e964a4753 47.22MB / 47.22MB 1.1s done
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 29.36MB / 483.16MB 1.2s
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 66.06MB / 483.16MB 1.7s
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 95.42MB / 483.16MB 2.1s
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 123.73MB / 483.16MB 2.7s
+#4 ...
+
+#9 [internal] load build context
+#9 sha256:1db6a52802590c3bd7b5e3103122b207b9b2f67126056f1bffb3a9a9a7d5958c
+#9 transferring context: 6.19MB 0.6s done
+#9 DONE 0.7s
+
+#4 [stage-0  1/22] FROM docker.io/library/flink:1.19.1-scala_2.12-java11@sha256:ab8afa8fc74fb7138499be1ead80a4057669785efc7c43cc6944aa22a50c0339
+#4 sha256:1bae7dd21e024d30888c8eaad3663e9878e4dc62806f835605f0e33256aa6a93
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 152.15MB / 483.16MB 3.3s
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 178.24MB / 483.16MB 3.8s
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 203.42MB / 483.16MB 4.2s
+#4 extracting sha256:9cb31e2e37eab1bff50f727e979fcacb509e225fb853433a6fe21d2fb34e6305 3.4s done
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 228.59MB / 483.16MB 4.6s
+#4 extracting sha256:2218709e815fb56b0b64c187c009b0c907a7935bc70e1133db22c79cd58e71ee
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 253.07MB / 483.16MB 5.2s
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 280.96MB / 483.16MB 5.9s
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 313.52MB / 483.16MB 6.7s
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 346.03MB / 483.16MB 7.4s
+#4 ...
+
+#5 FROM ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff
+#5 sha256:de22f0429ddc72600a3b3652c836b1d973d91dd816a3d0e100d66dccafd75a1c
+#5 resolve ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff 2.3s done
+#5 sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff 2.19kB / 2.19kB done
+#5 sha256:a12ede1e6dc90d3b3e600d0901731e71f0ab0f4d72683ea097b76c19c43cc8df 669B / 669B done
+#5 sha256:2ded3f959e5d71c0de7340c3dba896a4c03ecbc00c24f2720f9a560ec5ec4b1c 1.30kB / 1.30kB done
+#5 sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 19.24MB / 19.24MB 2.6s done
+#5 sha256:c8ca5d962b54eadac791008a11730a7a89f7d2aeec5d4cbb9f4f1d2181b18142 98B / 98B 0.6s done
+#5 extracting sha256:7c79a68fb7de557c5181ba22e4558a1efd745dfdcdb341514122d5690616b057 2.4s done
+#5 extracting sha256:c8ca5d962b54eadac791008a11730a7a89f7d2aeec5d4cbb9f4f1d2181b18142 done
+#5 DONE 5.4s
+
+#4 [stage-0  1/22] FROM docker.io/library/flink:1.19.1-scala_2.12-java11@sha256:ab8afa8fc74fb7138499be1ead80a4057669785efc7c43cc6944aa22a50c0339
+#4 sha256:1bae7dd21e024d30888c8eaad3663e9878e4dc62806f835605f0e33256aa6a93
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 381.68MB / 483.16MB 8.0s
+#4 extracting sha256:2218709e815fb56b0b64c187c009b0c907a7935bc70e1133db22c79cd58e71ee 3.3s done
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 414.19MB / 483.16MB 8.6s
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 444.60MB / 483.16MB 8.9s
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 472.96MB / 483.16MB 9.2s
+#4 extracting sha256:f7988bfb5529fb85284fe5b1b20470912746d60c808fa72d6854fa5e964a4753
+#4 sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 483.16MB / 483.16MB 10.1s done
+#4 extracting sha256:f7988bfb5529fb85284fe5b1b20470912746d60c808fa72d6854fa5e964a4753 2.4s done
+#4 extracting sha256:d854889cc3907acabb01aa052b8f112d7bdff0b071fd1b8ab2cdccc59b516167 done
+#4 extracting sha256:4bf2a4e8b353be69b442f45259691d65ef85a8dd97c02a339a0e128f05088536
+#4 extracting sha256:4bf2a4e8b353be69b442f45259691d65ef85a8dd97c02a339a0e128f05088536 done
+#4 extracting sha256:986015c96209b4b508faf04884697a514f52f2cf9a9a082cefe866d046c48dd1
+#4 extracting sha256:986015c96209b4b508faf04884697a514f52f2cf9a9a082cefe866d046c48dd1 0.1s done
+#4 extracting sha256:317dc1fb72df69ccad7d891880e885b779cfdbc8a7e558cfb22acfb6637dab32
+#4 extracting sha256:317dc1fb72df69ccad7d891880e885b779cfdbc8a7e558cfb22acfb6637dab32 0.1s done
+#4 extracting sha256:2ba27c1e65b0783e69ad54b89eb3dcd02893528e990217b5fd09304e511e8532 done
+#4 extracting sha256:6274552df77e7d7fbc8b8f447453a5be1b855aa11f01542df47f902b64626de6 done
+#4 extracting sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 0.1s
+#4 extracting sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 5.1s
+#4 extracting sha256:6eb45aaf212ec0c60bcfbba9d58f4ef308c1cbf34e894f644771184545881b87 7.6s done
+#4 extracting sha256:392b011d000469cba71e7869d7e2565237c440332ef80e4e89f448aaeb00b47b done
+#4 DONE 21.1s
+
+#6 [stage-0  2/22] COPY --from=ghcr.io/astral-sh/uv:0.13.5@sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff /uv /usr/local/bin/uv
+#6 sha256:51684a454b85e50b4419a727af729989ab688ef0299f0c8ebed63d84e2e746a3
+#6 DONE 2.7s
+
+#7 [stage-0  3/22] RUN apt-get update     && apt-get -y --no-install-recommends upgrade     && apt-get install -y --no-install-recommends python3.10     && rm -rf /var/lib/apt/lists/*
+#7 sha256:46533b7b4b683b036ecbc56ec8b3c4b295ee8069e2ce33385a7db43dd48b798e
+#7 0.912 Get:1 http://security.ubuntu.com/ubuntu jammy-security InRelease [129 kB]
+#7 1.152 Get:2 http://archive.ubuntu.com/ubuntu jammy InRelease [270 kB]
+#7 2.333 Get:3 http://security.ubuntu.com/ubuntu jammy-security/universe amd64 Packages [1,378 kB]
+#7 2.380 Get:4 http://archive.ubuntu.com/ubuntu jammy-updates InRelease [128 kB]
+#7 2.676 Get:5 http://archive.ubuntu.com/ubuntu jammy-backports InRelease [127 kB]
+#7 2.975 Get:6 http://archive.ubuntu.com/ubuntu jammy/main amd64 Packages [1,792 kB]
+#7 3.669 Get:7 http://archive.ubuntu.com/ubuntu jammy/restricted amd64 Packages [164 kB]
+#7 3.682 Get:8 http://archive.ubuntu.com/ubuntu jammy/universe amd64 Packages [17.5 MB]
+#7 4.070 Get:9 http://security.ubuntu.com/ubuntu jammy-security/multiverse amd64 Packages [110 kB]
+#7 4.298 Get:10 http://security.ubuntu.com/ubuntu jammy-security/main amd64 Packages [4,658 kB]
+#7 5.009 Get:11 http://security.ubuntu.com/ubuntu jammy-security/restricted amd64 Packages [8,311 kB]
+#7 5.091 Get:12 http://archive.ubuntu.com/ubuntu jammy/multiverse amd64 Packages [266 kB]
+#7 5.107 Get:13 http://archive.ubuntu.com/ubuntu jammy-updates/multiverse amd64 Packages [104 kB]
+#7 5.110 Get:14 http://archive.ubuntu.com/ubuntu jammy-updates/restricted amd64 Packages [8,613 kB]
+#7 5.793 Get:15 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 Packages [4,976 kB]
+#7 6.168 Get:16 http://archive.ubuntu.com/ubuntu jammy-updates/universe amd64 Packages [1,677 kB]
+#7 6.268 Get:17 http://archive.ubuntu.com/ubuntu jammy-backports/universe amd64 Packages [35.6 kB]
+#7 6.302 Get:18 http://archive.ubuntu.com/ubuntu jammy-backports/main amd64 Packages [82.9 kB]
+#7 7.876 Fetched 50.3 MB in 7s (6,817 kB/s)
+#7 7.876 Reading package lists...
+#7 9.844 Reading package lists...
+#7 11.60 Building dependency tree...
+#7 11.96 Reading state information...
+#7 12.06 Calculating upgrade...
+#7 12.89 The following packages will be upgraded:
+#7 12.89   apt bsdutils ca-certificates coreutils curl diffutils dirmngr dpkg
+#7 12.89   gcc-12-base gnupg gnupg-l10n gnupg-utils gpg gpg-agent gpg-wks-client
+#7 12.89   gpg-wks-server gpgconf gpgsm gpgv gzip libapt-pkg6.0 libattr1
+#7 12.89   libaudit-common libaudit1 libblkid1 libbrotli1 libbz2-1.0 libc-bin libc6
+#7 12.89   libcap2 libcurl4 libexpat1 libfreetype6 libgcc-s1 libgcrypt20 libgnutls30
+#7 12.89   libgssapi-krb5-2 libk5crypto3 libkrb5-3 libkrb5support0 libldap-2.5-0
+#7 12.89   liblzma5 libmount1 libncurses6 libncursesw6 libnghttp2-14 libp11-kit0
+#7 12.89   libpam-modules libpam-modules-bin libpam-runtime libpam0g libpcre2-8-0
+#7 12.89   libpng16-16 libsasl2-2 libsasl2-modules-db libseccomp2 libsmartcols1
+#7 12.89   libsqlite3-0 libssh-4 libssl3 libstdc++6 libsystemd0 libtasn1-6 libtinfo6
+#7 12.89   libudev1 libuuid1 locales login mount ncurses-base ncurses-bin openssl
+#7 12.89   p11-kit p11-kit-modules passwd perl-base sed tar tzdata util-linux wget
+#7 13.38 81 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.
+#7 13.38 Need to get 32.7 MB of archives.
+#7 13.38 After this operation, 68.6 kB of additional disk space will be used.
+#7 13.38 Get:1 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 bsdutils amd64 1:2.37.2-4ubuntu3.6 [81.1 kB]
+#7 13.38 Get:2 http://security.ubuntu.com/ubuntu jammy-security/main amd64 gcc-12-base amd64 12.3.0-1ubuntu1~22.04.4 [20.7 kB]
+#7 13.85 Get:3 http://security.ubuntu.com/ubuntu jammy-security/main amd64 libgcc-s1 amd64 12.3.0-1ubuntu1~22.04.4 [53.9 kB]
+#7 14.14 Get:4 http://security.ubuntu.com/ubuntu jammy-security/main amd64 libstdc++6 amd64 12.3.0-1ubuntu1~22.04.4 [699 kB]
+#7 14.21 Get:5 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 coreutils amd64 8.32-4.1ubuntu1.4 [1,437 kB]
+#7 14.93 Get:6 http://security.ubuntu.com/ubuntu jammy-security/main amd64 tar amd64 1.34+dfsg-1ubuntu0.1.22.04.7 [300 kB]
+#7 15.21 Get:7 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 diffutils amd64 1:3.8-0ubuntu2.1 [173 kB]
+#7 15.25 Get:8 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libc6 amd64 2.35-0ubuntu3.19 [3,235 kB]
+#7 15.59 Get:9 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libbz2-1.0 amd64 1.0.8-5ubuntu0.1 [34.5 kB]
+#7 15.59 Get:10 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libgcrypt20 amd64 1.9.4-3ubuntu3.3 [521 kB]
+#7 15.64 Get:11 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 liblzma5 amd64 5.2.5-2ubuntu1.2 [99.8 kB]
+#7 15.64 Get:12 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libsystemd0 amd64 249.11-0ubuntu3.23 [316 kB]
+#7 15.68 Get:13 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libudev1 amd64 249.11-0ubuntu3.23 [75.7 kB]
+#7 15.68 Get:14 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libapt-pkg6.0 amd64 2.4.15ubuntu0.1 [1,068 kB]
+#7 15.77 Get:15 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 dpkg amd64 1.21.1ubuntu2.6 [1,239 kB]
+#7 15.86 Get:16 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 gzip amd64 1.10-4ubuntu4.2 [96.1 kB]
+#7 15.86 Get:17 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 login amd64 1:4.8.1-2ubuntu2.3 [188 kB]
+#7 15.89 Get:18 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 ncurses-bin amd64 6.3-2ubuntu0.4 [184 kB]
+#7 15.91 Get:19 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 perl-base amd64 5.34.0-3ubuntu1.11 [1,763 kB]
+#7 16.04 Get:20 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 sed amd64 4.8-1ubuntu2.1 [188 kB]
+#7 16.05 Get:21 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 util-linux amd64 2.37.2-4ubuntu3.6 [1,067 kB]
+#7 16.14 Get:22 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libc-bin amd64 2.35-0ubuntu3.19 [706 kB]
+#7 16.20 Get:23 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 ncurses-base all 6.3-2ubuntu0.4 [20.1 kB]
+#7 16.20 Get:24 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 gpg-wks-client amd64 2.2.27-3ubuntu2.5 [62.7 kB]
+#7 16.20 Get:25 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 dirmngr amd64 2.2.27-3ubuntu2.5 [293 kB]
+#7 16.24 Get:26 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 gpg-wks-server amd64 2.2.27-3ubuntu2.5 [57.6 kB]
+#7 16.33 Get:27 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 gnupg-utils amd64 2.2.27-3ubuntu2.5 [309 kB]
+#7 16.34 Get:28 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 gpg-agent amd64 2.2.27-3ubuntu2.5 [209 kB]
+#7 16.34 Get:29 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 gpg amd64 2.2.27-3ubuntu2.5 [519 kB]
+#7 16.36 Get:30 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 gpgconf amd64 2.2.27-3ubuntu2.5 [94.3 kB]
+#7 16.55 Get:31 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 gnupg-l10n all 2.2.27-3ubuntu2.5 [54.5 kB]
+#7 16.55 Get:32 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 gnupg all 2.2.27-3ubuntu2.5 [315 kB]
+#7 16.57 Get:33 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 gpgsm amd64 2.2.27-3ubuntu2.5 [197 kB]
+#7 16.57 Get:34 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libsqlite3-0 amd64 3.37.2-2ubuntu0.10 [645 kB]
+#7 16.59 Get:35 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libtasn1-6 amd64 4.18.0-4ubuntu0.2 [43.6 kB]
+#7 16.59 Get:36 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 p11-kit-modules amd64 0.24.0-6ubuntu0.1 [225 kB]
+#7 16.77 Get:37 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libp11-kit0 amd64 0.24.0-6ubuntu0.1 [252 kB]
+#7 16.78 Get:38 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libgnutls30 amd64 3.7.3-4ubuntu1.9 [971 kB]
+#7 16.80 Get:39 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libsasl2-modules-db amd64 2.1.27+dfsg2-3ubuntu1.4 [20.6 kB]
+#7 16.81 Get:40 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libsasl2-2 amd64 2.1.27+dfsg2-3ubuntu1.4 [53.8 kB]
+#7 16.99 Get:41 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libldap-2.5-0 amd64 2.5.20+dfsg-0ubuntu0.22.04.1 [184 kB]
+#7 16.99 Get:42 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 gpgv amd64 2.2.27-3ubuntu2.5 [137 kB]
+#7 17.00 Get:43 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libseccomp2 amd64 2.5.3-2ubuntu3~22.04.1 [47.4 kB]
+#7 17.00 Get:44 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 apt amd64 2.4.15ubuntu0.1 [1,525 kB]
+#7 17.04 Get:45 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libaudit-common all 1:3.0.7-1ubuntu0.1 [4,720 B]
+#7 17.04 Get:46 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libaudit1 amd64 1:3.0.7-1ubuntu0.1 [46.9 kB]
+#7 17.21 Get:47 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libpam0g amd64 1.4.0-11ubuntu2.8 [59.8 kB]
+#7 17.21 Get:48 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libpam-modules-bin amd64 1.4.0-11ubuntu2.8 [37.6 kB]
+#7 17.21 Get:49 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libpam-modules amd64 1.4.0-11ubuntu2.8 [282 kB]
+#7 17.22 Get:50 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 mount amd64 2.37.2-4ubuntu3.6 [114 kB]
+#7 17.43 Get:51 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libattr1 amd64 1:2.5.1-1ubuntu0.1 [13.0 kB]
+#7 17.43 Get:52 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libblkid1 amd64 2.37.2-4ubuntu3.6 [103 kB]
+#7 17.44 Get:53 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libcap2 amd64 1:2.44-1ubuntu0.22.04.3 [18.5 kB]
+#7 17.44 Get:54 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libk5crypto3 amd64 1.19.2-2ubuntu0.12 [86.5 kB]
+#7 17.44 Get:55 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libkrb5support0 amd64 1.19.2-2ubuntu0.12 [33.7 kB]
+#7 17.44 Get:56 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libkrb5-3 amd64 1.19.2-2ubuntu0.12 [356 kB]
+#7 17.65 Get:57 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libgssapi-krb5-2 amd64 1.19.2-2ubuntu0.12 [145 kB]
+#7 17.65 Get:58 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libssl3 amd64 3.0.2-0ubuntu1.31 [1,908 kB]
+#7 17.70 Get:59 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libmount1 amd64 2.37.2-4ubuntu3.6 [122 kB]
+#7 17.70 Get:60 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libpam-runtime all 1.4.0-11ubuntu2.8 [40.2 kB]
+#7 17.87 Get:61 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libpcre2-8-0 amd64 10.39-3ubuntu0.2 [222 kB]
+#7 17.87 Get:62 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libsmartcols1 amd64 2.37.2-4ubuntu3.6 [51.0 kB]
+#7 17.87 Get:63 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libncurses6 amd64 6.3-2ubuntu0.4 [111 kB]
+#7 17.88 Get:64 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libncursesw6 amd64 6.3-2ubuntu0.4 [148 kB]
+#7 17.88 Get:65 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libtinfo6 amd64 6.3-2ubuntu0.4 [104 kB]
+#7 17.88 Get:66 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libuuid1 amd64 2.37.2-4ubuntu3.6 [24.0 kB]
+#7 18.09 Get:67 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 passwd amd64 1:4.8.1-2ubuntu2.3 [768 kB]
+#7 18.11 Get:68 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 openssl amd64 3.0.2-0ubuntu1.31 [1,185 kB]
+#7 18.14 Get:69 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 ca-certificates all 20261130ubuntu0.22.04.1 [131 kB]
+#7 18.14 Get:70 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libexpat1 amd64 2.4.7-1ubuntu0.13 [104 kB]
+#7 18.31 Get:71 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 locales all 2.35-0ubuntu3.19 [4,249 kB]
+#7 18.57 Get:72 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 tzdata all 2026f-0ubuntu0.22.04.1 [345 kB]
+#7 18.58 Get:73 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libnghttp2-14 amd64 1.43.0-1ubuntu0.5 [77.0 kB]
+#7 18.58 Get:74 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libpng16-16 amd64 1.6.37-3ubuntu0.7 [192 kB]
+#7 18.58 Get:75 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 wget amd64 1.21.2-2ubuntu1.5 [339 kB]
+#7 18.60 Get:76 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libbrotli1 amd64 1.0.9-2ubuntu0.1 [315 kB]
+#7 18.61 Get:77 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libssh-4 amd64 0.9.6-2ubuntu0.22.04.9 [188 kB]
+#7 18.75 Get:78 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 curl amd64 7.81.0-1ubuntu1.30 [194 kB]
+#7 18.76 Get:79 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libcurl4 amd64 7.81.0-1ubuntu1.30 [293 kB]
+#7 18.77 Get:80 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libfreetype6 amd64 2.11.1+dfsg-1ubuntu0.4 [388 kB]
+#7 18.79 Get:81 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 p11-kit amd64 0.24.0-6ubuntu0.1 [101 kB]
+#7 19.04 debconf: delaying package configuration, since apt-utils is not installed
+#7 19.09 Fetched 32.7 MB in 6s (5,559 kB/s)
+#7 19.12 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 19.13 Preparing to unpack .../bsdutils_1%3a2.37.2-4ubuntu3.6_amd64.deb ...
+#7 19.15 Unpacking bsdutils (1:2.37.2-4ubuntu3.6) over (1:2.37.2-4ubuntu3.4) ...
+#7 19.24 Setting up bsdutils (1:2.37.2-4ubuntu3.6) ...
+#7 19.30 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 19.31 Preparing to unpack .../coreutils_8.32-4.1ubuntu1.4_amd64.deb ...
+#7 19.32 Unpacking coreutils (8.32-4.1ubuntu1.4) over (8.32-4.1ubuntu1.2) ...
+#7 19.87 Setting up coreutils (8.32-4.1ubuntu1.4) ...
+#7 19.91 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 19.92 Preparing to unpack .../diffutils_1%3a3.8-0ubuntu2.1_amd64.deb ...
+#7 19.94 Unpacking diffutils (1:3.8-0ubuntu2.1) over (1:3.8-0ubuntu2) ...
+#7 20.01 Setting up diffutils (1:3.8-0ubuntu2.1) ...
+#7 20.05 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 20.06 Preparing to unpack .../gcc-12-base_12.3.0-1ubuntu1~22.04.4_amd64.deb ...
+#7 20.07 Unpacking gcc-12-base:amd64 (12.3.0-1ubuntu1~22.04.4) over (12.3.0-1ubuntu1~22.04) ...
+#7 20.13 Setting up gcc-12-base:amd64 (12.3.0-1ubuntu1~22.04.4) ...
+#7 20.18 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 20.20 Preparing to unpack .../libgcc-s1_12.3.0-1ubuntu1~22.04.4_amd64.deb ...
+#7 20.21 Unpacking libgcc-s1:amd64 (12.3.0-1ubuntu1~22.04.4) over (12.3.0-1ubuntu1~22.04) ...
+#7 20.27 Setting up libgcc-s1:amd64 (12.3.0-1ubuntu1~22.04.4) ...
+#7 20.33 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 20.34 Preparing to unpack .../libstdc++6_12.3.0-1ubuntu1~22.04.4_amd64.deb ...
+#7 20.37 Unpacking libstdc++6:amd64 (12.3.0-1ubuntu1~22.04.4) over (12.3.0-1ubuntu1~22.04) ...
+#7 20.47 Setting up libstdc++6:amd64 (12.3.0-1ubuntu1~22.04.4) ...
+#7 20.54 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 20.56 Preparing to unpack .../libc6_2.35-0ubuntu3.19_amd64.deb ...
+#7 20.69 debconf: unable to initialize frontend: Dialog
+#7 20.69 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#7 20.69 debconf: falling back to frontend: Readline
+#7 20.69 debconf: unable to initialize frontend: Readline
+#7 20.69 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC contains: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.34.0 /usr/local/share/perl/5.34.0 /usr/lib/x86_64-linux-gnu/perl5/5.34 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.34 /usr/share/perl/5.34 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 7.)
+#7 20.69 debconf: falling back to frontend: Teletype
+#7 20.76 Unpacking libc6:amd64 (2.35-0ubuntu3.19) over (2.35-0ubuntu3.8) ...
+#7 21.89 Setting up libc6:amd64 (2.35-0ubuntu3.19) ...
+#7 22.00 debconf: unable to initialize frontend: Dialog
+#7 22.00 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#7 22.00 debconf: falling back to frontend: Readline
+#7 22.01 debconf: unable to initialize frontend: Readline
+#7 22.01 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC contains: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.34.0 /usr/local/share/perl/5.34.0 /usr/lib/x86_64-linux-gnu/perl5/5.34 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.34 /usr/share/perl/5.34 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 7.)
+#7 22.01 debconf: falling back to frontend: Teletype
+#7 23.12 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 23.13 Preparing to unpack .../libbz2-1.0_1.0.8-5ubuntu0.1_amd64.deb ...
+#7 23.15 Unpacking libbz2-1.0:amd64 (1.0.8-5ubuntu0.1) over (1.0.8-5build1) ...
+#7 23.20 Setting up libbz2-1.0:amd64 (1.0.8-5ubuntu0.1) ...
+#7 23.25 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 23.27 Preparing to unpack .../libgcrypt20_1.9.4-3ubuntu3.3_amd64.deb ...
+#7 23.28 Unpacking libgcrypt20:amd64 (1.9.4-3ubuntu3.3) over (1.9.4-3ubuntu3) ...
+#7 23.35 Setting up libgcrypt20:amd64 (1.9.4-3ubuntu3.3) ...
+#7 23.40 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 23.42 Preparing to unpack .../liblzma5_5.2.5-2ubuntu1.2_amd64.deb ...
+#7 23.43 Unpacking liblzma5:amd64 (5.2.5-2ubuntu1.2) over (5.2.5-2ubuntu1) ...
+#7 23.49 Setting up liblzma5:amd64 (5.2.5-2ubuntu1.2) ...
+#7 23.54 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 23.55 Preparing to unpack .../libsystemd0_249.11-0ubuntu3.23_amd64.deb ...
+#7 23.56 Unpacking libsystemd0:amd64 (249.11-0ubuntu3.23) over (249.11-0ubuntu3.12) ...
+#7 23.63 Setting up libsystemd0:amd64 (249.11-0ubuntu3.23) ...
+#7 23.68 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 23.69 Preparing to unpack .../libudev1_249.11-0ubuntu3.23_amd64.deb ...
+#7 23.71 Unpacking libudev1:amd64 (249.11-0ubuntu3.23) over (249.11-0ubuntu3.12) ...
+#7 23.76 Setting up libudev1:amd64 (249.11-0ubuntu3.23) ...
+#7 23.81 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 23.82 Preparing to unpack .../libapt-pkg6.0_2.4.15ubuntu0.1_amd64.deb ...
+#7 23.83 Unpacking libapt-pkg6.0:amd64 (2.4.15ubuntu0.1) over (2.4.13) ...
+#7 23.93 Setting up libapt-pkg6.0:amd64 (2.4.15ubuntu0.1) ...
+#7 23.97 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 23.99 Preparing to unpack .../tar_1.34+dfsg-1ubuntu0.1.22.04.7_amd64.deb ...
+#7 24.00 Unpacking tar (1.34+dfsg-1ubuntu0.1.22.04.7) over (1.34+dfsg-1ubuntu0.1.22.04.2) ...
+#7 24.07 Setting up tar (1.34+dfsg-1ubuntu0.1.22.04.7) ...
+#7 24.14 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 24.16 Preparing to unpack .../dpkg_1.21.1ubuntu2.6_amd64.deb ...
+#7 24.17 Unpacking dpkg (1.21.1ubuntu2.6) over (1.21.1ubuntu2.3) ...
+#7 24.49 Setting up dpkg (1.21.1ubuntu2.6) ...
+#7 24.71 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 24.73 Preparing to unpack .../gzip_1.10-4ubuntu4.2_amd64.deb ...
+#7 24.74 Unpacking gzip (1.10-4ubuntu4.2) over (1.10-4ubuntu4.1) ...
+#7 24.84 Setting up gzip (1.10-4ubuntu4.2) ...
+#7 24.89 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 24.91 Preparing to unpack .../login_1%3a4.8.1-2ubuntu2.3_amd64.deb ...
+#7 24.93 Unpacking login (1:4.8.1-2ubuntu2.3) over (1:4.8.1-2ubuntu2.2) ...
+#7 25.02 Setting up login (1:4.8.1-2ubuntu2.3) ...
+#7 25.09 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 25.10 Preparing to unpack .../ncurses-bin_6.3-2ubuntu0.4_amd64.deb ...
+#7 25.11 Unpacking ncurses-bin (6.3-2ubuntu0.4) over (6.3-2ubuntu0.1) ...
+#7 25.19 Setting up ncurses-bin (6.3-2ubuntu0.4) ...
+#7 25.25 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 25.26 Preparing to unpack .../perl-base_5.34.0-3ubuntu1.11_amd64.deb ...
+#7 25.29 Unpacking perl-base (5.34.0-3ubuntu1.11) over (5.34.0-3ubuntu1.3) ...
+#7 27.27 Setting up perl-base (5.34.0-3ubuntu1.11) ...
+#7 27.33 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 27.34 Preparing to unpack .../sed_4.8-1ubuntu2.1_amd64.deb ...
+#7 27.35 Unpacking sed (4.8-1ubuntu2.1) over (4.8-1ubuntu2) ...
+#7 27.42 Setting up sed (4.8-1ubuntu2.1) ...
+#7 27.48 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 27.49 Preparing to unpack .../util-linux_2.37.2-4ubuntu3.6_amd64.deb ...
+#7 27.52 Unpacking util-linux (2.37.2-4ubuntu3.6) over (2.37.2-4ubuntu3.4) ...
+#7 28.06 Setting up util-linux (2.37.2-4ubuntu3.6) ...
+#7 28.30 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 28.31 Preparing to unpack .../libc-bin_2.35-0ubuntu3.19_amd64.deb ...
+#7 28.33 Unpacking libc-bin (2.35-0ubuntu3.19) over (2.35-0ubuntu3.8) ...
+#7 28.50 Setting up libc-bin (2.35-0ubuntu3.19) ...
+#7 28.59 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 28.61 Preparing to unpack .../ncurses-base_6.3-2ubuntu0.4_all.deb ...
+#7 28.62 Unpacking ncurses-base (6.3-2ubuntu0.4) over (6.3-2ubuntu0.1) ...
+#7 28.81 Setting up ncurses-base (6.3-2ubuntu0.4) ...
+#7 28.86 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 28.87 Preparing to unpack .../00-gpg-wks-client_2.2.27-3ubuntu2.5_amd64.deb ...
+#7 28.88 Unpacking gpg-wks-client (2.2.27-3ubuntu2.5) over (2.2.27-3ubuntu2.1) ...
+#7 28.95 Preparing to unpack .../01-dirmngr_2.2.27-3ubuntu2.5_amd64.deb ...
+#7 29.00 Unpacking dirmngr (2.2.27-3ubuntu2.5) over (2.2.27-3ubuntu2.1) ...
+#7 29.09 Preparing to unpack .../02-gpg-wks-server_2.2.27-3ubuntu2.5_amd64.deb ...
+#7 29.10 Unpacking gpg-wks-server (2.2.27-3ubuntu2.5) over (2.2.27-3ubuntu2.1) ...
+#7 29.15 Preparing to unpack .../03-gnupg-utils_2.2.27-3ubuntu2.5_amd64.deb ...
+#7 29.16 Unpacking gnupg-utils (2.2.27-3ubuntu2.5) over (2.2.27-3ubuntu2.1) ...
+#7 29.26 Preparing to unpack .../04-gpg-agent_2.2.27-3ubuntu2.5_amd64.deb ...
+#7 29.28 Unpacking gpg-agent (2.2.27-3ubuntu2.5) over (2.2.27-3ubuntu2.1) ...
+#7 29.37 Preparing to unpack .../05-gpg_2.2.27-3ubuntu2.5_amd64.deb ...
+#7 29.38 Unpacking gpg (2.2.27-3ubuntu2.5) over (2.2.27-3ubuntu2.1) ...
+#7 29.44 Preparing to unpack .../06-gpgconf_2.2.27-3ubuntu2.5_amd64.deb ...
+#7 29.45 Unpacking gpgconf (2.2.27-3ubuntu2.5) over (2.2.27-3ubuntu2.1) ...
+#7 29.51 Preparing to unpack .../07-gnupg-l10n_2.2.27-3ubuntu2.5_all.deb ...
+#7 29.53 Unpacking gnupg-l10n (2.2.27-3ubuntu2.5) over (2.2.27-3ubuntu2.1) ...
+#7 29.67 Preparing to unpack .../08-gnupg_2.2.27-3ubuntu2.5_all.deb ...
+#7 29.68 Unpacking gnupg (2.2.27-3ubuntu2.5) over (2.2.27-3ubuntu2.1) ...
+#7 29.76 Preparing to unpack .../09-gpgsm_2.2.27-3ubuntu2.5_amd64.deb ...
+#7 29.77 Unpacking gpgsm (2.2.27-3ubuntu2.5) over (2.2.27-3ubuntu2.1) ...
+#7 29.85 Preparing to unpack .../10-libsqlite3-0_3.37.2-2ubuntu0.10_amd64.deb ...
+#7 29.88 Unpacking libsqlite3-0:amd64 (3.37.2-2ubuntu0.10) over (3.37.2-2ubuntu0.3) ...
+#7 29.96 Preparing to unpack .../11-libtasn1-6_4.18.0-4ubuntu0.2_amd64.deb ...
+#7 29.98 Unpacking libtasn1-6:amd64 (4.18.0-4ubuntu0.2) over (4.18.0-4build1) ...
+#7 30.04 Setting up libtasn1-6:amd64 (4.18.0-4ubuntu0.2) ...
+#7 30.08 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 30.09 Preparing to unpack .../p11-kit-modules_0.24.0-6ubuntu0.1_amd64.deb ...
+#7 30.11 Unpacking p11-kit-modules:amd64 (0.24.0-6ubuntu0.1) over (0.24.0-6build1) ...
+#7 30.18 Preparing to unpack .../libp11-kit0_0.24.0-6ubuntu0.1_amd64.deb ...
+#7 30.20 Unpacking libp11-kit0:amd64 (0.24.0-6ubuntu0.1) over (0.24.0-6build1) ...
+#7 30.28 Setting up libp11-kit0:amd64 (0.24.0-6ubuntu0.1) ...
+#7 30.35 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 30.36 Preparing to unpack .../libgnutls30_3.7.3-4ubuntu1.9_amd64.deb ...
+#7 30.38 Unpacking libgnutls30:amd64 (3.7.3-4ubuntu1.9) over (3.7.3-4ubuntu1.5) ...
+#7 30.47 Setting up libgnutls30:amd64 (3.7.3-4ubuntu1.9) ...
+#7 30.54 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 30.55 Preparing to unpack .../libsasl2-modules-db_2.1.27+dfsg2-3ubuntu1.4_amd64.deb ...
+#7 30.57 Unpacking libsasl2-modules-db:amd64 (2.1.27+dfsg2-3ubuntu1.4) over (2.1.27+dfsg2-3ubuntu1.2) ...
+#7 30.63 Preparing to unpack .../libsasl2-2_2.1.27+dfsg2-3ubuntu1.4_amd64.deb ...
+#7 30.65 Unpacking libsasl2-2:amd64 (2.1.27+dfsg2-3ubuntu1.4) over (2.1.27+dfsg2-3ubuntu1.2) ...
+#7 30.70 Preparing to unpack .../libldap-2.5-0_2.5.20+dfsg-0ubuntu0.22.04.1_amd64.deb ...
+#7 30.71 Unpacking libldap-2.5-0:amd64 (2.5.20+dfsg-0ubuntu0.22.04.1) over (2.5.18+dfsg-0ubuntu0.22.04.2) ...
+#7 30.77 Preparing to unpack .../gpgv_2.2.27-3ubuntu2.5_amd64.deb ...
+#7 30.78 Unpacking gpgv (2.2.27-3ubuntu2.5) over (2.2.27-3ubuntu2.1) ...
+#7 30.84 Setting up gpgv (2.2.27-3ubuntu2.5) ...
+#7 30.89 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 30.90 Preparing to unpack .../libseccomp2_2.5.3-2ubuntu3~22.04.1_amd64.deb ...
+#7 30.91 Unpacking libseccomp2:amd64 (2.5.3-2ubuntu3~22.04.1) over (2.5.3-2ubuntu2) ...
+#7 30.97 Setting up libseccomp2:amd64 (2.5.3-2ubuntu3~22.04.1) ...
+#7 31.03 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 31.04 Preparing to unpack .../apt_2.4.15ubuntu0.1_amd64.deb ...
+#7 31.09 Unpacking apt (2.4.15ubuntu0.1) over (2.4.13) ...
+#7 31.31 Setting up apt (2.4.15ubuntu0.1) ...
+#7 31.75 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 31.76 Preparing to unpack .../libaudit-common_1%3a3.0.7-1ubuntu0.1_all.deb ...
+#7 31.78 Unpacking libaudit-common (1:3.0.7-1ubuntu0.1) over (1:3.0.7-1build1) ...
+#7 31.82 Setting up libaudit-common (1:3.0.7-1ubuntu0.1) ...
+#7 31.88 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 31.89 Preparing to unpack .../libaudit1_1%3a3.0.7-1ubuntu0.1_amd64.deb ...
+#7 31.90 Unpacking libaudit1:amd64 (1:3.0.7-1ubuntu0.1) over (1:3.0.7-1build1) ...
+#7 31.95 Setting up libaudit1:amd64 (1:3.0.7-1ubuntu0.1) ...
+#7 32.01 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 32.02 Preparing to unpack .../libpam0g_1.4.0-11ubuntu2.8_amd64.deb ...
+#7 32.03 Unpacking libpam0g:amd64 (1.4.0-11ubuntu2.8) over (1.4.0-11ubuntu2.5) ...
+#7 32.09 Setting up libpam0g:amd64 (1.4.0-11ubuntu2.8) ...
+#7 32.21 debconf: unable to initialize frontend: Dialog
+#7 32.21 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#7 32.21 debconf: falling back to frontend: Readline
+#7 32.21 debconf: unable to initialize frontend: Readline
+#7 32.21 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC contains: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.34.0 /usr/local/share/perl/5.34.0 /usr/lib/x86_64-linux-gnu/perl5/5.34 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.34 /usr/share/perl/5.34 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 7.)
+#7 32.21 debconf: falling back to frontend: Teletype
+#7 32.28 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 32.29 Preparing to unpack .../libpam-modules-bin_1.4.0-11ubuntu2.8_amd64.deb ...
+#7 32.30 Unpacking libpam-modules-bin (1.4.0-11ubuntu2.8) over (1.4.0-11ubuntu2.5) ...
+#7 32.38 Setting up libpam-modules-bin (1.4.0-11ubuntu2.8) ...
+#7 32.43 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 32.44 Preparing to unpack .../libpam-modules_1.4.0-11ubuntu2.8_amd64.deb ...
+#7 32.55 debconf: unable to initialize frontend: Dialog
+#7 32.55 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#7 32.55 debconf: falling back to frontend: Readline
+#7 32.55 debconf: unable to initialize frontend: Readline
+#7 32.55 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC contains: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.34.0 /usr/local/share/perl/5.34.0 /usr/lib/x86_64-linux-gnu/perl5/5.34 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.34 /usr/share/perl/5.34 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 7.)
+#7 32.55 debconf: falling back to frontend: Teletype
+#7 32.59 Unpacking libpam-modules:amd64 (1.4.0-11ubuntu2.8) over (1.4.0-11ubuntu2.5) ...
+#7 32.81 Setting up libpam-modules:amd64 (1.4.0-11ubuntu2.8) ...
+#7 32.83 Installing new version of config file /etc/security/namespace.init ...
+#7 32.90 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 32.91 Preparing to unpack .../mount_2.37.2-4ubuntu3.6_amd64.deb ...
+#7 32.92 Unpacking mount (2.37.2-4ubuntu3.6) over (2.37.2-4ubuntu3.4) ...
+#7 33.01 Preparing to unpack .../libattr1_1%3a2.5.1-1ubuntu0.1_amd64.deb ...
+#7 33.02 Unpacking libattr1:amd64 (1:2.5.1-1ubuntu0.1) over (1:2.5.1-1build1) ...
+#7 33.08 Setting up libattr1:amd64 (1:2.5.1-1ubuntu0.1) ...
+#7 33.13 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 33.14 Preparing to unpack .../libblkid1_2.37.2-4ubuntu3.6_amd64.deb ...
+#7 33.16 Unpacking libblkid1:amd64 (2.37.2-4ubuntu3.6) over (2.37.2-4ubuntu3.4) ...
+#7 33.21 Setting up libblkid1:amd64 (2.37.2-4ubuntu3.6) ...
+#7 33.26 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 33.27 Preparing to unpack .../libcap2_1%3a2.44-1ubuntu0.22.04.3_amd64.deb ...
+#7 33.29 Unpacking libcap2:amd64 (1:2.44-1ubuntu0.22.04.3) over (1:2.44-1ubuntu0.22.04.1) ...
+#7 33.34 Setting up libcap2:amd64 (1:2.44-1ubuntu0.22.04.3) ...
+#7 33.39 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 33.40 Preparing to unpack .../libk5crypto3_1.19.2-2ubuntu0.12_amd64.deb ...
+#7 33.41 Unpacking libk5crypto3:amd64 (1.19.2-2ubuntu0.12) over (1.19.2-2ubuntu0.4) ...
+#7 33.47 Setting up libk5crypto3:amd64 (1.19.2-2ubuntu0.12) ...
+#7 33.52 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 33.53 Preparing to unpack .../libkrb5support0_1.19.2-2ubuntu0.12_amd64.deb ...
+#7 33.54 Unpacking libkrb5support0:amd64 (1.19.2-2ubuntu0.12) over (1.19.2-2ubuntu0.4) ...
+#7 33.61 Setting up libkrb5support0:amd64 (1.19.2-2ubuntu0.12) ...
+#7 33.67 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 33.69 Preparing to unpack .../libkrb5-3_1.19.2-2ubuntu0.12_amd64.deb ...
+#7 33.70 Unpacking libkrb5-3:amd64 (1.19.2-2ubuntu0.12) over (1.19.2-2ubuntu0.4) ...
+#7 33.77 Setting up libkrb5-3:amd64 (1.19.2-2ubuntu0.12) ...
+#7 33.83 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 33.84 Preparing to unpack .../libgssapi-krb5-2_1.19.2-2ubuntu0.12_amd64.deb ...
+#7 33.86 Unpacking libgssapi-krb5-2:amd64 (1.19.2-2ubuntu0.12) over (1.19.2-2ubuntu0.4) ...
+#7 33.92 Setting up libgssapi-krb5-2:amd64 (1.19.2-2ubuntu0.12) ...
+#7 33.99 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 34.00 Preparing to unpack .../libssl3_3.0.2-0ubuntu1.31_amd64.deb ...
+#7 34.01 Unpacking libssl3:amd64 (3.0.2-0ubuntu1.31) over (3.0.2-0ubuntu1.18) ...
+#7 34.15 Setting up libssl3:amd64 (3.0.2-0ubuntu1.31) ...
+#7 34.26 debconf: unable to initialize frontend: Dialog
+#7 34.26 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#7 34.26 debconf: falling back to frontend: Readline
+#7 34.26 debconf: unable to initialize frontend: Readline
+#7 34.26 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC contains: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.34.0 /usr/local/share/perl/5.34.0 /usr/lib/x86_64-linux-gnu/perl5/5.34 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.34 /usr/share/perl/5.34 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 7.)
+#7 34.26 debconf: falling back to frontend: Teletype
+#7 34.34 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 34.36 Preparing to unpack .../libmount1_2.37.2-4ubuntu3.6_amd64.deb ...
+#7 34.37 Unpacking libmount1:amd64 (2.37.2-4ubuntu3.6) over (2.37.2-4ubuntu3.4) ...
+#7 34.43 Setting up libmount1:amd64 (2.37.2-4ubuntu3.6) ...
+#7 34.48 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 34.49 Preparing to unpack .../libpam-runtime_1.4.0-11ubuntu2.8_all.deb ...
+#7 34.51 Unpacking libpam-runtime (1.4.0-11ubuntu2.8) over (1.4.0-11ubuntu2.5) ...
+#7 34.61 Setting up libpam-runtime (1.4.0-11ubuntu2.8) ...
+#7 34.72 debconf: unable to initialize frontend: Dialog
+#7 34.72 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#7 34.72 debconf: falling back to frontend: Readline
+#7 34.72 debconf: unable to initialize frontend: Readline
+#7 34.72 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC contains: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.34.0 /usr/local/share/perl/5.34.0 /usr/lib/x86_64-linux-gnu/perl5/5.34 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.34 /usr/share/perl/5.34 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 7.)
+#7 34.72 debconf: falling back to frontend: Teletype
+#7 34.87 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 34.88 Preparing to unpack .../libpcre2-8-0_10.39-3ubuntu0.2_amd64.deb ...
+#7 34.89 Unpacking libpcre2-8-0:amd64 (10.39-3ubuntu0.2) over (10.39-3ubuntu0.1) ...
+#7 34.96 Setting up libpcre2-8-0:amd64 (10.39-3ubuntu0.2) ...
+#7 35.01 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 35.02 Preparing to unpack .../libsmartcols1_2.37.2-4ubuntu3.6_amd64.deb ...
+#7 35.04 Unpacking libsmartcols1:amd64 (2.37.2-4ubuntu3.6) over (2.37.2-4ubuntu3.4) ...
+#7 35.11 Setting up libsmartcols1:amd64 (2.37.2-4ubuntu3.6) ...
+#7 35.18 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 35.19 Preparing to unpack .../libncurses6_6.3-2ubuntu0.4_amd64.deb ...
+#7 35.20 Unpacking libncurses6:amd64 (6.3-2ubuntu0.4) over (6.3-2ubuntu0.1) ...
+#7 35.27 Preparing to unpack .../libncursesw6_6.3-2ubuntu0.4_amd64.deb ...
+#7 35.28 Unpacking libncursesw6:amd64 (6.3-2ubuntu0.4) over (6.3-2ubuntu0.1) ...
+#7 35.35 Preparing to unpack .../libtinfo6_6.3-2ubuntu0.4_amd64.deb ...
+#7 35.36 Unpacking libtinfo6:amd64 (6.3-2ubuntu0.4) over (6.3-2ubuntu0.1) ...
+#7 35.42 Setting up libtinfo6:amd64 (6.3-2ubuntu0.4) ...
+#7 35.48 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 35.49 Preparing to unpack .../libuuid1_2.37.2-4ubuntu3.6_amd64.deb ...
+#7 35.50 Unpacking libuuid1:amd64 (2.37.2-4ubuntu3.6) over (2.37.2-4ubuntu3.4) ...
+#7 35.56 Setting up libuuid1:amd64 (2.37.2-4ubuntu3.6) ...
+#7 35.62 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 35.64 Preparing to unpack .../passwd_1%3a4.8.1-2ubuntu2.3_amd64.deb ...
+#7 35.67 Unpacking passwd (1:4.8.1-2ubuntu2.3) over (1:4.8.1-2ubuntu2.2) ...
+#7 35.87 Setting up passwd (1:4.8.1-2ubuntu2.3) ...
+#7 36.05 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7997 files and directories currently installed.)
+#7 36.06 Preparing to unpack .../00-openssl_3.0.2-0ubuntu1.31_amd64.deb ...
+#7 36.08 Unpacking openssl (3.0.2-0ubuntu1.31) over (3.0.2-0ubuntu1.18) ...
+#7 36.19 Preparing to unpack .../01-ca-certificates_20261130ubuntu0.22.04.1_all.deb ...
+#7 36.20 Unpacking ca-certificates (20261130ubuntu0.22.04.1) over (20240203~22.04.1) ...
+#7 36.55 Preparing to unpack .../02-libexpat1_2.4.7-1ubuntu0.13_amd64.deb ...
+#7 36.57 Unpacking libexpat1:amd64 (2.4.7-1ubuntu0.13) over (2.4.7-1ubuntu0.5) ...
+#7 36.64 Preparing to unpack .../03-locales_2.35-0ubuntu3.19_all.deb ...
+#7 36.66 Unpacking locales (2.35-0ubuntu3.19) over (2.35-0ubuntu3.8) ...
+#7 38.71 Preparing to unpack .../04-tzdata_2026f-0ubuntu0.22.04.1_all.deb ...
+#7 38.72 Unpacking tzdata (2026f-0ubuntu0.22.04.1) over (2024b-0ubuntu0.22.04) ...
+#7 42.85 Preparing to unpack .../05-libnghttp2-14_1.43.0-1ubuntu0.5_amd64.deb ...
+#7 42.86 Unpacking libnghttp2-14:amd64 (1.43.0-1ubuntu0.5) over (1.43.0-1ubuntu0.2) ...
+#7 42.92 Preparing to unpack .../06-libpng16-16_1.6.37-3ubuntu0.7_amd64.deb ...
+#7 42.94 Unpacking libpng16-16:amd64 (1.6.37-3ubuntu0.7) over (1.6.37-3build5) ...
+#7 43.02 Preparing to unpack .../07-wget_1.21.2-2ubuntu1.5_amd64.deb ...
+#7 43.04 Unpacking wget (1.21.2-2ubuntu1.5) over (1.21.2-2ubuntu1.1) ...
+#7 43.12 Preparing to unpack .../08-libbrotli1_1.0.9-2ubuntu0.1_amd64.deb ...
+#7 43.13 Unpacking libbrotli1:amd64 (1.0.9-2ubuntu0.1) over (1.0.9-2build6) ...
+#7 43.22 Preparing to unpack .../09-libssh-4_0.9.6-2ubuntu0.22.04.9_amd64.deb ...
+#7 43.24 Unpacking libssh-4:amd64 (0.9.6-2ubuntu0.22.04.9) over (0.9.6-2ubuntu0.22.04.3) ...
+#7 43.30 Preparing to unpack .../10-curl_7.81.0-1ubuntu1.30_amd64.deb ...
+#7 43.32 Unpacking curl (7.81.0-1ubuntu1.30) over (7.81.0-1ubuntu1.20) ...
+#7 43.38 Preparing to unpack .../11-libcurl4_7.81.0-1ubuntu1.30_amd64.deb ...
+#7 43.39 Unpacking libcurl4:amd64 (7.81.0-1ubuntu1.30) over (7.81.0-1ubuntu1.20) ...
+#7 43.46 Preparing to unpack .../12-libfreetype6_2.11.1+dfsg-1ubuntu0.4_amd64.deb ...
+#7 43.47 Unpacking libfreetype6:amd64 (2.11.1+dfsg-1ubuntu0.4) over (2.11.1+dfsg-1ubuntu0.2) ...
+#7 43.55 Preparing to unpack .../13-p11-kit_0.24.0-6ubuntu0.1_amd64.deb ...
+#7 43.57 Unpacking p11-kit (0.24.0-6ubuntu0.1) over (0.24.0-6build1) ...
+#7 43.65 Setting up libexpat1:amd64 (2.4.7-1ubuntu0.13) ...
+#7 43.67 Setting up wget (1.21.2-2ubuntu1.5) ...
+#7 43.68 Setting up libbrotli1:amd64 (1.0.9-2ubuntu0.1) ...
+#7 43.70 Setting up libsqlite3-0:amd64 (3.37.2-2ubuntu0.10) ...
+#7 43.71 Setting up libnghttp2-14:amd64 (1.43.0-1ubuntu0.5) ...
+#7 43.72 Setting up locales (2.35-0ubuntu3.19) ...
+#7 43.82 debconf: unable to initialize frontend: Dialog
+#7 43.82 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#7 43.82 debconf: falling back to frontend: Readline
+#7 43.82 debconf: unable to initialize frontend: Readline
+#7 43.82 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC contains: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.34.0 /usr/local/share/perl/5.34.0 /usr/lib/x86_64-linux-gnu/perl5/5.34 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.34 /usr/share/perl/5.34 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 7.)
+#7 43.82 debconf: falling back to frontend: Teletype
+#7 44.51 Generating locales (this might take a while)...
+#7 44.53   en_US.UTF-8... done
+#7 46.81 Generation complete.
+#7 46.85 Setting up libsasl2-modules-db:amd64 (2.1.27+dfsg2-3ubuntu1.4) ...
+#7 46.87 Setting up tzdata (2026f-0ubuntu0.22.04.1) ...
+#7 46.97 debconf: unable to initialize frontend: Dialog
+#7 46.97 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#7 46.97 debconf: falling back to frontend: Readline
+#7 46.97 debconf: unable to initialize frontend: Readline
+#7 46.97 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC contains: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.34.0 /usr/local/share/perl/5.34.0 /usr/lib/x86_64-linux-gnu/perl5/5.34 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.34 /usr/share/perl/5.34 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 7.)
+#7 46.97 debconf: falling back to frontend: Teletype
+#7 47.02 
+#7 47.02 Current default time zone: 'Etc/UTC'
+#7 47.02 Local time is now:      Mon Dec 14 04:30:00 UTC 2026.
+#7 47.02 Universal Time is now:  Mon Dec 14 04:30:00 UTC 2026.
+#7 47.02 Run 'dpkg-reconfigure tzdata' if you wish to change it.
+#7 47.02 
+#7 47.06 Setting up p11-kit-modules:amd64 (0.24.0-6ubuntu0.1) ...
+#7 47.07 Setting up gnupg-l10n (2.2.27-3ubuntu2.5) ...
+#7 47.08 Setting up libncurses6:amd64 (6.3-2ubuntu0.4) ...
+#7 47.10 Setting up libpng16-16:amd64 (1.6.37-3ubuntu0.7) ...
+#7 47.11 Setting up libncursesw6:amd64 (6.3-2ubuntu0.4) ...
+#7 47.13 Setting up libsasl2-2:amd64 (2.1.27+dfsg2-3ubuntu1.4) ...
+#7 47.14 Setting up libssh-4:amd64 (0.9.6-2ubuntu0.22.04.9) ...
+#7 47.15 Setting up mount (2.37.2-4ubuntu3.6) ...
+#7 47.16 Setting up gpgconf (2.2.27-3ubuntu2.5) ...
+#7 47.18 Setting up p11-kit (0.24.0-6ubuntu0.1) ...
+#7 47.19 Setting up openssl (3.0.2-0ubuntu1.31) ...
+#7 47.21 Setting up gpg (2.2.27-3ubuntu2.5) ...
+#7 47.22 Setting up gnupg-utils (2.2.27-3ubuntu2.5) ...
+#7 47.23 Setting up gpg-agent (2.2.27-3ubuntu2.5) ...
+#7 47.84 Setting up gpgsm (2.2.27-3ubuntu2.5) ...
+#7 47.86 Setting up libldap-2.5-0:amd64 (2.5.20+dfsg-0ubuntu0.22.04.1) ...
+#7 47.87 Setting up dirmngr (2.2.27-3ubuntu2.5) ...
+#7 48.06 Setting up ca-certificates (20261130ubuntu0.22.04.1) ...
+#7 48.18 debconf: unable to initialize frontend: Dialog
+#7 48.18 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#7 48.18 debconf: falling back to frontend: Readline
+#7 48.18 debconf: unable to initialize frontend: Readline
+#7 48.18 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC contains: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.34.0 /usr/local/share/perl/5.34.0 /usr/lib/x86_64-linux-gnu/perl5/5.34 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.34 /usr/share/perl/5.34 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 7.)
+#7 48.18 debconf: falling back to frontend: Teletype
+#7 50.42 Setting up libfreetype6:amd64 (2.11.1+dfsg-1ubuntu0.4) ...
+#7 50.43 Setting up gpg-wks-server (2.2.27-3ubuntu2.5) ...
+#7 50.45 Setting up libcurl4:amd64 (7.81.0-1ubuntu1.30) ...
+#7 50.46 Setting up curl (7.81.0-1ubuntu1.30) ...
+#7 50.47 Setting up gpg-wks-client (2.2.27-3ubuntu2.5) ...
+#7 50.49 Setting up gnupg (2.2.27-3ubuntu2.5) ...
+#7 50.50 Processing triggers for libc-bin (2.35-0ubuntu3.19) ...
+#7 50.53 Processing triggers for ca-certificates (20261130ubuntu0.22.04.1) ...
+#7 50.53 Updating certificates in /etc/ssl/certs...
+#7 51.54 rehash: warning: skipping ca-certificates.crt,it does not contain exactly one certificate or CRL
+#7 51.56 17 added, 51 removed; done.
+#7 51.56 Running hooks in /etc/ca-certificates/update.d...
+#7 51.56 done.
+#7 51.66 Reading package lists...
+#7 53.60 Building dependency tree...
+#7 53.98 Reading state information...
+#7 54.45 The following additional packages will be installed:
+#7 54.45   libmpdec3 libpython3.10-minimal libpython3.10-stdlib media-types
+#7 54.45   python3.10-minimal
+#7 54.45 Suggested packages:
+#7 54.45   python3.10-venv python3.10-doc binutils binfmt-support
+#7 54.53 The following NEW packages will be installed:
+#7 54.53   libmpdec3 libpython3.10-minimal libpython3.10-stdlib media-types python3.10
+#7 54.53   python3.10-minimal
+#7 54.89 0 upgraded, 6 newly installed, 0 to remove and 0 not upgraded.
+#7 54.89 Need to get 5,558 kB of archives.
+#7 54.89 After this operation, 20.7 MB of additional disk space will be used.
+#7 54.89 Get:1 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libpython3.10-minimal amd64 3.10.12-1~22.04.19 [817 kB]
+#7 56.04 Get:2 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 python3.10-minimal amd64 3.10.12-1~22.04.19 [2,270 kB]
+#7 56.38 Get:3 http://archive.ubuntu.com/ubuntu jammy/main amd64 libmpdec3 amd64 2.5.1-2build2 [86.8 kB]
+#7 56.38 Get:4 http://archive.ubuntu.com/ubuntu jammy/main amd64 media-types all 7.0.0 [25.5 kB]
+#7 56.38 Get:5 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libpython3.10-stdlib amd64 3.10.12-1~22.04.19 [1,851 kB]
+#7 56.51 Get:6 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 python3.10 amd64 3.10.12-1~22.04.19 [508 kB]
+#7 56.71 debconf: delaying package configuration, since apt-utils is not installed
+#7 56.76 Fetched 5,558 kB in 2s (2,800 kB/s)
+#7 56.79 Selecting previously unselected package libpython3.10-minimal:amd64.
+#7 56.79 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 7967 files and directories currently installed.)
+#7 56.80 Preparing to unpack .../0-libpython3.10-minimal_3.10.12-1~22.04.19_amd64.deb ...
+#7 56.80 Unpacking libpython3.10-minimal:amd64 (3.10.12-1~22.04.19) ...
+#7 56.92 Selecting previously unselected package python3.10-minimal.
+#7 56.93 Preparing to unpack .../1-python3.10-minimal_3.10.12-1~22.04.19_amd64.deb ...
+#7 56.93 Unpacking python3.10-minimal (3.10.12-1~22.04.19) ...
+#7 57.02 Selecting previously unselected package libmpdec3:amd64.
+#7 57.03 Preparing to unpack .../2-libmpdec3_2.5.1-2build2_amd64.deb ...
+#7 57.04 Unpacking libmpdec3:amd64 (2.5.1-2build2) ...
+#7 57.08 Selecting previously unselected package media-types.
+#7 57.08 Preparing to unpack .../3-media-types_7.0.0_all.deb ...
+#7 57.08 Unpacking media-types (7.0.0) ...
+#7 57.12 Selecting previously unselected package libpython3.10-stdlib:amd64.
+#7 57.12 Preparing to unpack .../4-libpython3.10-stdlib_3.10.12-1~22.04.19_amd64.deb ...
+#7 57.12 Unpacking libpython3.10-stdlib:amd64 (3.10.12-1~22.04.19) ...
+#7 57.26 Selecting previously unselected package python3.10.
+#7 57.27 Preparing to unpack .../5-python3.10_3.10.12-1~22.04.19_amd64.deb ...
+#7 57.27 Unpacking python3.10 (3.10.12-1~22.04.19) ...
+#7 57.32 Setting up media-types (7.0.0) ...
+#7 57.33 Setting up libpython3.10-minimal:amd64 (3.10.12-1~22.04.19) ...
+#7 57.35 Setting up libmpdec3:amd64 (2.5.1-2build2) ...
+#7 57.36 Setting up python3.10-minimal (3.10.12-1~22.04.19) ...
+#7 58.25 Setting up libpython3.10-stdlib:amd64 (3.10.12-1~22.04.19) ...
+#7 58.26 Setting up python3.10 (3.10.12-1~22.04.19) ...
+#7 59.17 Processing triggers for libc-bin (2.35-0ubuntu3.19) ...
+#7 DONE 59.4s
+
+#8 [stage-0  4/22] WORKDIR /opt/uv-project
+#8 sha256:a2ac6dbf314b17105c2188e727987c332811acb52792a8e935dfa34419ddba12
+#8 DONE 0.1s
+
+#10 [stage-0  5/22] COPY infra/docker/flink-benchmark/pyproject.toml infra/docker/flink-benchmark/uv.lock ./
+#10 sha256:d3a75f54a520c37274e3ee68ae85576416a123349749a5049de4c3056a02438e
+#10 DONE 0.1s
+
+#11 [stage-0  6/22] RUN uv sync --locked --no-dev --extra flink --no-install-project --python /usr/bin/python3.10     && /opt/venv/bin/python -c "import pyflink, confluent_kafka, yaml; print('pyflink ok')"
+#11 sha256:0a3cc4156b7872adf2d1c403df8bc8a9db22ac3ec2250232eb8de8c1a61aed0c
+#11 0.444 Using CPython 3.10.12 interpreter at: /usr/bin/python3.10
+#11 0.445 Creating virtual environment at: /opt/venv
+#11 0.455 Resolved 54 packages in 2ms
+#11 0.605 Downloading setuptools (1.0MiB)
+#11 0.608 Downloading apache-flink (2.5MiB)
+#11 0.620 Downloading confluent-kafka (3.8MiB)
+#11 0.622 Downloading numpy (16.5MiB)
+#11 0.623 Downloading pymongo (1.0MiB)
+#11 0.626 Downloading grpcio (7.0MiB)
+#11 0.627 Downloading fastavro (3.0MiB)
+#11 0.629 Downloading apache-beam (13.6MiB)
+#11 0.630 Downloading pyarrow (33.3MiB)
+#11 0.632 Downloading zstandard (5.3MiB)
+#11 0.683 Downloading pandas (12.2MiB)
+#11 0.785    Building docopt==0.6.2
+#11 0.788    Building avro-python3==1.10.2
+#11 1.106    Building crcmod==1.7
+#11 1.115    Building dill==0.3.1.1
+#11 1.124    Building hdfs==2.7.3
+#11 1.651  Downloaded pymongo
+#11 1.652  Downloaded setuptools
+#11 2.056  Downloaded apache-flink
+#11 2.184  Downloaded fastavro
+#11 2.299  Downloaded confluent-kafka
+#11 2.944  Downloaded zstandard
+#11 3.717  Downloaded grpcio
+#11 5.510  Downloaded apache-beam
+#11 5.519  Downloaded pandas
+#11 6.548  Downloaded numpy
+#11 6.896       Built docopt==0.6.2
+#11 7.793       Built dill==0.3.1.1
+#11 7.961       Built crcmod==1.7
+#11 8.708       Built hdfs==2.7.3
+#11 8.832       Built avro-python3==1.10.2
+#11 9.344  Downloaded pyarrow
+#11 16.96    Building apache-flink-libraries==1.19.1
+#11 32.62       Built apache-flink-libraries==1.19.1
+#11 33.54 Prepared 43 packages in 33.07s
+#11 36.96 Installed 43 packages in 3.42s
+#11 36.96  + apache-beam==2.48.0
+#11 36.96  + apache-flink==1.19.1
+#11 36.96  + apache-flink-libraries==1.19.1
+#11 36.97  + avro-python3==1.10.2
+#11 36.97  + certifi==2026.10.23
+#11 36.97  + charset-normalizer==3.5.2
+#11 36.97  + cloudpickle==2.2.1
+#11 36.97  + confluent-kafka==2.6.1
+#11 36.97  + crcmod==1.7
+#11 36.97  + dill==0.3.1.1
+#11 36.97  + dnspython==2.8.0
+#11 36.97  + docopt==0.6.2
+#11 36.97  + fastavro==1.12.2
+#11 36.97  + fasteners==0.20
+#11 36.97  + find-libpython==0.5.1
+#11 36.97  + grpcio==1.85.1
+#11 36.97  + hdfs==2.7.3
+#11 36.97  + httplib2==0.22.0
+#11 36.97  + idna==3.20
+#11 36.97  + numpy==1.24.4
+#11 36.97  + objsize==0.6.1
+#11 36.97  + orjson==3.13.0
+#11 36.97  + pandas==2.3.3
+#11 36.97  + pemja==0.4.1
+#11 36.98  + proto-plus==1.27.1
+#11 36.98  + protobuf==4.23.4
+#11 36.98  + py4j==0.10.9.7
+#11 36.98  + pyarrow==11.0.0
+#11 36.98  + pydot==1.4.2
+#11 36.98  + pymongo==4.18.3
+#11 36.98  + pyparsing==3.3.3
+#11 36.98  + python-dateutil==2.9.0.post0
+#11 36.98  + pytz==2026.6
+#11 36.98  + pyyaml==6.0.2
+#11 36.98  + regex==2026.9.29
+#11 36.98  + requests==2.34.2
+#11 36.98  + ruamel-yaml==0.19.1
+#11 36.98  + setuptools==80.10.2
+#11 36.98  + six==1.17.0
+#11 36.98  + typing-extensions==4.16.0
+#11 36.98  + tzdata==2026.6
+#11 36.98  + urllib3==2.8.0
+#11 36.98  + zstandard==0.25.0
+#11 37.71 pyflink ok
+#11 DONE 37.8s
+
+#12 [stage-0  7/22] RUN cp /opt/flink/opt/flink-python-1.19.1.jar /opt/flink/lib/     && mkdir -p /flink-data && chown flink:flink /flink-data
+#12 sha256:d1e91920bcf8fca74b7d6828445a19bbd86de888cbd1186c1869b2f416ea4cc0
+#12 DONE 0.7s
+
+#13 [stage-0  8/22] RUN set -eu; mkdir -p /opt/delta-flink-jars; cd /opt/delta-flink-jars;     for spec in       d75558fb9edca17a5c8d6075f5bde01424cb8f1ae252d98c0b1c5993173a8c92=io/delta/delta-flink/3.2.1/delta-flink-3.2.1.jar       d18f4794a2a1c7f9dff7940d1445ad262bc39adda7fac568ddd2809b5ecc158d=io/delta/delta-standalone_2.12/3.2.1/delta-standalone_2.12-3.2.1.jar       4dcc179fc4076bda5060a4038f979c53e1f5916cf04971e28f9441db390763c7=io/delta/delta-storage/3.2.1/delta-storage-3.2.1.jar       5eebd72e0419218653a977adfa389b8509bb9ee0c6678a8e000ec344b7e72199=org/apache/flink/flink-parquet/1.19.1/flink-parquet-1.19.1.jar       10b8edb304bccc10a939d29edde128d0f6d95129427ec69f5cc7003ba8c6b737=org/apache/hadoop/hadoop-common/3.3.6/hadoop-common-3.3.6.jar       02444e5dec3ef67251b61816001d3a0b1374b0334ed847b1d77f0750234c12d9=org/apache/hadoop/hadoop-annotations/3.3.6/hadoop-annotations-3.3.6.jar       bb477b94b2a653cdca1e83d7525152108d9faeca74409c22b8f989659abea607=org/apache/hadoop/hadoop-auth/3.3.6/hadoop-auth-3.3.6.jar       deb286d201c2ef7621e6eaddd477992a8b8523ae030fe57c9e80b255ad759db3=org/apache/hadoop/hadoop-mapreduce-client-core/3.3.6/hadoop-mapreduce-client-core-3.3.6.jar       f747a38003e7fd4c2e9219b39eb67025767a5794bec1874a4a0fc80170aab63d=org/apache/hadoop/thirdparty/hadoop-shaded-guava/1.6.0/hadoop-shaded-guava-1.6.0.jar       dbb958cb89f1d45238b061e146249494ff887f5f42b671a3956e98956e0d5c53=com/fasterxml/woodstox/woodstox-core/5.4.0/woodstox-core-5.4.0.jar       678567e48b51a42c65c699f266539ad3d676d4b1a5b0ad7d89ece8b9d5772579=org/codehaus/woodstox/stax2-api/4.2.1/stax2-api-4.2.1.jar       e5c46e4b0b1acddbc96651838c19d3df70da92dfb5107a6e4c42cb92d3a300bd=org/apache/commons/commons-configuration2/2.8.0/commons-configuration2-2.8.0.jar       770cd903fa7b604d1f7ef7ba17f84108667294b2b478be8ed1af3bffb4ae0018=org/apache/commons/commons-text/1.10.0/commons-text-1.10.0.jar       d919d904486c037f8d193412da0c92e22a9fa24230b9d67a57855c5c31c7e94e=org/apache/commons/commons-lang3/3.12.0/commons-lang3-3.12.0.jar       e7cd8951956d349b568b7ccfd4f5b2529a8c113e67c32b028f52ffda371259d9=commons-cli/commons-cli/1.2/commons-cli-1.2.jar       eeeae917917144a68a741d4c0dff66aa5c5c5fd85593ff217bced3fc8ca783b8=commons-collections/commons-collections/3.2.2/commons-collections-3.2.2.jar       6aecfd5459728a595601cfa07258d131972ffc39b492eb48bdd596577a2f244a=org/apache/commons/commons-compress/1.21/commons-compress-1.21.jar       24ada84d1b5de584e3e84b06f0c7dd562cee6eafe8dea8083bd8eb123823bbe7=com/google/re2j/re2j/1.1/re2j-1.1.jar       d2dd293c2d13f66db0d04313860190ab74801571f0ca300d12fa14ffbcb960be=org/apache/parquet/parquet-hadoop-bundle/1.18.2/parquet-hadoop-bundle-1.18.2.jar       6a783d8f9dba3d3cf7265435f134402f63c05838aa6cbcc4297ad3a5b2842baf=org/locationtech/jts/jts-core/1.20.0/jts-core-1.20.0.jar       e51e6636c003359e106bea4ad99def70e613c290190c8c84f10f9560dd5b00ae=org/scala-lang/scala-library/2.12.18/scala-library-2.12.18.jar       148d118f2fab77217bee022edd399062aab1d36ef389c2e8bd59b0850e2a12a5=com/chuusai/shapeless_2.12/2.3.4/shapeless_2.12-2.3.4.jar       8499054aa4e490ae94703b2be653af954db5193e277673f17886bd2e57d16c90=org/scala-lang/modules/scala-collection-compat_2.12/2.4.3/scala-collection-compat_2.12-2.4.3.jar       daddea1ea0be0f56978ab3006b8ac92834afeefbd9b7e4e6316fca57df0fa636=commons-logging/commons-logging/1.2/commons-logging-1.2.jar       b530942257fb935f8b2cfaa5f8eb5bd59c555fd8e8d01b8ce98912e077ea606c=com/google/guava/guava/33.7.2-jre/guava-33.7.2-jre.jar       cbfc3906b19b8f55dd7cfd6dfe0aa4532e834250d7f080bd8d211a3e246b59cb=com/google/guava/failureaccess/1.0.3/failureaccess-1.0.3.jar       367afb4be3efa8a1636200b5faefb67d7d0a1b730f64ec55a971229cb673bc23=com/fasterxml/jackson/core/jackson-core/2.18.12/jackson-core-2.18.12.jar       02b62d64819bc1dbad7f1195c805f950ab3dceef1a479d0e9c55d99b7a04c255=com/fasterxml/jackson/core/jackson-databind/2.18.12/jackson-databind-2.18.12.jar       143b94dd8caa3d5eb4417672f7d00472cec33626cbcb0fd35f0616de0dbccabf=com/fasterxml/jackson/core/jackson-annotations/2.18.12/jackson-annotations-2.18.12.jar       02222e2b190ce393558e34ce20e809c91f4dd7df4b09a624db13ee1a233932da=com/fasterxml/jackson/module/jackson-module-scala_2.12/2.18.12/jackson-module-scala_2.12-2.18.12.jar       e1dbd54f793aaf73bdb9e8f4f44a56f90dc3156977b6cb8974ad70d554b0d4e1=com/fasterxml/jackson/datatype/jackson-datatype-jdk8/2.18.12/jackson-datatype-jdk8-2.18.12.jar       688cb118a6021d819138e855208c956031688be4b47a24bb615becc63acedf07=com/thoughtworks/paranamer/paranamer/2.8/paranamer-2.8.jar       5620c3792efe43f43590c8da4dff8b892e91eaab69dee0a06c6ebcfdf70e4ae3=com/google/cloud/bigdataoss/gcs-connector/3.1.24/gcs-connector-3.1.24-shaded.jar     ; do sum="${spec%%=*}"; path="${spec#*=}"; file="${path##*/}";       curl -fsSL --retry 3 -o "$file" "${MAVEN}/${path}";       echo "$sum  $file" | sha256sum -c -;     done
+#13 sha256:cb413c5304adbbe9c5bc5d9c62b4f58b2b2bab80e1e128df47c6b297afaaaabf
+#13 0.570 delta-flink-3.2.1.jar: OK
+#13 0.826 delta-standalone_2.12-3.2.1.jar: OK
+#13 0.937 delta-storage-3.2.1.jar: OK
+#13 1.040 flink-parquet-1.19.1.jar: OK
+#13 1.201 hadoop-common-3.3.6.jar: OK
+#13 1.289 hadoop-annotations-3.3.6.jar: OK
+#13 1.384 hadoop-auth-3.3.6.jar: OK
+#13 1.498 hadoop-mapreduce-client-core-3.3.6.jar: OK
+#13 1.631 hadoop-shaded-guava-1.6.0.jar: OK
+#13 1.739 woodstox-core-5.4.0.jar: OK
+#13 1.867 stax2-api-4.2.1.jar: OK
+#13 1.969 commons-configuration2-2.8.0.jar: OK
+#13 2.060 commons-text-1.10.0.jar: OK
+#13 2.181 commons-lang3-3.12.0.jar: OK
+#13 2.269 commons-cli-1.2.jar: OK
+#13 2.400 commons-collections-3.2.2.jar: OK
+#13 2.507 commons-compress-1.21.jar: OK
+#13 2.604 re2j-1.1.jar: OK
+#13 2.785 parquet-hadoop-bundle-1.18.2.jar: OK
+#13 2.895 jts-core-1.20.0.jar: OK
+#13 3.047 scala-library-2.12.18.jar: OK
+#13 3.169 shapeless_2.12-2.3.4.jar: OK
+#13 3.273 scala-collection-compat_2.12-2.4.3.jar: OK
+#13 3.363 commons-logging-1.2.jar: OK
+#13 3.498 guava-33.7.2-jre.jar: OK
+#13 3.584 failureaccess-1.0.3.jar: OK
+#13 3.690 jackson-core-2.18.12.jar: OK
+#13 3.836 jackson-databind-2.18.12.jar: OK
+#13 4.012 jackson-annotations-2.18.12.jar: OK
+#13 4.218 jackson-module-scala_2.12-2.18.12.jar: OK
+#13 4.414 jackson-datatype-jdk8-2.18.12.jar: OK
+#13 4.633 paranamer-2.8.jar: OK
+#13 5.778 gcs-connector-3.1.24-shaded.jar: OK
+#13 DONE 6.1s
+
+#14 [stage-0  9/22] COPY infra/docker/flink-benchmark/hadoop-conf/core-site.xml /opt/hadoop-conf/core-site.xml
+#14 sha256:d50aa5d5e859b3bbfd4b512b9b8de6c48c515e797fb649efb55b2816f5998b7b
+#14 DONE 0.1s
+
+#15 [stage-0 10/22] RUN chmod 0644 /opt/delta-flink-jars/*.jar /opt/hadoop-conf/core-site.xml
+#15 sha256:94c3448f01f4759a8f9571252be7fd0a21c3d58818c8c0b3e6b6ec5cefbfba86
+#15 DONE 0.8s
+
+#16 [stage-0 11/22] WORKDIR /opt/ewallet
+#16 sha256:7d38619a0f406374b0a8dc96f94e7ac22ae563077c1f2dde27c4b4372b6dc746
+#16 DONE 0.0s
+
+#17 [stage-0 12/22] COPY ai_platform/__init__.py ai_platform/__init__.py
+#17 sha256:44c12a0318925d6a147f716fba2ac6f84652aac02fa1cfff498bc7634229426d
+#17 DONE 0.0s
+
+#18 [stage-0 13/22] COPY ai_platform/features/__init__.py ai_platform/features/__init__.py
+#18 sha256:70650bcf236aedcf0165d55aeac6a10dd3e515e9dd378f3352a053c192bbe82e
+#18 DONE 0.0s
+
+#19 [stage-0 14/22] COPY ai_platform/features/feast/__init__.py ai_platform/features/feast/schema.py ai_platform/features/feast/
+#19 sha256:21a6ab3464c18bfb2c0170346896e8246ff485ec9a2a5e2a5dc06ee2f545098d
+#19 DONE 0.1s
+
+#20 [stage-0 15/22] COPY data_platform/__init__.py data_platform/__init__.py
+#20 sha256:2f5c30c44e6a8f9b966d05c23625f19d68b2accd240f08bb347aee42a888c8fb
+#20 DONE 0.0s
+
+#21 [stage-0 16/22] COPY data_platform/generation/__init__.py data_platform/generation/__init__.py
+#21 sha256:6c5a3921c09241628e39aa5815f49f9fe6064faf361e780a3a90a9d6f45f2660
+#21 DONE 0.0s
+
+#22 [stage-0 17/22] COPY data_platform/generation/src/__init__.py data_platform/generation/src/fintech_schema.py data_platform/generation/src/
+#22 sha256:f195e61b334454aa141270b18cb9922f457022566eda0b63487d415ca4320e02
+#22 DONE 0.0s
+
+#23 [stage-0 18/22] COPY data_platform/processing/flink/jars/flink-sql-connector-kafka-3.3.0-1.19.jar data_platform/processing/flink/jars/
+#23 sha256:33792b30e65e779a6607c20b85fbdb500a9a934474aaf71b1e86102dbd41d0e3
+#23 DONE 0.1s
+
+#24 [stage-0 19/22] COPY data_platform/processing/flink/jars/flink-sql-connector-kafka-3.3.0-1.19.jar /opt/flink/lib/
+#24 sha256:b23b2f3e9312d3e0a5aab5dd68abf41f6e2798ce911fe7733c319d2cf5942756
+#24 DONE 0.1s
+
+#25 [stage-0 20/22] COPY data_platform/streaming data_platform/streaming
+#25 sha256:dfd77410b2c1a9b3be7d70094ea59e4391eeee74835cc4ac2412dd7691f30bdd
+#25 DONE 0.1s
+
+#26 [stage-0 21/22] COPY configs/streaming configs/streaming
+#26 sha256:e21b596088caee940fe5d98095b0b0b13699c0ae818846633df7e27498464abc
+#26 DONE 0.0s
+
+#27 [stage-0 22/22] RUN python -m compileall -q data_platform/streaming     && python -c "from data_platform.streaming.config.settings import BASELINE, OPTIMIZED; print(BASELINE.config_sha256, OPTIMIZED.config_sha256)"
+#27 sha256:4dc03b381037132c29414d2165f0977c9096ee8b3b3bfb44d953a1f5d70d3ff1
+#27 0.631 bb986fdb52a276486dd83cbac0b8ba0756d1aa6a6e18d88eb815e59323f82a43 4716db10d602fa09de944ca3a53cedb2727978aaad5cdb296301a2d6f3e1225f
+#27 DONE 0.7s
+
+#28 exporting to image
+#28 sha256:e8c613e07b0b7ff33893b694f7759a10d42e180f2b4dc349fb57dc6b71dcab00
+#28 exporting layers
+#28 exporting layers 7.3s done
+#28 writing image sha256:ded3005205608eb4550546804109a2494aed79959ebf95612a463b120308c714
+#28 writing image sha256:ded3005205608eb4550546804109a2494aed79959ebf95612a463b120308c714 done
+#28 naming to asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a:79a7bd55a2c6ddeb6a5908b1425376731864f610 done
+#28 DONE 7.3s
+PUSH
+Pushing asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a:79a7bd55a2c6ddeb6a5908b1425376731864f610
+The push refers to repository [asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a]
+63c8e388e71a: Preparing
+bae1d4d77a50: Preparing
+6791d1eacd95: Preparing
+d1b7bf657f9e: Preparing
+e463661646e1: Preparing
+e818b3410f27: Preparing
+4113985f5602: Preparing
+116cf4b81698: Preparing
+6019cdbacc28: Preparing
+a1dd79fe03ca: Preparing
+c032586044bf: Preparing
+3bffa91c4f43: Preparing
+76f4e8df86be: Preparing
+fb99c9a06565: Preparing
+e15833d02a59: Preparing
+27cda863331b: Preparing
+366c3e229f07: Preparing
+d8463a77b7a5: Preparing
+945d11ba6a26: Preparing
+202e6644cf06: Preparing
+854b0a4c5f9c: Preparing
+e1b2b6a88da5: Preparing
+285db35d3142: Preparing
+ea62967f6bb5: Preparing
+8e251ada01cd: Preparing
+255c84992e3a: Preparing
+842d42ac2a28: Preparing
+d2e07a5d820e: Preparing
+c4c0b62ea5bf: Preparing
+f1f4dc9155bd: Preparing
+5e41c8687e79: Preparing
+270a1170e7e3: Preparing
+c032586044bf: Waiting
+3bffa91c4f43: Waiting
+76f4e8df86be: Waiting
+fb99c9a06565: Waiting
+e15833d02a59: Waiting
+27cda863331b: Waiting
+366c3e229f07: Waiting
+d8463a77b7a5: Waiting
+945d11ba6a26: Waiting
+202e6644cf06: Waiting
+854b0a4c5f9c: Waiting
+e1b2b6a88da5: Waiting
+285db35d3142: Waiting
+ea62967f6bb5: Waiting
+8e251ada01cd: Waiting
+255c84992e3a: Waiting
+842d42ac2a28: Waiting
+d2e07a5d820e: Waiting
+c4c0b62ea5bf: Waiting
+f1f4dc9155bd: Waiting
+5e41c8687e79: Waiting
+270a1170e7e3: Waiting
+a1dd79fe03ca: Pushed
+116cf4b81698: Pushed
+6791d1eacd95: Pushed
+bae1d4d77a50: Pushed
+6019cdbacc28: Pushed
+4113985f5602: Pushed
+e463661646e1: Pushed
+e818b3410f27: Pushed
+63c8e388e71a: Pushed
+d1b7bf657f9e: Pushed
+c032586044bf: Pushed
+3bffa91c4f43: Pushed
+d8463a77b7a5: Pushed
+fb99c9a06565: Pushed
+e1b2b6a88da5: Layer already exists
+945d11ba6a26: Pushed
+285db35d3142: Layer already exists
+ea62967f6bb5: Layer already exists
+8e251ada01cd: Layer already exists
+842d42ac2a28: Layer already exists
+255c84992e3a: Layer already exists
+d2e07a5d820e: Layer already exists
+c4c0b62ea5bf: Layer already exists
+270a1170e7e3: Layer already exists
+5e41c8687e79: Layer already exists
+f1f4dc9155bd: Layer already exists
+27cda863331b: Pushed
+e15833d02a59: Pushed
+854b0a4c5f9c: Pushed
+76f4e8df86be: Pushed
+202e6644cf06: Pushed
+366c3e229f07: Pushed
+79a7bd55a2c6ddeb6a5908b1425376731864f610: digest: sha256:003af2820aa1e3c96b77fad2f390b03a96577f42cf8ae5fa4bed8a862c00a64d size: 7023
+DONE

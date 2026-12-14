@@ -1,0 +1,17 @@
+{
+  "builder": "gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36",
+  "git_sha": "62ca54b1004f86aca3952410b470daf27729e094",
+  "images": {
+    "g3-byo-coordinator": {
+      "build_id": "2881af93-ae23-47b5-85e1-81f1cd862553",
+      "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator@sha256:196780606ec35d234065e7d3f682f043fe72b09e6ea9d6002dba4efcd3fbf93a",
+      "dockerfile": "infra/docker/g3-byo-coordinator/Dockerfile",
+      "registry_readback": "VERIFIED",
+      "reused": false,
+      "revision": "62ca54b1004f86aca3952410b470daf27729e094",
+      "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/62ca54b1004f86aca3952410b470daf27729e094/g3-byo-coordinator.tar.gz#1797226313470808",
+      "source_sha256": "63fd6ee186d87ebc3eecd56df55d8859b6322b1d25a4bed1c0e86152c15159e4",
+      "target": null
+    }
+  }
+}

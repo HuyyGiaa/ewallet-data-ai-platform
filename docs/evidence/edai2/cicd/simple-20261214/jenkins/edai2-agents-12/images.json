@@ -1,0 +1,28 @@
+{
+  "builder": "gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36",
+  "git_sha": "9779a01ff417544bb4a67b452974ebe7ad0849a6",
+  "images": {
+    "g3-byo-coordinator": {
+      "build_id": "86c678e9-75d0-4144-85cc-ed28e38a7c25",
+      "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/g3-byo-coordinator@sha256:f5c49f74949838735f0c267ea828cb951c8108e1433c8f59f58a737cb797ba09",
+      "dockerfile": "infra/docker/g3-byo-coordinator/Dockerfile",
+      "registry_readback": "VERIFIED",
+      "reused": false,
+      "revision": "9779a01ff417544bb4a67b452974ebe7ad0849a6",
+      "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/9779a01ff417544bb4a67b452974ebe7ad0849a6/g3-byo-coordinator.tar.gz#1797223843246342",
+      "source_sha256": "35d6cd3f4658ff31bb8a976239cb1d190b1886898fd934e3ae417fdab2755d50",
+      "target": null
+    },
+    "mcp-tools": {
+      "build_id": "63c8c029-7b2d-4f89-b09b-b82e69bee14e",
+      "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/mcp-tools@sha256:7018c8a41623c81e5a4c4953569c49c1c01118a42408862a2be2badc77d8db06",
+      "dockerfile": "infra/docker/llm-agent-tooling/Dockerfile",
+      "registry_readback": "VERIFIED",
+      "reused": false,
+      "revision": "9779a01ff417544bb4a67b452974ebe7ad0849a6",
+      "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/9779a01ff417544bb4a67b452974ebe7ad0849a6/mcp-tools.tar.gz#1797223687434082",
+      "source_sha256": "35d6cd3f4658ff31bb8a976239cb1d190b1886898fd934e3ae417fdab2755d50",
+      "target": "mcp-server"
+    }
+  }
+}

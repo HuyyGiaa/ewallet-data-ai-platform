@@ -1,0 +1,139 @@
+{
+  "artifacts": {
+    "images": [
+      "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a:79a7bd55a2c6ddeb6a5908b1425376731864f610"
+    ]
+  },
+  "createTime": "2026-12-14T04:28:04.703684845Z",
+  "finishTime": "2026-12-14T04:31:56.332964Z",
+  "id": "cdaaab36-b568-41d2-8b58-b2cb01f4fd38",
+  "images": [
+    "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a:79a7bd55a2c6ddeb6a5908b1425376731864f610"
+  ],
+  "logUrl": "https://console.cloud.google.com/cloud-build/builds;region=asia-southeast1/cdaaab36-b568-41d2-8b58-b2cb01f4fd38?project=198818809719",
+  "logsBucket": "gs://ewallet-data-ai-platform-hg26-cicd-build-logs",
+  "name": "projects/198818809719/locations/asia-southeast1/builds/cdaaab36-b568-41d2-8b58-b2cb01f4fd38",
+  "options": {
+    "logging": "GCS_ONLY",
+    "pool": {},
+    "requestedVerifyOption": "VERIFIED"
+  },
+  "projectId": "ewallet-data-ai-platform-hg26",
+  "queueTtl": "3600s",
+  "results": {
+    "buildStepImages": [
+      "sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36"
+    ],
+    "buildStepOutputs": [
+      ""
+    ],
+    "images": [
+      {
+        "artifactRegistryPackage": "projects/ewallet-data-ai-platform-hg26/locations/asia-southeast1/repositories/ewallet-platform/packages/flink-block-a/versions/sha256:003af2820aa1e3c96b77fad2f390b03a96577f42cf8ae5fa4bed8a862c00a64d",
+        "digest": "sha256:003af2820aa1e3c96b77fad2f390b03a96577f42cf8ae5fa4bed8a862c00a64d",
+        "name": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a:79a7bd55a2c6ddeb6a5908b1425376731864f610",
+        "pushTiming": {
+          "endTime": "2026-12-14T04:31:55.769286697Z",
+          "startTime": "2026-12-14T04:31:07.219959345Z"
+        }
+      }
+    ],
+    "resourceUsage": {
+      "averageCpuUtilization": 0.59512347,
+      "averageMemoryUtilization": 0.10745224,
+      "peakCpuUtilization": 1,
+      "peakMemoryUtilization": 0.14657572,
+      "totalCpuDuration": "268.240s"
+    }
+  },
+  "serviceAccount": "projects/ewallet-data-ai-platform-hg26/serviceAccounts/ewallet-cloudbuild@ewallet-data-ai-platform-hg26.iam.gserviceaccount.com",
+  "source": {
+    "storageSource": {
+      "bucket": "ewallet-data-ai-platform-hg26-cicd-builds",
+      "generation": "1797222484585953",
+      "object": "source/79a7bd55a2c6ddeb6a5908b1425376731864f610/flink-block-a.tar.gz"
+    }
+  },
+  "sourceProvenance": {
+    "fileHashes": {
+      "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/79a7bd55a2c6ddeb6a5908b1425376731864f610/flink-block-a.tar.gz#1797222484585953": {
+        "fileHash": [
+          {
+            "type": "MD5",
+            "value": "Xz/m9zbZarl3qJGTNFU7CA=="
+          },
+          {
+            "type": "SHA256",
+            "value": "hxeZVqVFIk51X3rT7edC94/T1v09qvd5joaoO4eFXf4="
+          }
+        ]
+      }
+    },
+    "resolvedStorageSource": {
+      "bucket": "ewallet-data-ai-platform-hg26-cicd-builds",
+      "generation": "1797222484585953",
+      "object": "source/79a7bd55a2c6ddeb6a5908b1425376731864f610/flink-block-a.tar.gz"
+    }
+  },
+  "startTime": "2026-12-14T04:28:05.997609533Z",
+  "status": "SUCCESS",
+  "steps": [
+    {
+      "args": [
+        "build",
+        "-f",
+        "infra/docker/flink-benchmark/Dockerfile",
+        "--build-arg",
+        "EWALLET_RELEASE_SHA=79a7bd55a2c6ddeb6a5908b1425376731864f610",
+        "--label",
+        "org.opencontainers.image.revision=79a7bd55a2c6ddeb6a5908b1425376731864f610",
+        "--label",
+        "io.ewallet.build.dockerfile=infra/docker/flink-benchmark/Dockerfile",
+        "--label",
+        "io.ewallet.build.target=",
+        "--label",
+        "io.ewallet.build.builder=gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36",
+        "-t",
+        "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/flink-block-a:79a7bd55a2c6ddeb6a5908b1425376731864f610",
+        "."
+      ],
+      "env": [
+        "DOCKER_BUILDKIT=1"
+      ],
+      "name": "gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36",
+      "pullTiming": {
+        "endTime": "2026-12-14T04:28:48.101521391Z",
+        "startTime": "2026-12-14T04:28:22.365421866Z"
+      },
+      "status": "SUCCESS",
+      "timing": {
+        "endTime": "2026-12-14T04:31:07.185353953Z",
+        "startTime": "2026-12-14T04:28:22.365421866Z"
+      }
+    }
+  ],
+  "tags": [
+    "ewallet-jenkins",
+    "flink-block-a",
+    "sha-79a7bd55a2c6"
+  ],
+  "timeout": "2400s",
+  "timing": {
+    "BUILD": {
+      "endTime": "2026-12-14T04:31:07.219601650Z",
+      "startTime": "2026-12-14T04:28:22.361691066Z"
+    },
+    "FETCHSOURCE": {
+      "endTime": "2026-12-14T04:28:22.361350386Z",
+      "startTime": "2026-12-14T04:28:07.912172037Z"
+    },
+    "PUSH": {
+      "endTime": "2026-12-14T04:31:55.773828025Z",
+      "startTime": "2026-12-14T04:31:07.219957911Z"
+    },
+    "STORAGE_SOURCE": {
+      "endTime": "2026-12-14T04:28:22.361350386Z",
+      "startTime": "2026-12-14T04:28:07.912172037Z"
+    }
+  }
+}

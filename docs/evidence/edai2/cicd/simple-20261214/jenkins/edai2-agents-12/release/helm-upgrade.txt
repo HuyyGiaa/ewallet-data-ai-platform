@@ -1,0 +1,7 @@
+Release "llm-agent-mcp" has been upgraded. Happy Helming!
+NAME: llm-agent-mcp
+LAST DEPLOYED: Mon Dec 14 04:52:57 2026
+NAMESPACE: ewallet-mcp
+STATUS: deployed
+REVISION: 39
+TEST SUITE: None

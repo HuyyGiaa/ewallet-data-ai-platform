@@ -1,0 +1,25 @@
+WARNING: Unknown module: jdk.compiler specified to --add-exports
+WARNING: Unknown module: jdk.compiler specified to --add-exports
+WARNING: Unknown module: jdk.compiler specified to --add-exports
+WARNING: Unknown module: jdk.compiler specified to --add-exports
+WARNING: Unknown module: jdk.compiler specified to --add-exports
+2026-12-14 04:38:48,903 WARN  org.apache.hadoop.metrics2.impl.MetricsConfig                [] - Cannot locate configuration: tried hadoop-metrics2-google-hadoop-file-system.properties,hadoop-metrics2.properties
+2026-12-14 04:38:48,972 INFO  org.apache.hadoop.metrics2.impl.MetricsSystemImpl            [] - Scheduled Metric snapshot period at 10 second(s).
+2026-12-14 04:38:48,973 INFO  org.apache.hadoop.metrics2.impl.MetricsSystemImpl            [] - google-hadoop-file-system metrics system started
+Dec 14, 2026 4:38:51 AM com.google.cloud.hadoop.repackaged.gcs.com.google.cloud.hadoop.util.RequestTracker stopTracking
+INFO: [gccl-invocation-id/8fb5711a]: Detected high latency for [url=https://storage.googleapis.com/storage/v1/b/ewallet-data-ai-platform-hg26-rehearsal-5gb-data/o/lakehouse-v2%2Fbronze%2Ftransactions_cdc%2F_delta_log%2F_last_checkpoint?fields=bucket,name,timeCreated,updated,generation,metageneration,size,contentType,contentEncoding,md5Hash,crc32c,metadata; invocationId=gl-java/11.0.26 gdcl/2.9.2 linux/6.12.114 gccl-invocation-id/8fb5711a-3f82-4fba-af8c-26049d768aa4]. durationMs=629; method=GET; thread=Thread-7 [CONTEXT ratelimit_period="10 SECONDS" ]
+Dec 14, 2026 4:38:51 AM com.google.cloud.hadoop.fs.gcs.GhfsGlobalStorageStatistics trackDuration
+INFO: periodic connector metrics: {gcs_api_client_non_found_response_count=1, gcs_api_client_side_error_count=1, gcs_api_time=629, gcs_api_total_request_count=1, gcs_connector_time=1133, gcs_metadata_request=1, gcs_metadata_request_duration=629, gcs_metadata_request_max=629, gcs_metadata_request_mean=629, gcs_metadata_request_min=629, gs_filesystem_create=2, gs_filesystem_initialize=1, op_open=1, op_open_duration=1133, op_open_max=1133, op_open_mean=1133, op_open_min=1133, uptimeSeconds=3} [CONTEXT ratelimit_period="5 MINUTES" ]
+2026-12-14 04:39:09,699 INFO  org.apache.flink.kubernetes.kubeclient.Fabric8FlinkKubeClient [] - Creating configmap shared watcher for ewallet-streaming-cluster-config-map.
+2026-12-14 04:39:10,684 INFO  org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMapSharedInformer [] - Starting to watch for ml-platform/ewallet-streaming-cluster-config-map, watching id:6c5e8918-f734-425a-815f-e4e3b8e78737
+2026-12-14 04:39:29,114 INFO  org.apache.flink.kubernetes.highavailability.KubernetesLeaderRetrievalDriver [] - Stopping KubernetesLeaderRetrievalDriver{configMapName='ewallet-streaming-cluster-config-map'}.
+2026-12-14 04:39:29,116 INFO  org.apache.flink.kubernetes.kubeclient.resources.KubernetesConfigMapSharedInformer [] - Stopped to watch for ml-platform/ewallet-streaming-cluster-config-map, watching id:6c5e8918-f734-425a-815f-e4e3b8e78737
+Job has been submitted with JobID 19d0c0acacffec88caf84a3ebe40c507
+Exception in thread "Thread-12" java.lang.IllegalStateException: Trying to access closed classloader. Please check if you store classloaders directly or indirectly in static fields. If the stacktrace suggests that the leak occurs in a third party library and cannot be fixed immediately, you can disable this check with the configuration 'classloader.check-leaked-classloader'.
+	at org.apache.flink.util.FlinkUserCodeClassLoaders$SafetyNetWrapperClassLoader.ensureInner(FlinkUserCodeClassLoaders.java:189)
+	at org.apache.flink.util.FlinkUserCodeClassLoaders$SafetyNetWrapperClassLoader.loadClass(FlinkUserCodeClassLoaders.java:203)
+	at java.base/java.lang.ClassLoader.loadClass(Unknown Source)
+	at java.base/java.lang.ClassLoader.loadClass(Unknown Source)
+	at org.apache.hadoop.util.ShutdownHookManager.getShutdownHooksInOrder(ShutdownHookManager.java:275)
+	at org.apache.hadoop.util.ShutdownHookManager.executeShutdown(ShutdownHookManager.java:121)
+	at org.apache.hadoop.util.ShutdownHookManager$1.run(ShutdownHookManager.java:95)
