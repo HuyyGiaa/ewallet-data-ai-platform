@@ -3,6 +3,8 @@
 The Specialist accepts the canonical G3 A2A business request, calls only the
 approved MCP Gateway with the official Streamable HTTP client, validates every
 structured tool result and emits one Coordinator-compatible terminal artifact.
+
+Released by the Jenkins job edai2-agents (Jenkinsfile.agents) on every change to the agent paths.
 """
 
 from __future__ import annotations
