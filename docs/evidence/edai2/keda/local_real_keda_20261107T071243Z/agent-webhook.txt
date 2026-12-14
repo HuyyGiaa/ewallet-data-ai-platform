@@ -1,1 +1,0 @@
-scaledobject.keda.sh/drift-specialist created (server dry run)

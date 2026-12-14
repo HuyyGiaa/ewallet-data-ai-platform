@@ -76,7 +76,7 @@ not proven:
   the downstream connection, if available". Under Istio Ambient without a
   waypoint, ztunnel terminates HBONE mTLS and delivers plaintext to the pod.
   Whether agentgateway then sees an identity is UNVERIFIED.
-- Substrate 0.0.9 cannot set the worker pod ServiceAccount (`docs/llm_agent/agents.md`),
+- Substrate 0.0.9 cannot set the worker pod ServiceAccount ([`agents.md`](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/bd800075ed7055a58e626269b3f1d59997a8e53f/docs/llm_agent/agents.md), Git history),
   so per-specialist identity is not source-definable.
 - kagent 0.10.3 `RemoteMCPServer` can only send static headers from a Secret
   or ConfigMap. A rotating per-agent token cannot be delivered.

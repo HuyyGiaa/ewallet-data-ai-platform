@@ -15,8 +15,8 @@ and Git history remain available. The complete old-to-new path map is in the
 | [batch_d_mcp_agent_cd_proposal_20261103.md](../../archive/legacy-docs/docs/edai2/batch_d_mcp_agent_cd_proposal_20261103.md) | Deployment proposal (MCP/agent CD) | [CI/CD architecture §8](cicd/CICD_ARCHITECTURE.md#8-agents-release-mcp-servers-and-specialists) |
 | [integration_handoff_inventory_20261103.md](../../archive/legacy-docs/docs/edai2/integration_handoff_inventory_20261103.md) | Integration handoff | — |
 | [prompt_r33_proposal_20261103.md](../../archive/legacy-docs/docs/edai2/prompt_r33_proposal_20261103.md) | Prompt-management proposal | [CI/CD architecture §9](cicd/CICD_ARCHITECTURE.md#9-coordinator-release-and-prompt-management) |
-| [evidence/edai2/cicd/cicd-v2-20261121/](../evidence/edai2/cicd/cicd-v2-20261121/README.md) | Evidence of the CI/CD V2 rehearsal pipeline (2026-11-20 to 21) | [CI/CD release evidence](cicd/CICD_RELEASE_EVIDENCE.md) |
-| [evidence/edai2/cicd/streaming-production-20261207/](../evidence/edai2/cicd/streaming-production-20261207/README.md) | Evidence of the CI/CD V2 streaming production releases R1 and S4 | [CI/CD release evidence §3](cicd/CICD_RELEASE_EVIDENCE.md#3-streaming-release-edai2-streaming-11) |
+| [evidence/edai2/cicd/cicd-v2-20261121/](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/bd800075ed7055a58e626269b3f1d59997a8e53f/docs/evidence/edai2/cicd/cicd-v2-20261121/README.md) (Git history) | Evidence of the CI/CD V2 rehearsal pipeline (2026-11-20 to 21) | [CI/CD release evidence](cicd/CICD_RELEASE_EVIDENCE.md) |
+| [evidence/edai2/cicd/streaming-production-20261207/](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/bd800075ed7055a58e626269b3f1d59997a8e53f/docs/evidence/edai2/cicd/streaming-production-20261207/README.md) (Git history) | Evidence of the CI/CD V2 streaming production releases R1 and S4 | [CI/CD release evidence §3](cicd/CICD_RELEASE_EVIDENCE.md#3-streaming-release-edai2-streaming-11) |
 | [prompt_registry_incident_f9_20261103.md](../../archive/legacy-docs/docs/edai2/prompt_registry_incident_f9_20261103.md) | Incident record | — |
 | [prompt_registry_m2_networkpolicy_review_20261103.md](../../archive/legacy-docs/docs/edai2/prompt_registry_m2_networkpolicy_review_20261103.md) | Security review | [Infrastructure and Security](platform/GATEWAY_IAC_SECURITY_AB.md) |
 | [prompt_registry_security_assessment_20261103.md](../../archive/legacy-docs/docs/edai2/prompt_registry_security_assessment_20261103.md) | Security assessment | [Infrastructure and Security](platform/GATEWAY_IAC_SECURITY_AB.md) |
@@ -45,7 +45,7 @@ The LLM A/B design moved instead of being archived and is now [`platform/LLM_AB_
 
 **Runbooks and compatibility paths.** Current agent runbooks are under
 `docs/runbooks/edai2/llm_agent/`, and current MLOps references are under
-`docs/edai2/mlops/references/`. Files that remain in `docs/llm_agent/` or
-`docs/ml/` are retained at compatibility paths because source, tests or
-deployment contracts reference them. Superseded phase notes are in the legacy
-archive.
+`docs/edai2/mlops/references/`. The older folders `docs/llm_agent/` and
+`docs/ml/` were removed on 2026-12-14; only code comments still name their files,
+which remain readable in Git history (for example at commit `bd800075`).
+Superseded phase notes are in the legacy archive.

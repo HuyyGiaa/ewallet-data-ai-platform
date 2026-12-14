@@ -1,7 +1,0 @@
-Release "llm-agent" has been upgraded. Happy Helming!
-NAME: llm-agent
-LAST DEPLOYED: Tue Nov 17 05:12:15 2026
-NAMESPACE: default
-STATUS: deployed
-REVISION: 58
-TEST SUITE: None

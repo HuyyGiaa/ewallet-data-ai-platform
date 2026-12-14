@@ -1,3 +1,0 @@
-## uninstall semantics (current single record in ewallet-mcp)
-release "llm-agent-mcp" uninstalled
-28 objects; 28 missing; 0 pods

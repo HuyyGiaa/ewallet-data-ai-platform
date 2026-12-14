@@ -1,1 +1,0 @@
-ewallet-substrate-node-agent   100000   Never   <none>

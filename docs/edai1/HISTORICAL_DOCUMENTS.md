@@ -26,7 +26,7 @@ and Git history remain available. The complete old-to-new path map is in the
 | [SPARK_OWNER_SCHEMA_CHANGE_PROPOSAL.md](../../archive/legacy-docs/docs/edai1/SPARK_OWNER_SCHEMA_CHANGE_PROPOSAL.md) | Schema change proposal | [Schema Design](schema/SCHEMA_DESIGN.md) §5–6 |
 
 Current cloud operating procedures are under `docs/runbooks/edai1/cloud/`.
-Superseded campaign records from `docs/streaming/` are in the legacy archive.
+Superseded campaign records from `docs/streaming/` are in the legacy archive; the folder itself was removed on 2026-12-14 and stays in Git history.
 The small number of files left at compatibility paths are referenced by source,
 tests or deployment contracts and are listed in the relocation manifest.
 

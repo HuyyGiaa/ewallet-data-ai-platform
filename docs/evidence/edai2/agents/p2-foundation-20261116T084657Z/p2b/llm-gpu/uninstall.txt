@@ -1,1 +1,0 @@
-release "llm-gpu-router" uninstalled

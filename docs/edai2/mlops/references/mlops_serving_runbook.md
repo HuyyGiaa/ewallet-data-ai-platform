@@ -25,7 +25,7 @@ for every boundary; images run `uv sync --locked --no-dev`.
 
 ## 1. ML-2 Training Snapshot
 
-`docs/ml/ml2_training_snapshot_operator_runbook.md` for export. PIT
+[`ml2_training_snapshot_operator_runbook.md`](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/bd800075ed7055a58e626269b3f1d59997a8e53f/docs/ml/ml2_training_snapshot_operator_runbook.md) (Git history) for export. PIT
 materialization runs next to the snapshot as a Cloud Run Job
 (`ops/gcp/run_ml2_materialization.py`, image `ml2-materializer`), with the
 bounded Dask reader; publication and DVC stay local and create-only.

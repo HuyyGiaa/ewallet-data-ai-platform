@@ -79,7 +79,7 @@ See [Testing §3.4](../testing/TESTING.md#34-chart-and-security-contracts).
 - Credentials (API keys, MCP service tokens, the Redis password, the Grafana admin password) are Kubernetes Secrets scoped to the namespace that uses them.
 - They are injected as environment variables or files and never placed in images, Helm values or logs.
 
-**Rotation.** Rotation follows a documented lifecycle ([`docs/llm_agent/g3_credential_lifecycle.md`](../../llm_agent/g3_credential_lifecycle.md)): a new key is issued, consumers roll, and the old key is revoked. The MCP negative tests confirm that a revoked token is rejected.
+**Rotation.** Rotation follows a documented lifecycle ([`g3_credential_lifecycle.md`](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/bd800075ed7055a58e626269b3f1d59997a8e53f/docs/llm_agent/g3_credential_lifecycle.md), removed from the tree, kept in Git history): a new key is issued, consumers roll, and the old key is revoked. The MCP negative tests confirm that a revoked token is rejected.
 
 **Leak checks.**
 
