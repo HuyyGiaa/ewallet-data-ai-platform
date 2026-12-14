@@ -1,0 +1,6 @@
+PV_RETAIN pvc=ewallet-rag/data-rag-pgvector-0 pv=pvc-12eb1b02-6e4d-4c45-bf56-3f7f633234b8 before=Retain after=Retain pvc_phase=Bound
+PV_RETAIN pvc=ewallet-airflow/data-airflow-postgres-0 pv=pvc-f62fe06e-c82b-4597-9b8e-9e652b34fc3d before=Retain after=Retain pvc_phase=Bound
+PV_RETAIN pvc=ewallet-airflow/airflow-data pv=pvc-32117b15-8fdc-4d30-864f-0b81291b8e9e before=Retain after=Retain pvc_phase=Bound
+PV_RETAIN pvc=ewallet-datahub/data-datahub-mysql-0 pv=pvc-802c2818-4000-472f-b00c-68f5d0c49a2c before=Retain after=Retain pvc_phase=Bound
+PV_RETAIN pvc=ewallet-datahub/data-datahub-opensearch-0 pv=pvc-902dff32-54af-4851-8eae-d79930a541e0 before=Retain after=Retain pvc_phase=Bound
+PV_RETAIN pvc=ewallet-datahub/data-datahub-broker-0 pv=pvc-aaf8c23d-661c-4d57-a7d7-7bc0746418c8 before=Retain after=Retain pvc_phase=Bound

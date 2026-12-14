@@ -1,0 +1,96 @@
+{
+  "active_revision": "fraud-policy-v2-20261209-58a5ae93ec63",
+  "checks": [
+    {
+      "check": "completeness",
+      "observed": {
+        "documents": 2,
+        "documents_with_chunks": 2,
+        "registered_chunks": 3,
+        "served_chunks": 3
+      },
+      "passed": true
+    },
+    {
+      "check": "embedding_validity",
+      "observed": {
+        "dimensions": 384,
+        "invalid_vectors": 0,
+        "vectors": 3
+      },
+      "passed": true
+    },
+    {
+      "check": "retrieval_quality",
+      "observed": {
+        "empty_results": 0,
+        "min_recall": 1.0,
+        "queries": 2,
+        "recall_at_k": 0.5,
+        "top_k": 2
+      },
+      "passed": false
+    },
+    {
+      "check": "citation_integrity",
+      "observed": {
+        "citation_errors": 0,
+        "trusted_index": "OK"
+      },
+      "passed": true
+    }
+  ],
+  "completed_at": "2026-12-14T03:51:32.924753+00:00",
+  "feature_view": "fraud_policy_chunks_0d945a68815b",
+  "passed": false,
+  "results": [
+    {
+      "citation_error": null,
+      "expected_document_ids": [
+        "policy-account-takeover"
+      ],
+      "hit_expected": false,
+      "hits": [
+        {
+          "chunk_id": "policy-payment-anomaly:0001",
+          "document_id": "policy-payment-anomaly",
+          "rank": 1,
+          "score": 0.258626
+        },
+        {
+          "chunk_id": "policy-payment-anomaly:0000",
+          "document_id": "policy-payment-anomaly",
+          "rank": 2,
+          "score": 0.248262
+        }
+      ],
+      "query_id": "account-takeover-step-up"
+    },
+    {
+      "citation_error": null,
+      "expected_document_ids": [
+        "policy-payment-anomaly"
+      ],
+      "hit_expected": true,
+      "hits": [
+        {
+          "chunk_id": "policy-payment-anomaly:0000",
+          "document_id": "policy-payment-anomaly",
+          "rank": 1,
+          "score": 0.550264
+        },
+        {
+          "chunk_id": "policy-payment-anomaly:0001",
+          "document_id": "policy-payment-anomaly",
+          "rank": 2,
+          "score": 0.221608
+        }
+      ],
+      "query_id": "payment-citation-fields"
+    }
+  ],
+  "revision_id": "fraud-policy-v3-20261209-0d945a68815b",
+  "run_id": "rag-release-e532dba3af01-20261214t035053",
+  "stage": "validate",
+  "status": "REJECTED"
+}

@@ -1,0 +1,29 @@
+{
+  "active_before": "fraud-policy-v2-20261209-58a5ae93ec63",
+  "completed_at": "2026-12-14T03:32:23.696967+00:00",
+  "corpus_id": "ewallet-fraud-policy",
+  "corpus_revision": "fraud-policy-v2-20261209",
+  "created": false,
+  "feature_view": "fraud_policy_chunks_58a5ae93ec63",
+  "manifest_sha256": "2992a285563d567a5e4b4f7aa3e4e4a2295df27fff02c6b58640b2e9fe586afa",
+  "materialization": {
+    "feature_view": "fraud_policy_chunks_58a5ae93ec63",
+    "status": "NOT_REPUBLISHED_REVISION_EXISTS"
+  },
+  "offline_source": "gs://ewallet-data-ai-platform-hg26-data/rag-v2/publications/fraud-policy-v2-20261209-58a5ae93ec63/chunks.parquet",
+  "offline_status": "REUSED",
+  "publication_identity": "58a5ae93ec63f8b456dcd23843d9e9c239a54487c4be78f558bb6d8b7c3985de",
+  "release_sha": "e532dba3af01ef78e6f9d95307e47d14920247e7",
+  "revision_id": "fraud-policy-v2-20261209-58a5ae93ec63",
+  "row_count": 7,
+  "run_id": "rag-release-e532dba3af01-20261214t033151",
+  "stage": "build",
+  "status": "VALIDATED",
+  "store": {
+    "backend": "postgresql+pgvector",
+    "database": "rag",
+    "feast_project": "ewallet_rag_v2",
+    "host": "rag-pgvector.ewallet-rag.svc.cluster.local",
+    "port": 5432
+  }
+}

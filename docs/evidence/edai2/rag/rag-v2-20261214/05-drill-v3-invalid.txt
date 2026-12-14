@@ -1,0 +1,30 @@
+RAG_RELEASE previous: helm 36, airflow e532dba3af01ef78e6f9d95307e47d14920247e7, active index fraud-policy-v2-20261209-58a5ae93ec63
+DAG_VALIDATION {"import_errors": {}, "tasks": ["discover_documents", "parse_and_chunk", "generate_embeddings", "build_candidate_index", "validate_candidate_index", "activate_revision", "publish_datahub_lineage"], "tags": ["datahub", "ewallet", "feast", "llm-agent", "manual", "pgvector", "rag-v2", "release:e532dba3af01"]}
+Release "llm-agent-mcp" has been upgraded. Happy Helming!
+NAME: llm-agent-mcp
+LAST DEPLOYED: Mon Dec 14 03:50:29 2026
+NAMESPACE: ewallet-mcp
+STATUS: deployed
+REVISION: 37
+TEST SUITE: None
+deployment "feature-rag-mcp" successfully rolled out
+pods=2 ready_on_digest=2
+job.batch/rag-smoke-1797220233 created
+job.batch/rag-smoke-1797220233 condition met
+RAG_SMOKE_SUMMARY {"active_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "answers": [{"citations": [{"chunk_id": "policy-account-takeover:0000", "document_id": "policy-account-takeover", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.6203}, {"chunk_id": "policy-account-takeover:0001", "document_id": "policy-account-takeover", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.4855}, {"chunk_id": "policy-merchant-refund-abuse:0000", "document_id": "policy-merchant-refund-abuse", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.1656}], "query": "account takeover after SIM swap"}, {"citations": [{"chunk_id": "policy-payment-anomaly:0000", "document_id": "policy-payment-anomaly", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.4261}, {"chunk_id": "policy-merchant-refund-abuse:0001", "document_id": "policy-merchant-refund-abuse", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.3216}, {"chunk_id": "policy-merchant-refund-abuse:0000", "document_id": "policy-merchant-refund-abuse", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.254}], "query": "payment anomaly velocity"}], "checks": {"active_validated": true, "retrieval": true}, "corpus_id": "ewallet-fraud-policy", "store": {"backend": "postgresql+pgvector", "database": "rag", "feast_project": "ewallet_rag_v2", "host": "rag-pgvector.ewallet-rag.svc.cluster.local", "port": 5432}, "verdict": "PASS"}
+RAG_RELEASE MCP_VERIFIED image sha256:afe290246238224c2a1d73c31ec086df4fbea816e91658b244beaf5d33fa4a3c
+AIRFLOW_RELEASE {"expected": "release:e532dba3af01", "tags": ["datahub", "ewallet", "feast", "llm-agent", "manual", "pgvector", "rag-v2", "release:e532dba3af01"], "is_paused": false, "import_errors": 0}
+RAG_RELEASE AIRFLOW_VERIFIED release e532dba3af01 (9)
+AIRFLOW_TRIGGERED {"dag_run_id": "rag-release-e532dba3af01-20261214t035053", "state": "queued"}
+AIRFLOW_DAG_RUN {"dag_run_id": "rag-release-e532dba3af01-20261214t035053", "state": "failed", "revision_id": "fraud-policy-v3-20261209-0d945a68815b", "created": false, "active_before": "fraud-policy-v2-20261209-58a5ae93ec63", "activation": null, "datahub": "PUBLISHED_AND_READ_BACK"}
+RAG_RELEASE active index unchanged: fraud-policy-v2-20261209-58a5ae93ec63
+RAG_RELEASE FAILED: DAG run rag-release-e532dba3af01-20261214t035053 did not succeed
+RAG_RELEASE restoring Airflow release e532dba3af01ef78e6f9d95307e47d14920247e7
+RAG_RELEASE restoring llm-agent-mcp revision 36
+deployment "feature-rag-mcp" successfully rolled out
+pods=2 ready_on_digest=2
+job.batch/rag-smoke-1797220352 created
+job.batch/rag-smoke-1797220352 condition met
+RAG_SMOKE_SUMMARY {"active_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "answers": [{"citations": [{"chunk_id": "policy-account-takeover:0000", "document_id": "policy-account-takeover", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.6203}, {"chunk_id": "policy-account-takeover:0001", "document_id": "policy-account-takeover", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.4855}, {"chunk_id": "policy-merchant-refund-abuse:0000", "document_id": "policy-merchant-refund-abuse", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.1656}], "query": "account takeover after SIM swap"}, {"citations": [{"chunk_id": "policy-payment-anomaly:0000", "document_id": "policy-payment-anomaly", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.4261}, {"chunk_id": "policy-merchant-refund-abuse:0001", "document_id": "policy-merchant-refund-abuse", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.3216}, {"chunk_id": "policy-merchant-refund-abuse:0000", "document_id": "policy-merchant-refund-abuse", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.254}], "query": "payment anomaly velocity"}], "checks": {"active_validated": true, "retrieval": true}, "corpus_id": "ewallet-fraud-policy", "store": {"backend": "postgresql+pgvector", "database": "rag", "feast_project": "ewallet_rag_v2", "host": "rag-pgvector.ewallet-rag.svc.cluster.local", "port": 5432}, "verdict": "PASS"}
+RAG_RELEASE FAILED_ROLLED_BACK
+EXIT=1

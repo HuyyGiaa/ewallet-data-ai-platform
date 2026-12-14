@@ -1,0 +1,44 @@
+{
+  "activated": true,
+  "completed_at": "2026-12-14T03:33:05.331430+00:00",
+  "dataset": "urn:li:dataset:(urn:li:dataPlatform:postgres,rag.public.ewallet_rag_v2_fraud_policy_chunks_58a5ae93ec63,PROD)",
+  "index_visibility": {
+    "attempts": 1,
+    "checks": {
+      "corpus_dataset_searchable": "FOUND",
+      "dataflow_searchable": "FOUND",
+      "index_dataset_searchable": "FOUND",
+      "lineage_build_job_upstream_of_index": "FOUND",
+      "lineage_corpus_upstream_of_index": "FOUND"
+    },
+    "status": "VISIBLE"
+  },
+  "quality_checks": [
+    {
+      "assertion_id": "source_checksums_match_manifest",
+      "passed": true
+    },
+    {
+      "assertion_id": "candidate_completeness",
+      "passed": true
+    },
+    {
+      "assertion_id": "candidate_embedding_validity",
+      "passed": true
+    },
+    {
+      "assertion_id": "candidate_retrieval_quality",
+      "passed": true
+    },
+    {
+      "assertion_id": "candidate_citation_integrity",
+      "passed": true
+    }
+  ],
+  "record_count": 29,
+  "revision_status": "VALIDATED",
+  "run_id": "rag-release-e532dba3af01-20261214t033151",
+  "stage": "datahub",
+  "status": "PUBLISHED_AND_READ_BACK",
+  "verified_aspects": 29
+}

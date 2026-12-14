@@ -1,0 +1,54 @@
+{
+  "checksum_mismatches": 0,
+  "completed_at": "2026-12-14T03:32:03.202541+00:00",
+  "corpus_id": "ewallet-fraud-policy",
+  "corpus_revision": "fraud-policy-v2-20261209",
+  "document_count": 3,
+  "documents": [
+    {
+      "bytes": 1051,
+      "document_id": "policy-account-takeover",
+      "event_timestamp": "2026-12-09T00:00:00+00:00",
+      "sha256": "bc68002df41c61cba3c8d82f2ee86c774cb8aa8e1cec596d197c09ad718d9af3",
+      "source_uri": "gs://ewallet-data-ai-platform-hg26-data/rag-v2/corpora/fraud-policy-v2/policy-account-takeover.md",
+      "words": 157
+    },
+    {
+      "bytes": 838,
+      "document_id": "policy-payment-anomaly",
+      "event_timestamp": "2026-10-30T00:00:00+00:00",
+      "sha256": "b276f82cb7bd4b9f83654c0f5565457500cc2e8a12ba9724b30ee1ee844b2dcb",
+      "source_uri": "gs://ewallet-data-ai-platform-hg26-data/rag-v2/corpora/fraud-policy-v2/policy-payment-anomaly.md",
+      "words": 108
+    },
+    {
+      "bytes": 612,
+      "document_id": "policy-merchant-refund-abuse",
+      "event_timestamp": "2026-12-09T00:00:00+00:00",
+      "sha256": "37e6f803afd400401e289e4ad3a38513ea2f96e44a589681ddbfc8bc8e5b5e04",
+      "source_uri": "gs://ewallet-data-ai-platform-hg26-data/rag-v2/corpora/fraud-policy-v2/policy-merchant-refund-abuse.md",
+      "words": 98
+    }
+  ],
+  "manifest_sha256": "2992a285563d567a5e4b4f7aa3e4e4a2295df27fff02c6b58640b2e9fe586afa",
+  "run_id": "rag-release-e532dba3af01-20261214t033151",
+  "runtime": {
+    "executable": "/opt/venv/bin/python",
+    "git_sha": "e532dba3af01ef78e6f9d95307e47d14920247e7",
+    "packages": {
+      "acryl-datahub": "1.7.0.5",
+      "feast": "0.67.0",
+      "gcsfs": "2025.12.0",
+      "huggingface-hub": "2.4.0",
+      "onnxruntime": "1.23.2",
+      "pandas": "2.3.3",
+      "psycopg": "3.3.10",
+      "pyarrow": "25.0.1",
+      "tokenizers": "0.23.3"
+    },
+    "python": "3.11.15",
+    "uv_lock_sha256": null
+  },
+  "source_location": "gs://ewallet-data-ai-platform-hg26-data/rag-v2/corpora/fraud-policy-v2",
+  "stage": "discover"
+}

@@ -7,7 +7,7 @@ This is the owner's step-by-step run to collect the final evidence and screensho
 * the index rollback guarantees
 * PV safety
 
-Every command is run from the repository root `~/Develop/ewallet-data-ai-platform` with branch `feature/edai2-rag-v2` checked out (step 0). This runbook replaces the old Hybrid RAG runbook (`rag_runbook.md`, removed); §9 maps every old RAG screenshot to its RAG-V2 replacement. Operator details are in `RAG_V2_RUNBOOK.md` (sections 12, 12a, 12b, 12c, 15).
+Every command is run from the repository root `~/Develop/ewallet-data-ai-platform` with `main` checked out (step 0). This runbook replaces the old Hybrid RAG runbook (`rag_runbook.md`, removed); §9 says where the RAG-V2 screenshots live. Operator details are in `RAG_V2_RUNBOOK.md` (sections 12, 12a, 12b, 12c, 15).
 
 Rules:
 
@@ -20,14 +20,16 @@ Rules:
 
 ```bash
 cd ~/Develop/ewallet-data-ai-platform
-git switch feature/edai2-rag-v2 && git pull --ff-only      # your uncommitted files on main are not touched by this branch
-git branch --show-current                                   # feature/edai2-rag-v2
+git switch main && git pull --ff-only
+git branch --show-current                                   # main
 export EV=~/ewallet-evidence/rag-v2/owner-$(date -u +%Y%m%dT%H%M%SZ); mkdir -p "$EV"
 git rev-parse HEAD | tee "$EV/00-git-sha.txt"
 python3 ~/Develop/ewallet-data-ai-platform/ops/gcp/cloud_lab.py status > "$EV/00-status-asleep.txt"   # 0 VMs
 ```
 
 ## 1. Wake (6 nodes: DataHub needs the 6th)
+
+Skip this step if the cluster is already awake with 6 nodes; record `kubectl get nodes` into `$EV/01-nodes.txt` instead.
 
 ```bash
 date -u +%FT%TZ | tee "$EV/01-wake-start.txt"
@@ -80,7 +82,7 @@ Push a commit that touches the ingestion pipeline. `INGEST_PATHS` in `Jenkinsfil
 git add Jenkinsfile.rag && git commit -m "<your message>" && git push origin main   # the job polls main
 ```
 
-Within about 2 minutes, Jenkins job `edai2-rag-v2` starts build #N. It takes about 20–30 minutes. Then save its console:
+Within about 2 minutes, Jenkins job `edai2-rag-v2` starts build #N. Jenkins polls the branch of the job's last build: if that build came from another branch (for example the old `feature/edai2-rag-v2`), the push is not seen. Click **Build Now** once; that build checks out `main`, and later pushes are polled from `main`. It takes about 20–30 minutes. Then save its console:
 
 ```bash
 N=<build number>
@@ -189,44 +191,27 @@ If `plan-sleep` lists PDB blockers, a pod is still terminating. Wait and run it 
 | A8 | Invalid corpus rejected, active index unchanged, release rolled back | `05-drill-v3-invalid.txt`, screenshots |
 | A9 | Cluster back to 0 VMs | `07-status.txt` |
 
-## 9. Replace the old RAG screenshots (same file names, same folders)
+## 9. Where the screenshots go
 
-The old screenshots show the Hybrid RAG design: Redis online store, a 6-task DAG, a manual CD approval and an ephemeral smoke Job. Capture the RAG-V2 counterpart under the **same file name** so the official documents keep their figure links. `docs/evidence/` and `docs/edai2/` are owner-only, so the owner replaces each image and updates its caption, using the "now shows" column.
+The Hybrid RAG screenshots in `docs/evidence/edai2/rag/screenshots/` and the RAG rehearsal images of the CI/CD V2 campaign stay unchanged as history. RAG-V2 evidence goes into its own dated folder, `docs/evidence/edai2/rag/rag-v2-<yyyymmdd>/`, with the text records of `$EV`, the run artifacts (`release-run/`, `drill-v3-run/`), the screenshots in `screenshots/`, a `README.md` and a `SHA256SUMS`. The first such folder is `rag-v2-20261214/`.
 
-**Pipeline and DataHub:** `docs/evidence/edai2/rag/screenshots/` (captions in its `README.md`; figures in `docs/edai2/rag/RAG_PIPELINE.md`)
+| Screenshot | Step | Must show |
+|---|---|---|
+| `RAG-01_gke_workloads_ready_v2.png` | §2 | GKE Workloads of `ewallet-airflow`, `ewallet-datahub`, `ewallet-mcp`, `ewallet-rag`, all OK |
+| `RAG-02_active_revision_before_v2.png` | §2 | `rag_v2_gke.sh status` before the release |
+| `RAG-05_jenkins_stage_view_v2.png` | §4 | build #N green in every stage |
+| `RAG-06_jenkins_console_verified_v2.png` | §4 | `RELEASE_VERIFIED` and `Finished: SUCCESS` |
+| `RAG-07a_artifact_registry_images_v2.png`, `RAG-07b_artifact_registry_rag_ingestion_digest_v2.png` | §4 | the three images, and the `rag-ingestion` digest tagged with the SHA |
+| `RAG-08_airflow_dag_success_v2.png` | §4 | run `rag-release-<sha12>-…`, 7 tasks success, triggered by `jenkins` |
+| `RAG-09_airflow_datahub_task_log_v2.png` | §4 | `published with readback … visibility="VISIBLE"` (expand the log so the line is complete) |
+| `RAG-10_datahub_lineage_v2.png`, `RAG-11_datahub_assertions_v2.png` | §4 | lineage of the active revision, 5 assertions passing |
+| `RAG-12_gcs_publication_v2.png`, `RAG-13_pgvector_smoke_v2.png` | §4 | `gcloud storage ls -l` of the publication; smoke `verdict: PASS` |
+| `RAG-14_pv_retain_v2.png` | §3 | 6 PVs Retain and Bound |
+| `RAG-15_drill_v3_console_v2.png` … `RAG-18_active_revision_after_v2.png` | §5 | drill output, failed DAG run, failed DataHub assertion, status after |
 
-| Old file | Old content | RAG-V2 screenshot (now shows) | How (step) |
-|---|---|---|---|
-| `RAG-01_airflow_dag_success.png` | local Airflow 3, Graph of the Hybrid DagRun, 6 tasks success | shared Airflow on GKE: Graph/Grid of `rag-release-<sha12>-…`, **7 tasks** success, tag `release:<sha12>` | §4 Airflow UI |
-| `RAG-03_feast_publication.png` | `jq` of `feast_registry.json` (GCS registry, FeatureView, Redis) | `rag_v2_gke.sh status`: revision table (VALIDATED/REJECTED), active revision, activation log; the Feast SQL registry and pgvector tables are in PostgreSQL | §4 `04-rag-status-after.txt` |
-| `RAG-04a_redis_online_readback.png` | Redis online readback, part 1 | pgvector online readback: `rag_v2_gke.sh smoke` output (active revision, citations with `feature_index_revision`) | §4 `04-pgvector-smoke.txt` |
-| `RAG-04b_redis_online_readback.png` | Redis online readback, part 2 | the rest of the same smoke output (`RAG_SMOKE_SUMMARY`, all queries answered on the expected revision) | §4 |
-| `RAG-05_datahub_lineage.png` | DataHub (local) Lineage: corpus → `publish_feast_features` → Feast dataset | DataHub **on GKE** Lineage: GCS corpus `fraud-policy-v2-…` → Airflow `build_candidate_index` → pgvector `…chunks_<hash>` | §4 DataHub UI |
-| `RAG-06_datahub_quality_assertions.png` | Quality → Assertions, Custom (5) green | same tab on GKE: 5 assertions green | §4 DataHub UI |
-| `RAG-07a_end_to_end_execution.png` | `rag_runtime_run.sh show summary` part 1 | Jenkins console: `ingestion:` decision, `DAG_VALIDATION`, `MCP_VERIFIED`, `AIRFLOW_RELEASE` lines | §4 console grep |
-| `RAG-07b_end_to_end_validation.png` | summary part 2: readback MATCH, recall, DataHub PUBLISHED | `AIRFLOW_DAG_RUN {... "datahub": "PUBLISHED_AND_READ_BACK"}`, `INGESTION_VERIFIED`, `RELEASE_VERIFIED` | §4 console grep |
-| `RAG-08_gke_redis_databases.png` | Redis DB 0–15 keys on GKE | `retain-pv` output (6 PVs Retain, PVCs Bound) plus `kubectl -n ewallet-rag get pods,pvc` | §3 |
-| `RAG-09_gcs_feast_paths.png` | `gcloud storage ls -l` of `chunks.parquet` and `registry.db` | `gcloud storage ls -l` of `rag-v2/publications/<revision>/` | §4 `04-gcs-publication.txt` |
+The port-forwards drop when Airflow is replaced by a release. Restart them with `airflow-ui start` and `datahub-ui start` after each build.
 
-**CI/CD:** `docs/evidence/edai2/cicd/cicd-v2-20261121/rag-pipeline-11/screenshots/` (figures 17–20 in `docs/edai2/cicd/CICD_RELEASE_EVIDENCE.md`)
-
-| Old file | Old content | RAG-V2 screenshot (now shows) | How (step) |
-|---|---|---|---|
-| `CICD_20_RAG_Approval.png` | manual release gate (approve) | the automated gate replacing it: console lines `DAG_VALIDATION` (7 tasks, 0 import errors) and `AIRFLOW_RELEASE` (`release:<sha12>`); there is no approval step any more | §4 console |
-| `CICD_21_RAG_GKE_Smoke_SUCCESS.png` | `ewallet-cicd` workloads during the rehearsal | GKE console → Workloads, filtered to `ewallet-airflow`, `ewallet-datahub`, `ewallet-rag`, `ewallet-mcp`: all OK | §2 |
-| `CICD_22_RAG_Pipeline_SUCCESS.png` | Stage View of `edai2-cd-rag-pipeline` #11 | Stage View of `edai2-rag-v2` build #N, all stages green | §4 Jenkins |
-| `CICD_23_RAG_Verification_PASS.png` | archived `unit-rag-pipeline-verdict.json` PASS | build #N artifacts: `release/dag-run/dag-run.json` (state success, revision, `PUBLISHED_AND_READ_BACK`), or the console end `RELEASE_VERIFIED` / `Finished: SUCCESS` | §4 |
-
-**New screenshots with no old counterpart.** Save them next to the RAG ones, for example `RAG-10_…`, and reference them from the docs:
-
-* `RAG-10_artifact_registry_digests.png`: the 3 digests of build #N (§4).
-* `RAG-11_drill_v3_rejected_grid.png`: Airflow Grid of the v3 drill run (§5).
-* `RAG-12_drill_v3_console.png`: drill console with `active index unchanged` and `FAILED_ROLLED_BACK` (§5).
-* `RAG-13_datahub_v3_failed_assertions.png`: DataHub v3 candidate with its failed assertions (§5).
-
-**Old, unreferenced RAG CI images.** `docs/evidence/edai2/cicd_runtime_20261103/screenshots/jenkins-cd-rag-pipeline-*.png` and `docs/evidence/edai2/screenshots/cicd/07–09_jenkins_cd_rag_*.png` belong to the November CD design and no official document links them. Leave them or archive them; there is no replacement to capture.
-
-**Official text to update (owner).** `docs/edai2/rag/RAG_PIPELINE.md` still describes the Hybrid/Redis design and links the removed `rag_runbook.md` (line 9 and the `§5` link near line 773). Point those links to `../../runbooks/edai2/llm_agent/RAG_V2_RUNBOOK.md`. Also update the captions in `docs/evidence/edai2/rag/screenshots/README.md` and figures 17–20 of `CICD_RELEASE_EVIDENCE.md`.
+The official text is `docs/edai2/rag/RAG_PIPELINE.md` §9 and `docs/edai2/cicd/CICD_RELEASE_EVIDENCE.md` §7.
 
 Known limitations to state with the evidence:
 

@@ -1,0 +1,62 @@
+{
+  "action": "ACTIVATE",
+  "active": "fraud-policy-v2-20261209-58a5ae93ec63",
+  "completed_at": "2026-12-14T03:32:41.914339+00:00",
+  "revision_id": "fraud-policy-v2-20261209-58a5ae93ec63",
+  "run_id": "rag-release-e532dba3af01-20261214t033151",
+  "stage": "activate",
+  "state": {
+    "activation_log": [
+      {
+        "action": "ACTIVATE",
+        "at": "2026-12-09 19:19:55.900975+00:00",
+        "from": null,
+        "to": "fraud-policy-v1-20261030-3ad4c893ac07"
+      },
+      {
+        "action": "ACTIVATE",
+        "at": "2026-12-09 19:30:43.182132+00:00",
+        "from": "fraud-policy-v1-20261030-3ad4c893ac07",
+        "to": "fraud-policy-v2-20261209-58a5ae93ec63"
+      },
+      {
+        "action": "ROLLBACK",
+        "at": "2026-12-09 20:18:48.406371+00:00",
+        "from": "fraud-policy-v2-20261209-58a5ae93ec63",
+        "to": "fraud-policy-v1-20261030-3ad4c893ac07"
+      },
+      {
+        "action": "ROLLBACK",
+        "at": "2026-12-09 20:19:36.103684+00:00",
+        "from": "fraud-policy-v1-20261030-3ad4c893ac07",
+        "to": "fraud-policy-v2-20261209-58a5ae93ec63"
+      }
+    ],
+    "active": "fraud-policy-v2-20261209-58a5ae93ec63",
+    "corpus_id": "ewallet-fraud-policy",
+    "revisions": [
+      {
+        "chunk_count": 4,
+        "corpus_revision": "fraud-policy-v1-20261030",
+        "feature_view": "fraud_policy_chunks_3ad4c893ac07",
+        "revision_id": "fraud-policy-v1-20261030-3ad4c893ac07",
+        "status": "VALIDATED"
+      },
+      {
+        "chunk_count": 7,
+        "corpus_revision": "fraud-policy-v2-20261209",
+        "feature_view": "fraud_policy_chunks_58a5ae93ec63",
+        "revision_id": "fraud-policy-v2-20261209-58a5ae93ec63",
+        "status": "VALIDATED"
+      },
+      {
+        "chunk_count": 3,
+        "corpus_revision": "fraud-policy-v3-20261209",
+        "feature_view": "fraud_policy_chunks_0d945a68815b",
+        "revision_id": "fraud-policy-v3-20261209-0d945a68815b",
+        "status": "REJECTED"
+      }
+    ]
+  },
+  "status": "ALREADY_ACTIVE"
+}

@@ -1,0 +1,12 @@
+NAME             READY   STATUS    RESTARTS   AGE
+rag-pgvector-0   1/1     Running   0          40h
+NAME                       READY   STATUS    RESTARTS   AGE
+airflow-5b5987f464-h2r52   3/3     Running   0          40h
+airflow-postgres-0         1/1     Running   0          40h
+NAME                               READY   STATUS    RESTARTS   AGE
+datahub-actions-8648df4694-594wm   1/1     Running   0          3m7s
+datahub-broker-0                   1/1     Running   0          3m9s
+datahub-frontend-99894f86-n2tkw    1/1     Running   0          3m7s
+datahub-gms-d795dcc7f-rmr72        1/1     Running   0          3m8s
+datahub-mysql-0                    1/1     Running   0          3m9s
+datahub-opensearch-0               1/1     Running   0          3m9s

@@ -1,0 +1,140 @@
+{
+  "active_revision": "fraud-policy-v2-20261209-58a5ae93ec63",
+  "checks": [
+    {
+      "check": "completeness",
+      "observed": {
+        "documents": 3,
+        "documents_with_chunks": 3,
+        "registered_chunks": 7,
+        "served_chunks": 7
+      },
+      "passed": true
+    },
+    {
+      "check": "embedding_validity",
+      "observed": {
+        "dimensions": 384,
+        "invalid_vectors": 0,
+        "vectors": 7
+      },
+      "passed": true
+    },
+    {
+      "check": "retrieval_quality",
+      "observed": {
+        "empty_results": 0,
+        "min_recall": 1.0,
+        "queries": 4,
+        "recall_at_k": 1.0,
+        "top_k": 2
+      },
+      "passed": true
+    },
+    {
+      "check": "citation_integrity",
+      "observed": {
+        "citation_errors": 0,
+        "trusted_index": "OK"
+      },
+      "passed": true
+    }
+  ],
+  "completed_at": "2026-12-14T03:32:40.178719+00:00",
+  "feature_view": "fraud_policy_chunks_58a5ae93ec63",
+  "passed": true,
+  "results": [
+    {
+      "citation_error": null,
+      "expected_document_ids": [
+        "policy-account-takeover"
+      ],
+      "hit_expected": true,
+      "hits": [
+        {
+          "chunk_id": "policy-account-takeover:0000",
+          "document_id": "policy-account-takeover",
+          "rank": 1,
+          "score": 0.623682
+        },
+        {
+          "chunk_id": "policy-account-takeover:0002",
+          "document_id": "policy-account-takeover",
+          "rank": 2,
+          "score": 0.39485
+        }
+      ],
+      "query_id": "account-takeover-step-up"
+    },
+    {
+      "citation_error": null,
+      "expected_document_ids": [
+        "policy-payment-anomaly"
+      ],
+      "hit_expected": true,
+      "hits": [
+        {
+          "chunk_id": "policy-payment-anomaly:0000",
+          "document_id": "policy-payment-anomaly",
+          "rank": 1,
+          "score": 0.550264
+        },
+        {
+          "chunk_id": "policy-merchant-refund-abuse:0001",
+          "document_id": "policy-merchant-refund-abuse",
+          "rank": 2,
+          "score": 0.446757
+        }
+      ],
+      "query_id": "payment-citation-fields"
+    },
+    {
+      "citation_error": null,
+      "expected_document_ids": [
+        "policy-account-takeover"
+      ],
+      "hit_expected": true,
+      "hits": [
+        {
+          "chunk_id": "policy-account-takeover:0001",
+          "document_id": "policy-account-takeover",
+          "rank": 1,
+          "score": 0.625695
+        },
+        {
+          "chunk_id": "policy-account-takeover:0000",
+          "document_id": "policy-account-takeover",
+          "rank": 2,
+          "score": 0.313516
+        }
+      ],
+      "query_id": "sim-swap-transfer-hold"
+    },
+    {
+      "citation_error": null,
+      "expected_document_ids": [
+        "policy-merchant-refund-abuse"
+      ],
+      "hit_expected": true,
+      "hits": [
+        {
+          "chunk_id": "policy-merchant-refund-abuse:0000",
+          "document_id": "policy-merchant-refund-abuse",
+          "rank": 1,
+          "score": 0.64232
+        },
+        {
+          "chunk_id": "policy-merchant-refund-abuse:0001",
+          "document_id": "policy-merchant-refund-abuse",
+          "rank": 2,
+          "score": 0.605954
+        }
+      ],
+      "query_id": "merchant-refund-split"
+    }
+  ],
+  "revision_id": "fraud-policy-v2-20261209-58a5ae93ec63",
+  "run_id": "rag-release-e532dba3af01-20261214t033151",
+  "stage": "validate",
+  "status": "VALIDATED"
+}

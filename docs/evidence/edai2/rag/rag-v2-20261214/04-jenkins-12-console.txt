@@ -1,0 +1,141 @@
+Started by user 
+Checking out git https://github.com/HuyyGiaa/ewallet-data-ai-platform.git into /var/jenkins_home/workspace/edai2-rag-v2@script/75f2c8ce38cd6addb3e3cc509e91da198af5be7d021c47088e4a6090a2bd56d3 to read Jenkinsfile.rag
+The recommended git tool is: NONE
+No credentials specified
+ > git rev-parse --resolve-git-dir /var/jenkins_home/workspace/edai2-rag-v2@script/75f2c8ce38cd6addb3e3cc509e91da198af5be7d021c47088e4a6090a2bd56d3/.git # timeout=10
+Fetching changes from the remote Git repository
+ > git config remote.origin.url https://github.com/HuyyGiaa/ewallet-data-ai-platform.git # timeout=10
+Cleaning workspace
+ > git rev-parse --verify HEAD # timeout=10
+Resetting working tree
+ > git reset --hard # timeout=10
+ > git clean -fdx # timeout=10
+Fetching upstream changes from https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+ > git fetch --tags --force --progress -- https://github.com/HuyyGiaa/ewallet-data-ai-platform.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse refs/remotes/origin/main^{commit} # timeout=10
+Checking out Revision e532dba3af01ef78e6f9d95307e47d14920247e7 (refs/remotes/origin/main)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f e532dba3af01ef78e6f9d95307e47d14920247e7 # timeout=10
+Commit message: "ci(rag): describe the RAG release stages in words"
+First time build. Skipping changelog.
+ Start of Pipeline
+ node
+Running on  in /var/jenkins_home/workspace/edai2-rag-v2
+ {
+ stage
+ { (Declarative: Checkout SCM)
+ checkout
+The recommended git tool is: NONE
+No credentials specified
+ > git rev-parse --resolve-git-dir /var/jenkins_home/workspace/edai2-rag-v2/.git # timeout=10
+Fetching changes from the remote Git repository
+ > git config remote.origin.url https://github.com/HuyyGiaa/ewallet-data-ai-platform.git # timeout=10
+Cleaning workspace
+ > git rev-parse --verify HEAD # timeout=10
+Resetting working tree
+ > git reset --hard # timeout=10
+ > git clean -fdx # timeout=10
+Fetching upstream changes from https://github.com/HuyyGiaa/ewallet-data-ai-platform.git
+ > git --version # timeout=10
+ > git --version # 'git version 2.47.3'
+ > git fetch --tags --force --progress -- https://github.com/HuyyGiaa/ewallet-data-ai-platform.git +refs/heads/*:refs/remotes/origin/* # timeout=10
+ > git rev-parse refs/remotes/origin/main^{commit} # timeout=10
+Checking out Revision e532dba3af01ef78e6f9d95307e47d14920247e7 (refs/remotes/origin/main)
+ > git config core.sparsecheckout # timeout=10
+ > git checkout -f e532dba3af01ef78e6f9d95307e47d14920247e7 # timeout=10
+Commit message: "ci(rag): describe the RAG release stages in words"
+ }
+ // stage
+ withEnv
+ {
+ withEnv
+ {
+ timeout
+Timeout set to expire in 1 hr 30 min
+ {
+ stage
+ { (Checkout + change detection)
+ sh
+rag changed since <none>: true
+ script
+ {
+ readFile
+ }
+ // script
+ }
+ // stage
+ stage
+ { (Test (locked environments))
+ sh
+........s                                                         [100%]
+8 passed, 1 skipped, 7 subtests passed in 4.29s
+.......................................... [ 73%]
+...............                                           [100%]
+57 passed, 117 subtests passed in 12.71s
+ }
+ // stage
+ stage
+ { (Cloud Build -> Artifact Registry)
+ sh
+{"builder": "gcr.io/cloud-builders/docker@sha256:fbc05705e6f24467e40ae8a4097ab9b8fae1116551f838fa2c55f4367427fc36", "git_sha": "e532dba3af01ef78e6f9d95307e47d14920247e7", "images": {"mcp-tools": {"build_id": "f763aa9f-613e-4e74-99d5-830d7487d6f7", "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/mcp-tools@sha256:afe290246238224c2a1d73c31ec086df4fbea816e91658b244beaf5d33fa4a3c", "dockerfile": "infra/docker/llm-agent-tooling/Dockerfile", "registry_readback": "VERIFIED", "reused": false, "revision": "e532dba3af01ef78e6f9d95307e47d14920247e7", "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/e532dba3af01ef78e6f9d95307e47d14920247e7/mcp-tools.tar.gz#1797218245938221", "source_sha256": "2d56ea8555df44ebba0124fbd4d2dddc8069fb518e714efc1fd5e644cecf92be", "target": "mcp-server"}, "rag-airflow": {"build_id": "dcdd75c6-3d60-4f0c-8dfc-15868b9be755", "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/rag-airflow@sha256:6644024397a8244e7b9c04b103b4916f2afe31619a862bf2157dca682d0b46df", "dockerfile": "infra/docker/rag-ingestion/Dockerfile", "registry_readback": "VERIFIED", "reused": false, "revision": "e532dba3af01ef78e6f9d95307e47d14920247e7", "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/e532dba3af01ef78e6f9d95307e47d14920247e7/rag-airflow.tar.gz#1797218539822946", "source_sha256": "2d56ea8555df44ebba0124fbd4d2dddc8069fb518e714efc1fd5e644cecf92be", "target": "airflow"}, "rag-ingestion": {"build_id": "73ae5156-9acc-4b32-bf2d-f2a6bc1607f7", "digest_ref": "asia-southeast1-docker.pkg.dev/ewallet-data-ai-platform-hg26/ewallet-platform/rag-ingestion@sha256:8d087116aa58c255511d8c20e01f6be515541a28fdab32bc8b15b512645a9845", "dockerfile": "infra/docker/rag-ingestion/Dockerfile", "registry_readback": "VERIFIED", "reused": false, "revision": "e532dba3af01ef78e6f9d95307e47d14920247e7", "source_object": "gs://ewallet-data-ai-platform-hg26-cicd-builds/source/e532dba3af01ef78e6f9d95307e47d14920247e7/rag-ingestion.tar.gz#1797218400516176", "source_sha256": "2d56ea8555df44ebba0124fbd4d2dddc8069fb518e714efc1fd5e644cecf92be", "target": "runtime"}}}
+ }
+ // stage
+ stage
+ { (Deploy MCP + DAG, ingest, verify, rollback on failure)
+ sh
+ingestion: --ingest-corpus gs://ewallet-data-ai-platform-hg26-data/rag-v2/corpora/fraud-policy-v2
+RAG_RELEASE identity system:serviceaccount:ewallet-ci:ewallet-cicd-rag-release
+RAG_RELEASE previous: helm 35, airflow 27b63520b00f9713457c8a1b21716dbdc0719f78, active index fraud-policy-v2-20261209-58a5ae93ec63
+DAG_VALIDATION {"import_errors": {}, "tasks": ["discover_documents", "parse_and_chunk", "generate_embeddings", "build_candidate_index", "validate_candidate_index", "activate_revision", "publish_datahub_lineage"], "tags": ["datahub", "ewallet", "feast", "llm-agent", "manual", "pgvector", "rag-v2", "release:e532dba3af01"]}
+Release "llm-agent-mcp" has been upgraded. Happy Helming!
+NAME: llm-agent-mcp
+LAST DEPLOYED: Mon Dec 14 03:28:19 2026
+NAMESPACE: ewallet-mcp
+STATUS: deployed
+REVISION: 36
+TEST SUITE: None
+Waiting for deployment "feature-rag-mcp" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "feature-rag-mcp" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "feature-rag-mcp" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "feature-rag-mcp" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "feature-rag-mcp" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "feature-rag-mcp" rollout to finish: 1 old replicas are pending termination...
+deployment "feature-rag-mcp" successfully rolled out
+pods=2 ready_on_digest=2
+job.batch/rag-smoke-1797218985 created
+job.batch/rag-smoke-1797218985 condition met
+RAG_SMOKE_SUMMARY {"active_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "answers": [{"citations": [{"chunk_id": "policy-account-takeover:0000", "document_id": "policy-account-takeover", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.6203}, {"chunk_id": "policy-account-takeover:0001", "document_id": "policy-account-takeover", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.4855}, {"chunk_id": "policy-merchant-refund-abuse:0000", "document_id": "policy-merchant-refund-abuse", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.1656}], "query": "account takeover after SIM swap"}, {"citations": [{"chunk_id": "policy-payment-anomaly:0000", "document_id": "policy-payment-anomaly", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.4261}, {"chunk_id": "policy-merchant-refund-abuse:0001", "document_id": "policy-merchant-refund-abuse", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.3216}, {"chunk_id": "policy-merchant-refund-abuse:0000", "document_id": "policy-merchant-refund-abuse", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.254}], "query": "payment anomaly velocity"}], "checks": {"active_validated": true, "retrieval": true}, "corpus_id": "ewallet-fraud-policy", "store": {"backend": "postgresql+pgvector", "database": "rag", "feast_project": "ewallet_rag_v2", "host": "rag-pgvector.ewallet-rag.svc.cluster.local", "port": 5432}, "verdict": "PASS"}
+RAG_RELEASE MCP_VERIFIED image sha256:afe290246238224c2a1d73c31ec086df4fbea816e91658b244beaf5d33fa4a3c
+AIRFLOW_RELEASE {"expected": "release:e532dba3af01", "tags": ["datahub", "ewallet", "feast", "llm-agent", "manual", "pgvector", "rag-v2", "release:e532dba3af01"], "is_paused": false, "import_errors": 0}
+RAG_RELEASE AIRFLOW_VERIFIED release e532dba3af01 (9)
+AIRFLOW_TRIGGERED {"dag_run_id": "rag-release-e532dba3af01-20261214t033151", "state": "queued"}
+AIRFLOW_DAG_RUN {"dag_run_id": "rag-release-e532dba3af01-20261214t033151", "state": "success", "revision_id": "fraud-policy-v2-20261209-58a5ae93ec63", "created": false, "active_before": "fraud-policy-v2-20261209-58a5ae93ec63", "activation": "ALREADY_ACTIVE", "datahub": "PUBLISHED_AND_READ_BACK"}
+job.batch/rag-smoke-1797219187 created
+job.batch/rag-smoke-1797219187 condition met
+RAG_SMOKE_SUMMARY {"active_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "answers": [{"citations": [{"chunk_id": "policy-account-takeover:0000", "document_id": "policy-account-takeover", "feature_index_revision": "fraud-policy-v2-20261209-58a5ae93ec63", "score": 0.6203}, {"chunk_id": "policy-account-takeover:0001", "document_id": "policy-account-takeover", "feature_index_revision": "fraud-po
+RAG_RELEASE INGESTION_VERIFIED run rag-release-e532dba3af01-20261214t033151 revision fraud-policy-v2-20261209-58a5ae93ec63 (ALREADY_ACTIVE)
+RAG_RELEASE RELEASE_VERIFIED helm 36 airflow e532dba3af01
+ }
+ // stage
+ stage
+ { (Declarative: Post Actions)
+ junit
+Recording test results
+[Checks API] No suitable checks publisher found.
+ archiveArtifacts
+Archiving artifacts
+Recording fingerprints
+ }
+ // stage
+ }
+ // timeout
+ }
+ // withEnv
+ }
+ // withEnv
+ }
+ // node
+ End of Pipeline
+Finished: SUCCESS

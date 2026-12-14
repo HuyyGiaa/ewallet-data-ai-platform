@@ -1,0 +1,39 @@
+NAME                            READY   AGE    CONTAINERS   IMAGES
+statefulset.apps/rag-pgvector   1/1     4d8h   postgres     pgvector/pgvector@sha256:3e8b3adfd27b5707128f60956f62a793c3c9326ea8cfaf0eab7adccb5d700b21
+
+NAME                             READY   STATUS      RESTARTS   AGE     IP            NODE                                     NOMINATED NODE   READINESS GATES
+pod/rag-pgvector-0               1/1     Running     0          41h     10.216.5.15   gke-ewallet-dev-cpu-pool-58daed59-03lm   <none>           <none>
+pod/rag-smoke-1797218762-s4tj7   0/1     Completed   0          32m     10.216.1.35   gke-ewallet-dev-cpu-pool-58daed59-1jhx   <none>           <none>
+pod/rag-smoke-1797218985-zsp9z   0/1     Completed   0          28m     10.216.1.37   gke-ewallet-dev-cpu-pool-58daed59-1jhx   <none>           <none>
+pod/rag-smoke-1797219187-gzt6x   0/1     Completed   0          25m     10.216.1.38   gke-ewallet-dev-cpu-pool-58daed59-1jhx   <none>           <none>
+pod/rag-smoke-1797220088-sq9vm   0/1     Completed   0          10m     10.216.1.39   gke-ewallet-dev-cpu-pool-58daed59-1jhx   <none>           <none>
+pod/rag-smoke-1797220194-sp47v   0/1     Completed   0          8m34s   10.216.1.40   gke-ewallet-dev-cpu-pool-58daed59-1jhx   <none>           <none>
+pod/rag-smoke-1797220233-2xvlz   0/1     Completed   0          7m55s   10.216.1.42   gke-ewallet-dev-cpu-pool-58daed59-1jhx   <none>           <none>
+pod/rag-smoke-1797220329-tm7nw   0/1     Completed   0          6m19s   10.216.1.43   gke-ewallet-dev-cpu-pool-58daed59-1jhx   <none>           <none>
+pod/rag-smoke-1797220352-7r8gx   0/1     Completed   0          5m55s   10.216.1.44   gke-ewallet-dev-cpu-pool-58daed59-1jhx   <none>           <none>
+
+NAME                                        STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE    VOLUMEMODE
+persistentvolumeclaim/data-rag-pgvector-0   Bound    pvc-12eb1b02-6e4d-4c45-bf56-3f7f633234b8   2Gi        RWO            standard-rwo   <unset>                 4d8h   Filesystem
+
+NAME                   TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)    AGE    SELECTOR
+service/rag-pgvector   ClusterIP   34.118.236.63   <none>        5432/TCP   4d8h   app.kubernetes.io/name=rag-pgvector
+      corpus_id       |              revision_id              |         previous_revision_id          |         activated_at          
+----------------------+---------------------------------------+---------------------------------------+-------------------------------
+ ewallet-fraud-policy | fraud-policy-v2-20261209-58a5ae93ec63 | fraud-policy-v1-20261030-3ad4c893ac07 | 2026-12-09 20:19:36.103684+00
+(1 row)
+
+              revision_id              |  status   |          created_at           
+---------------------------------------+-----------+-------------------------------
+ fraud-policy-v1-20261030-3ad4c893ac07 | VALIDATED | 2026-12-09 19:19:39.206582+00
+ fraud-policy-v2-20261209-58a5ae93ec63 | VALIDATED | 2026-12-09 19:30:26.874029+00
+ fraud-policy-v3-20261209-0d945a68815b | REJECTED  | 2026-12-09 19:32:03.125003+00
+(3 rows)
+
+  action  |             from_revision             |              to_revision              |              at               
+----------+---------------------------------------+---------------------------------------+-------------------------------
+ ACTIVATE |                                       | fraud-policy-v1-20261030-3ad4c893ac07 | 2026-12-09 19:19:55.900975+00
+ ACTIVATE | fraud-policy-v1-20261030-3ad4c893ac07 | fraud-policy-v2-20261209-58a5ae93ec63 | 2026-12-09 19:30:43.182132+00
+ ROLLBACK | fraud-policy-v2-20261209-58a5ae93ec63 | fraud-policy-v1-20261030-3ad4c893ac07 | 2026-12-09 20:18:48.406371+00
+ ROLLBACK | fraud-policy-v1-20261030-3ad4c893ac07 | fraud-policy-v2-20261209-58a5ae93ec63 | 2026-12-09 20:19:36.103684+00
+(4 rows)
+

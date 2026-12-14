@@ -2,7 +2,7 @@
 
 These are the raw artifacts of the owner-run RAG Hybrid campaign of
 2026-11-14. The pipeline, the code and the interpretation are described in
-[RAG_PIPELINE.md](../../../../edai2/rag/RAG_PIPELINE.md#111-hybrid-campaign-2026-11-14).
+[RAG_PIPELINE.md](../../../../edai2/rag/RAG_PIPELINE.md#12-history).
 The owner's screenshots are in [`../screenshots/`](../screenshots/README.md).
 
 ## Identity

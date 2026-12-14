@@ -24,4 +24,4 @@ run's own artifacts, unchanged (`SHA256SUMS`). The staged corpus copy
 | `feast_registry.json`, `online_readback.json`, `datahub_raw_readback.json`, `summary.txt` | Independent read-only views written by `collect` |
 
 This is local verification, not a GKE deployment, and it includes no
-screenshots. See [RAG_PIPELINE.md §11](../../../../edai2/rag/RAG_PIPELINE.md#11-verification-results).
+screenshots. See [RAG_PIPELINE.md §11](../../../../edai2/rag/RAG_PIPELINE.md#12-history).

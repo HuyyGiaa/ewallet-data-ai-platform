@@ -1,0 +1,46 @@
+{
+  "checksum_mismatches": 0,
+  "completed_at": "2026-12-14T03:50:57.187561+00:00",
+  "corpus_id": "ewallet-fraud-policy",
+  "corpus_revision": "fraud-policy-v3-20261209",
+  "document_count": 2,
+  "documents": [
+    {
+      "bytes": 350,
+      "document_id": "policy-account-takeover",
+      "event_timestamp": "2026-12-09T00:00:00+00:00",
+      "sha256": "7a1bf00a40c0b1273f757aacbfabf145b7bfce00ce8bd0ba018d539a5910d980",
+      "source_uri": "gs://ewallet-data-ai-platform-hg26-data/rag-v2/corpora/fraud-policy-v3-invalid/policy-account-takeover.md",
+      "words": 59
+    },
+    {
+      "bytes": 838,
+      "document_id": "policy-payment-anomaly",
+      "event_timestamp": "2026-10-30T00:00:00+00:00",
+      "sha256": "b276f82cb7bd4b9f83654c0f5565457500cc2e8a12ba9724b30ee1ee844b2dcb",
+      "source_uri": "gs://ewallet-data-ai-platform-hg26-data/rag-v2/corpora/fraud-policy-v3-invalid/policy-payment-anomaly.md",
+      "words": 108
+    }
+  ],
+  "manifest_sha256": "4f243864fdc89feecb3c8995932596072235d8a72a19d929113dcb04d3695bbf",
+  "run_id": "rag-release-e532dba3af01-20261214t035053",
+  "runtime": {
+    "executable": "/opt/venv/bin/python",
+    "git_sha": "e532dba3af01ef78e6f9d95307e47d14920247e7",
+    "packages": {
+      "acryl-datahub": "1.7.0.5",
+      "feast": "0.67.0",
+      "gcsfs": "2025.12.0",
+      "huggingface-hub": "2.4.0",
+      "onnxruntime": "1.23.2",
+      "pandas": "2.3.3",
+      "psycopg": "3.3.10",
+      "pyarrow": "25.0.1",
+      "tokenizers": "0.23.3"
+    },
+    "python": "3.11.15",
+    "uv_lock_sha256": null
+  },
+  "source_location": "gs://ewallet-data-ai-platform-hg26-data/rag-v2/corpora/fraud-policy-v3-invalid",
+  "stage": "discover"
+}
