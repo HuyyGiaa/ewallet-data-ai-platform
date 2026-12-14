@@ -7,6 +7,8 @@ and *extracts* its arguments.  Every argument is then validated against the
 analyst's own text, so an identifier, amount or timestamp that does not appear
 verbatim is rejected instead of being invented.  Execution afterwards is the
 unchanged deterministic Coordinator path; no business value comes from the LLM.
+
+Released by the Jenkins job edai2-coordinator (Jenkinsfile.coordinator) on every code change.
 """
 
 from __future__ import annotations
