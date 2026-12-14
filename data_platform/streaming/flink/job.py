@@ -1,4 +1,7 @@
-"""Executable PyFlink composition root for canonical Streaming Block A."""
+"""Executable PyFlink composition root for canonical Streaming Block A.
+
+Released by the Jenkins job edai2-streaming (Jenkinsfile.streaming) on every change to the streaming paths.
+"""
 
 from __future__ import annotations
 
