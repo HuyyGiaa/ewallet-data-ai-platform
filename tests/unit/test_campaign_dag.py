@@ -61,7 +61,6 @@ class PipelineDagTest(unittest.TestCase):
         self.assertEqual(set(EXPECTED_ORDER), edai1)
         self.assertNotIn("edai1_data_pipeline_campaign", self.bag.dags)
         self.assertFalse((DAG_FOLDER / "edai1_data_pipeline_campaign.py").exists())
-        self.assertTrue((ROOT / "archive/legacy-orchestration/dags/edai1_data_pipeline_campaign.py").exists())
         for other in ("feast_incremental_materialization", "rag_fraud_policy_ingestion"):
             self.assertIn(other, self.bag.dags)
         self.assertNotIn("rag_fraud_policy", self.bag.dags)

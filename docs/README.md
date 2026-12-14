@@ -24,7 +24,7 @@ The architecture diagrams are available directly:
 [LLM & Agent Platform](architecture/ewallet_llm_agent_architecture.png). A diagram
 is not runtime evidence by itself.
 Historical documents and earlier architecture material are preserved in the
-[legacy-document archive](../archive/legacy-docs/README.md), but are not part of
+[legacy-document archive](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/README.md), but are not part of
 this primary navigation.
 
 ## Historical documents

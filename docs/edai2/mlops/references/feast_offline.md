@@ -222,7 +222,7 @@ lineage is published in DataHub. Existing F5 lineage remains unchanged.
 
 The local, unoptimized 100-row measurements are recorded in
 [`f6_feast_offline_baseline.json`](../../../evidence/f6_feast_offline_baseline.json)
-and the [performance benchmark document](../../../../archive/legacy-docs/docs/07_performance_benchmarks.md).
+and the [performance benchmark document](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/07_performance_benchmarks.md).
 
 Current limitations are:
 

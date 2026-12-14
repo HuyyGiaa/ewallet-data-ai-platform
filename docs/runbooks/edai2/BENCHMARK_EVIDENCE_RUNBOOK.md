@@ -9,7 +9,7 @@ This runbook is for the owner's own benchmark and screenshot session, the eviden
 Nothing here generates screenshots, and nothing touches production.
 
 - Methodology and why one run per arm is used: [BENCHMARK_RESULTS §2](../../edai2/llm/BENCHMARK_RESULTS.md#2-experimental-environment-and-methodology).
-- Design, GKE validation history and measured stage durations (archived record): [BENCHMARK_REPLAY.md](../../../archive/legacy-docs/docs/edai2/llm/BENCHMARK_REPLAY.md).
+- Design, GKE validation history and measured stage durations (archived record): [BENCHMARK_REPLAY.md](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai2/llm/BENCHMARK_REPLAY.md).
 
 Status: the owner ran this procedure on 2026-11-09/10 (`SINGLE_RUN_RESULTS=COMPLETE`, `OWNER_SCREENSHOTS=INTEGRATED`): [results](../../edai2/llm/BENCHMARK_RESULTS.md). The steps below stay as the replay procedure. As executed, some screens were combined or captured with equivalent commands; the screenshot provenance file of the campaign records what each file shows.
 
@@ -341,6 +341,6 @@ EXP_APPROVED=yes EXP_RUNS=3 EXP_CAPTURE_MODE=unattended EXP_MAX_MINUTES=215 \
   scripts/experiments/vllm_bench.sh exp-v1 session <dir>
 ```
 
-The chain is described in [BENCHMARK_REPLAY.md](../../../archive/legacy-docs/docs/edai2/llm/BENCHMARK_REPLAY.md) and the [rehearsal README](../../evidence/edai2/llm/benchmark_rehearsal_20261109/README.md).
+The chain is described in [BENCHMARK_REPLAY.md](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai2/llm/BENCHMARK_REPLAY.md) and the [rehearsal README](../../evidence/edai2/llm/benchmark_rehearsal_20261109/README.md).
 
 **Smoke test:** `EXP_PROFILE=smoke`. **Cleanup drill:** `scripts/experiments/vllm_bench.sh exp-v1 drill <dir>`.

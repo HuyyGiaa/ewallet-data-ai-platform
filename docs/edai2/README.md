@@ -36,7 +36,7 @@ The overall architecture, with numbered data and investigation flows, is in the 
 **Detailed experiment records:**
 
 - [Official EXP-V1 / EXP-V2 benchmark results](llm/BENCHMARK_RESULTS.md);
-- historical O1 and G2 experiment logs, archived: [vLLM serving-parameter benchmark](../../archive/legacy-docs/docs/edai2/llm/vllm_cpu_o1_benchmark.md) and [llm-d routing benchmark](../../archive/legacy-docs/docs/edai2/llm/llmd_g2_routing_benchmark.md).
+- historical O1 and G2 experiment logs, archived: [vLLM serving-parameter benchmark](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai2/llm/vllm_cpu_o1_benchmark.md) and [llm-d routing benchmark](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai2/llm/llmd_g2_routing_benchmark.md).
 
 ## Evidence
 

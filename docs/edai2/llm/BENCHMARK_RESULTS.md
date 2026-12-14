@@ -112,7 +112,7 @@ The benchmark stack reuses the O1/G2 vLLM settings, image, model and gateway tim
 
 ### 3.1 Problem and motivation
 
-The serving pods are given 2 CPU (limit 3), but earlier measurements showed the server using far less under load. In the historical [O1 benchmark](../../../archive/legacy-docs/docs/edai2/llm/vllm_cpu_o1_benchmark.md) the `auto` setting used about 1.66 cores under concurrent load. vLLM's CPU worker runs inference on OpenMP threads, and `VLLM_CPU_OMP_THREADS_BIND` decides which CPUs those threads are pinned to. If the threads share a core, the pod pays for capacity that inference never uses. This experiment measures the effect of binding them explicitly.
+The serving pods are given 2 CPU (limit 3), but earlier measurements showed the server using far less under load. In the historical [O1 benchmark](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai2/llm/vllm_cpu_o1_benchmark.md) the `auto` setting used about 1.66 cores under concurrent load. vLLM's CPU worker runs inference on OpenMP threads, and `VLLM_CPU_OMP_THREADS_BIND` decides which CPUs those threads are pinned to. If the threads share a core, the pod pays for capacity that inference never uses. This experiment measures the effect of binding them explicitly.
 
 ### 3.2 Configuration
 
@@ -263,7 +263,7 @@ The client reaches the gateway through a laptop port-forward. In O2, Envoy carri
 
 **What changes between the arms:** only the gateway's `baseUrl` and the `x-ewallet-backend` response header (`primary` or `llm-d`), plus the router, which is installed for O2 only.
 
-**What stays the same:** two `0-1` replicas, one per node; image, model and vLLM arguments; 2 CPU / 6 Gi requests; gateway limits and timeouts; workload and request counts; the two nodes (`8c4e9b77-38kl` and `8c4e9b77-g4tk`). EPP scorers are the G2 values (`queue-scorer` 2, `kv-cache-utilization-scorer` 2, `prefix-cache-scorer` 3) from [`standalone-values-g2.yaml`](../../../infra/helm/llm-d/standalone-values-g2.yaml) and the chart defaults recorded in the [G2 report](../../../archive/legacy-docs/docs/edai2/llm/llmd_g2_routing_benchmark.md); they were not tuned.
+**What stays the same:** two `0-1` replicas, one per node; image, model and vLLM arguments; 2 CPU / 6 Gi requests; gateway limits and timeouts; workload and request counts; the two nodes (`8c4e9b77-38kl` and `8c4e9b77-g4tk`). EPP scorers are the G2 values (`queue-scorer` 2, `kv-cache-utilization-scorer` 2, `prefix-cache-scorer` 3) from [`standalone-values-g2.yaml`](../../../infra/helm/llm-d/standalone-values-g2.yaml) and the chart defaults recorded in the [G2 report](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai2/llm/llmd_g2_routing_benchmark.md); they were not tuned.
 
 ![S2-01 two replicas](../../evidence/edai2/llm/owner_single_run_20261109/exp-v2/baseline/screenshots/S2-01_pods_nodes.png)
 
@@ -517,8 +517,8 @@ Four sets of measurements exist for these two questions. Only the first is the s
 |---|---|---|---|---|
 | **Official owner single-run campaign** (this report) | 2026-11-09/10 | 1 | `OBSERVED_IMPROVEMENT`: +52.7 % / +54.5 % tok/s at c=2 / c=4 | `OBSERVED_MIXED`: E2E p95 better at c=2, worse at c=4 and c=8 |
 | Unattended formal rehearsal ([README](../../evidence/edai2/llm/benchmark_rehearsal_20261109/README.md)) | 2026-11-09 | 3 (AB, BA, AB) | `IMPROVED`: +87 / +73 / +76 % tok/s at c=1/2/4, about −45 % TTFT p50 | `NO_SIGNIFICANT_CHANGE`: EPP medians better at c=4 and c=8, but within the run-to-run spread |
-| Historical O1 ([record](../../../archive/legacy-docs/docs/edai2/llm/vllm_cpu_o1_benchmark.md)) | 2026-11-01 | 1 | +51.4 % tok/s and −37.4 % TTFT p50 at c=4; the automated evaluator said `NO_GAIN` because of one baseline timeout, and the configuration was selected by owner review | — |
-| Historical G2 ([record](../../../archive/legacy-docs/docs/edai2/llm/llmd_g2_routing_benchmark.md)) | 2026-11-01 | 1 | — | `MIXED`: +27.5 % and +45.9 % tok/s at c=4 and c=8; −10.7 % and −11.5 % at c=1 and c=2 |
+| Historical O1 ([record](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai2/llm/vllm_cpu_o1_benchmark.md)) | 2026-11-01 | 1 | +51.4 % tok/s and −37.4 % TTFT p50 at c=4; the automated evaluator said `NO_GAIN` because of one baseline timeout, and the configuration was selected by owner review | — |
+| Historical G2 ([record](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai2/llm/llmd_g2_routing_benchmark.md)) | 2026-11-01 | 1 | — | `MIXED`: +27.5 % and +45.9 % tok/s at c=4 and c=8; −10.7 % and −11.5 % at c=1 and c=2 |
 
 The O1 and G2 runs used a different stack (§2.6); the rehearsal used the same stack with three runs per arm and no owner screenshots.
 
@@ -565,7 +565,7 @@ The O1 and G2 runs used a different stack (§2.6); the rehearsal used the same s
 
 **Reproduce.** The owner procedure, commands and screenshot checkpoints are in the [benchmark evidence runbook](../../runbooks/edai2/BENCHMARK_EVIDENCE_RUNBOOK.md). The runner is [`vllm_bench.sh`](../../../scripts/experiments/vllm_bench.sh) with `EXP_PROFILE=single`; the comparison is recomputed from the evidence directory with `ops.experiments.cli compare`, which selects the comparator from the session manifest.
 
-**Archived records** (historical, not current results): the earlier [methodology page](../../../archive/legacy-docs/docs/edai2/llm/BENCHMARK_METHODOLOGY.md), the [replay design and GKE validation record](../../../archive/legacy-docs/docs/edai2/llm/BENCHMARK_REPLAY.md) with measured stage durations, the pre-run [safety audit](../../../archive/legacy-docs/docs/edai2/llm/EXP_V1_V2_SAFETY_AUDIT.md), and the complete [O1](../../../archive/legacy-docs/docs/edai2/llm/vllm_cpu_o1_benchmark.md) and [G2](../../../archive/legacy-docs/docs/edai2/llm/llmd_g2_routing_benchmark.md) experiment logs.
+**Archived records** (historical, not current results): the earlier [methodology page](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai2/llm/BENCHMARK_METHODOLOGY.md), the [replay design and GKE validation record](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai2/llm/BENCHMARK_REPLAY.md) with measured stage durations, the pre-run [safety audit](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai2/llm/EXP_V1_V2_SAFETY_AUDIT.md), and the complete [O1](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai2/llm/vllm_cpu_o1_benchmark.md) and [G2](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai2/llm/llmd_g2_routing_benchmark.md) experiment logs.
 
 ### 9.1 Benchmark and production telemetry
 

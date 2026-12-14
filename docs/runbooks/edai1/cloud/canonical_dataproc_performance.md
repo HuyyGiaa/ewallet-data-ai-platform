@@ -1,6 +1,6 @@
 # Canonical stage-specific Spark benchmark runbook
 
-> **Historical (retired 2026-11-11).** The DAG versions and `scripts/run_dp*.sh` launchers this runbook uses were archived in [`archive/legacy-orchestration/`](../../../../archive/legacy-orchestration/README.md) and no longer run. The current workflow is three independent DAGs driven by `scripts/edai1/*.sh`: see the [EDAI-1 DP1–DP3 pipeline runbook](edai1_campaign_runbook.md).
+> **Historical (retired 2026-11-11).** The DAG versions and `scripts/run_dp*.sh` launchers this runbook uses were archived in [`archive/legacy-orchestration/`](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-orchestration/README.md) and no longer run. The current workflow is three independent DAGs driven by `scripts/edai1/*.sh`: see the [EDAI-1 DP1–DP3 pipeline runbook](edai1_campaign_runbook.md).
 
 This runbook prepares a later full-scale comparison on `canonical-100gb-v1`
 (100,156,470,260 source bytes; 369,600,000 logical transactions). No run in
@@ -36,7 +36,7 @@ one driver plus seven executors: 32 vCPU and about 3,200 GB disk.
 
 Silver and DP3 candidates were revised on 2026-11-11 (previously Silver: AQE off,
 304 partitions; DP3: AQE off, 200 partitions). Rationale and the metrics that
-will test them: archived [Spark optimisation §7](../../../../archive/legacy-docs/docs/edai1/spark/OPTIMIZATION_MATRIX.md#7-2026-11-11--revised-5gb-rehearsal-spark-profiles); measured results: [Batch Processing and Orchestration](../../../edai1/BATCH_PROCESSING_AND_ORCHESTRATION.md).
+will test them: archived [Spark optimisation §7](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-docs/docs/edai1/spark/OPTIMIZATION_MATRIX.md#7-2026-11-11--revised-5gb-rehearsal-spark-profiles); measured results: [Batch Processing and Orchestration](../../../edai1/BATCH_PROCESSING_AND_ORCHESTRATION.md).
 
 `optimized` is retained only as the candidate identity in immutable run IDs and
 evidence. The authoritative runtime lookup is `(stage, profile)` and unknown

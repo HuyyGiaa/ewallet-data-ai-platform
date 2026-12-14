@@ -18,7 +18,7 @@ Baseline and Optimized are separate chains that read the same Source and never e
 other's intermediates. A complete A/B campaign is six DagRuns.
 
 The integrated DAG `edai1_data_pipeline_campaign` (all stages in one DagRun) is retired. Its
-source is kept in [`archive/legacy-orchestration/`](../../../../archive/legacy-orchestration/README.md);
+source is kept in [`archive/legacy-orchestration/`](https://github.com/HuyyGiaa/ewallet-data-ai-platform/blob/4cf24a59/archive/legacy-orchestration/README.md);
 its interrupted DagRun (benchmark `ab-20261111033139`, abandoned) stays in the Airflow
 metadata untouched.
 
