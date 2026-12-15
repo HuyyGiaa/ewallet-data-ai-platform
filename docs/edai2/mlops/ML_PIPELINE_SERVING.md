@@ -249,7 +249,7 @@ experiment `f9-fraud-canonical` trained both production arms:
 
 | Field | Value |
 |---|---|
-| Time | 2026-12-07 06:56:02Z → 07:11:57Z (15 min 55 s), `SUCCEEDED` |
+| Time | 2026-12-07 06:56:02Z to 07:11:57Z (15 min 55 s), `SUCCEEDED` |
 | Parameters | `ab_pair=true`, `dataset_version=rehearsal-5gb-v1`, `label_as_of=2026-05-31T23:59:59Z`, git `ef0122e6` |
 | Images | runtime `f9-kfp-runtime@sha256:45467ae0…`, Feast step `f9-feast-prep@sha256:03513a3b…` |
 | Training set | 177,727 rows: train 129,947 (2,448 fraud), validation 28,085 (606), test 19,695 (398). The lineage field `training_set_sha256` (`97361969…`, in the image bake records) equals the manifest's `files_sha256` entry for `split=train/part-00000.parquet`; it identifies the train-split file, not the whole set ([manifest](../../evidence/edai2/mlops/final-20261208/raw/f9-training_set_manifest.json)) |
@@ -338,11 +338,11 @@ below was read from the MLflow API on 2026-12-08:
 |---|---|---|---:|---|---|
 | `2373e2cf` | v5 | 2026-05-25T00:00:00Z (post-training week) | **0.10472** | **WARNING, retrain=false** | 8,523 rows, 0 labelled (P5, 2026-12-07) |
 | `d6242a93` | v5 | 2026-05-09T02:38:44Z (test window) | 0.0809 | OK | PR-AUC 0.8198, Recall@1%FPR 0.8141 (P5) |
-| `61c2aac6` | v4 | 2026-05-25T00:00:00Z | 0.0777 | OK | P3, 2026-12-07; no matured labels → RETRAIN_HOLD |
+| `61c2aac6` | v4 | 2026-05-25T00:00:00Z | 0.0777 | OK | P3, 2026-12-07; no matured labels, so RETRAIN_HOLD |
 | `975b9ef9` | v4 | 2026-05-09T02:38:44Z | 0.0718 | OK | P3; PR-AUC 0.8179 |
 | `dbc64595` | v3 | 2026-03-01T00:00:00Z | 0.0795 | OK | ML-R1, 2026-12-05 |
 | `ba75e1be` | v3 | 2026-05-09T02:38:44Z | 1.9024 | BREACH | ML-R1 run 2, `synthetic_shift=true`; `retrain=true` under the ML-R1 policy, resubmission reused KFP `82f67ac6` |
-| `e5eb9d5e` | v2 | 2026-05-09T02:38:44Z | 0.0718 (max PSI 0.772, `device_age_seconds`) | BREACH | ML-R1 run 1, 2026-12-05; submitted KFP `82f67ac6` → v3 (`challenger`) |
+| `e5eb9d5e` | v2 | 2026-05-09T02:38:44Z | 0.0718 (max PSI 0.772, `device_age_seconds`) | BREACH | ML-R1 run 1, 2026-12-05; submitted KFP `82f67ac6`, which produced v3 (`challenger`) |
 
 The BREACH runs belong to ML-R1 versions 2 and 3 and predate the current models
 and the current policy. Under the ML-R1 policy `device_age_seconds` was
@@ -444,8 +444,8 @@ on local Airflow; KFP and MLflow run on GKE.
 |---|---|---|---|
 | Window, evaluation, MLflow logging | yes | yes | P3 and P5, 2026-12-07 (runs `975b9ef9`, `61c2aac6`, `d6242a93`, `2373e2cf`); local Airflow, GKE MLflow |
 | Current policy, hold branch (`retrain=false`, task skipped) | yes | yes | `2373e2cf`, three blockers (§3.4) |
-| Current policy, retrain branch → KFP → MLflow | yes; unit tests in `tests/unit/test_ml_m3_monitoring_contract.py` | **not exercised on GKE** | no real window under the current policy has cleared every blocker |
-| Retrain branch → KFP → MLflow → challenger gate | yes | yes, **older ML-R1 policy only** | 2026-12-05: `e5eb9d5e` → KFP `82f67ac6` → v3, gate PASS vs dummy, `challenger=3`; the repeat reused the run |
+| Current policy, retrain branch to KFP to MLflow | yes; unit tests in `tests/unit/test_ml_m3_monitoring_contract.py` | **not exercised on GKE** | no real window under the current policy has cleared every blocker |
+| Retrain branch to KFP to MLflow to challenger gate | yes | yes, **older ML-R1 policy only** | 2026-12-05: `e5eb9d5e` to KFP `82f67ac6` to v3, gate PASS vs dummy, `challenger=3`; the repeat reused the run |
 | Automatic production promotion | **no, by design** | — | production changes only through `promote_production` |
 
 The retrain branch has run end to end on GKE once, under a policy that has
@@ -551,7 +551,7 @@ outcome="success"}`):
 
 The gate contributed 620 − 20 = **600** requests, the same as the client log.
 `fraud_ab_candidate_failures_total` had no series, and `fraud_inference_requests_total`
-moved identically (20 → 620).
+moved identically (20 to 620).
 
 After the gate the status was still `PROMOTED`, production=5 and revision 16. The
 same was true after the Feature API run and at sleep (10:00:32Z).
@@ -618,7 +618,7 @@ capture, 2026-12-08 (CP4).*
 
 ### 7.1 What is collected
 
-- **Fraud API (OpenTelemetry → Prometheus):**
+- **Fraud API (OpenTelemetry to Prometheus):**
   - HTTP server metrics per route;
   - router counters (`fraud_ab_requests_total`, `fraud_ab_candidate_failures_total`,
     `fraud_ab_positive_predictions_total`);

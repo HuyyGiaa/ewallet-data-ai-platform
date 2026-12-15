@@ -63,8 +63,8 @@ A request passes these stages in order:
    client's source address.
 3. **Envoy listener.** Port 80 only redirects to HTTPS. Port 443 terminates TLS with the
    `edge-tls` certificate.
-4. **Envoy filter chain on 443:** rate limiter → Basic Auth → source restriction (`agents` host
-   only) → router (§4).
+4. **Envoy filter chain on 443:** rate limiter to Basic Auth to source restriction (`agents` host
+   only) to router (§4).
 5. **Route.** The host and path select one HTTPRoute rule. Anything else returns 404 from the gateway.
 6. **Backend.** Envoy connects to the backend Service in its own namespace. A NetworkPolicy
    there admits the gateway pod, and only for that port.

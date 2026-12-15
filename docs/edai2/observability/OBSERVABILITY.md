@@ -69,7 +69,7 @@ The 2026-12-08 serving acceptance recorded six defects, OD-1 to OD-6 ([ML_PIPELI
 | OD-1 | Second-valued histograms used millisecond-scale default buckets, so every p95 read 4.75 s | Explicit second-scale buckets (`LATENCY_BUCKETS_SECONDS`, `FRESHNESS_BUCKETS_SECONDS`); Fraud API and Feature API rolled to the telemetry-only image `fraud-api@sha256:6a69e413…` | Request p95 0.074 s against 0.070 s measured by the client; KServe `infer` p95 0.049 s; Feast `get_features` p95 0.0096 s; no sample above 2.5 s |
 | OD-2 | ML Platform panels queried only the agents' `ewallet_`-prefixed series | Each panel shows the API series (`backend_client_*`, per job) and the agent-tool series separately | API series present with job, backend and operation |
 | OD-3 | `increase()` over the range extrapolated, and the pod was scraped by two jobs | Every Fraud API query reads `job="fraud-api-pods"`; "in range" counts are the counter at the range end minus its value at the range start (0 for a series created inside the range) | 500 shown for 500 requests sent (Figure OBS-1); 391.8 with the former `increase()` query on the same data |
-| OD-4 | `feature_api_requests_total` covers only the public lookup | Kept by design; rejected lookups are now counted without a latency sample | 200 lookups → 200 counts and 200 latency samples; 5 rejected (HTTP 422) counted, 0 latency samples |
+| OD-4 | `feature_api_requests_total` covers only the public lookup | Kept by design; rejected lookups are now counted without a latency sample | 200 lookups gave 200 counts and 200 latency samples; 5 rejected (HTTP 422) counted, 0 latency samples |
 | OD-5 | A/B dashboard not deployed | Shipped with the experiment API values; every `fraud_ab_*` query is scoped by `$experiment` and the per-pod jobs | Dashboard provisioned; panel counts equal the request logs ([ML_AB_DESIGN.md §6.6](../mlops/ML_AB_DESIGN.md#66-isolated-rfhgb-ab-on-gke-2026-12-08)) |
 | OD-6 | Only the legacy v1 predictor was scraped | Per-InferenceService jobs for RF v4 and HGB v5 | HGB v5 predictor (`isvc="fraud-detector-hgb"`): `request_predict_seconds` count 500 for the 500 requests, p95 0.038 s |
 
@@ -192,7 +192,7 @@ Trace `f341b410568fb649ee0f95bba50cd27d` is one real analyst question asked in t
 
 1. kagent;
 2. fraud-coordinator;
-3. LLM gateway → vLLM;
+3. LLM gateway to vLLM;
 4. a2a-gateway;
 5. feature-rag-specialist;
 6. mcp-gateway;

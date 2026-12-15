@@ -11,7 +11,7 @@ This is the authoritative report of the two LLM serving benchmarks submitted for
 
 **Status:** `SINGLE_RUN_RESULTS=COMPLETE`, `OWNER_SCREENSHOTS=INTEGRATED`.
 
-- **EXP-V1.** With `0-1`, output tokens/s rose by 52.7 % at c=2 and 54.5 % at c=4 (3.543 → 5.475 tok/s), and E2E p95 at c=4 fell from 154.75 s to 98.51 s. The pod used more of the CPU it already had: mean vLLM CPU at c=4 rose from 1.64 to 2.58 cores, and tokens per core actually used hardly changed. Failures: 1/36 → 0/36.
+- **EXP-V1.** With `0-1`, output tokens/s rose by 52.7 % at c=2 and 54.5 % at c=4 (3.543 to 5.475 tok/s), and E2E p95 at c=4 fell from 154.75 s to 98.51 s. The pod used more of the CPU it already had: mean vLLM CPU at c=4 rose from 1.64 to 2.58 cores, and tokens per core actually used hardly changed. Failures: 1/36 to 0/36.
 - **EXP-V2.** llm-d EPP routing had 47.5 % lower E2E p95 at c=2, but 101.9 % higher at c=4 and 71.5 % higher at c=8, and 7.3 % higher (within the threshold) at c=1. Failures: 0/48 in both arms. EPP routing did not show a general gain, and llm-d is not part of the production deployment.
 - **Each experiment is one baseline run and one optimized run.** The percentages are observed differences of one pair, with no confidence interval and no significance test.
 
@@ -124,7 +124,7 @@ The serving pods are given 2 CPU (limit 3), but earlier measurements showed the 
 | KV cache | 2 GiB | 2 GiB |
 | vLLM args | `--max-num-seqs 4 --max-num-queued-reqs 8 --enable-prefix-caching --max-model-len 4096` | same |
 | Resources | requests 2 CPU / 6 Gi, limits 3 CPU / 10 Gi | same |
-| Replicas and route | 1, gateway → Service → vLLM | same |
+| Replicas and route | 1, gateway to Service to vLLM | same |
 | Gateway | timeouts and limits of §5, token budget 400000/h | same |
 
 The `plan` step renders both arms from one template, [`vllm-bench.yaml.tmpl`](../../../infra/kubernetes/experiments/vllm-bench.yaml.tmpl) with [`render_bench.py`](../../../scripts/experiments/render_bench.py). Production uses the same variable in [`templates/vllm.yaml`](../../../infra/helm/llm-agent-platform/templates/vllm.yaml).
@@ -159,25 +159,25 @@ Each arm starts with fresh pods, then sends 3 cold-prefix and 2 warm-up requests
 
 ### 3.4 Results
 
-Baseline → optimized, with the observed change. Source: [`comparison/metrics.json`](../../evidence/edai2/llm/owner_single_run_20261109/exp-v1/comparison/metrics.json).
+Baseline to optimized, with the observed change. Source: [`comparison/metrics.json`](../../evidence/edai2/llm/owner_single_run_20261109/exp-v1/comparison/metrics.json).
 
 | Level | Output tok/s | Requests/s | TTFT p50 (s) | TTFT p95 (s) | E2E p50 (s) | E2E p95 (s) |
 |---|---|---|---|---|---|---|
-| c=1 | 1.083 → 2.176 (+100.9 %) | 0.022 → 0.037 (+64.8 %) | 7.87 → 5.02 (+36.2 %) | 63.02 → 62.33 (+1.1 %) | 13.62 → 11.16 (+18.0 %) | 76.54 → 76.82 (-0.4 %) |
-| c=2 | 3.357 → 5.127 (+52.7 %) | 0.057 → 0.086 (+52.7 %) | 9.75 → 5.48 (+43.8 %) | 15.52 → 8.97 (+42.2 %) | 35.37 → 22.88 (+35.3 %) | 70.13 → 46.53 (+33.7 %) |
-| c=4 | 3.543 → 5.475 (+54.5 %) | 0.060 → 0.092 (+54.5 %) | 17.30 → 10.00 (+42.2 %) | 24.24 → 13.44 (+44.6 %) | 61.22 → 40.91 (+33.2 %) | 154.75 → 98.51 (+36.3 %) |
+| c=1 | 1.083 to 2.176 (+100.9 %) | 0.022 to 0.037 (+64.8 %) | 7.87 to 5.02 (+36.2 %) | 63.02 to 62.33 (+1.1 %) | 13.62 to 11.16 (+18.0 %) | 76.54 to 76.82 (-0.4 %) |
+| c=2 | 3.357 to 5.127 (+52.7 %) | 0.057 to 0.086 (+52.7 %) | 9.75 to 5.48 (+43.8 %) | 15.52 to 8.97 (+42.2 %) | 35.37 to 22.88 (+35.3 %) | 70.13 to 46.53 (+33.7 %) |
+| c=4 | 3.543 to 5.475 (+54.5 %) | 0.060 to 0.092 (+54.5 %) | 17.30 to 10.00 (+42.2 %) | 24.24 to 13.44 (+44.6 %) | 61.22 to 40.91 (+33.2 %) | 154.75 to 98.51 (+36.3 %) |
 
 | Level | TPOT p50 (ms) | ITL p50 (ms) | vLLM CPU cores (mean) | Memory peak (MiB) | tok/s per allocated CPU | tok/s per used core |
 |---|---|---|---|---|---|---|
-| c=1 | 211.3 → 143.4 (+32.1 %) | 205.3 → 159.6 (+22.3 %) | 1.201 → 2.279 (-89.8 %) | 6,469 → 6,629 (-2.5 %) | 0.542 → 1.088 (+100.9 %) | 0.902 → 0.955 (+5.8 %) |
-| c=2 | 448.4 → 301.2 (+32.8 %) | 397.8 → 270.7 (+31.9 %) | 1.709 → 2.641 (-54.5 %) | 6,458 → 6,625 (-2.6 %) | 1.679 → 2.563 (+52.7 %) | 1.964 → 1.942 (-1.2 %) |
-| c=4 | 810.5 → 544.9 (+32.8 %) | 709.1 → 511.0 (+27.9 %) | 1.639 → 2.584 (-57.6 %) | 6,459 → 6,625 (-2.6 %) | 1.772 → 2.737 (+54.5 %) | 2.161 → 2.119 (-2.0 %) |
+| c=1 | 211.3 to 143.4 (+32.1 %) | 205.3 to 159.6 (+22.3 %) | 1.201 to 2.279 (-89.8 %) | 6,469 to 6,629 (-2.5 %) | 0.542 to 1.088 (+100.9 %) | 0.902 to 0.955 (+5.8 %) |
+| c=2 | 448.4 to 301.2 (+32.8 %) | 397.8 to 270.7 (+31.9 %) | 1.709 to 2.641 (-54.5 %) | 6,458 to 6,625 (-2.6 %) | 1.679 to 2.563 (+52.7 %) | 1.964 to 1.942 (-1.2 %) |
+| c=4 | 810.5 to 544.9 (+32.8 %) | 709.1 to 511.0 (+27.9 %) | 1.639 to 2.584 (-57.6 %) | 6,459 to 6,625 (-2.6 %) | 1.772 to 2.737 (+54.5 %) | 2.161 to 2.119 (-2.0 %) |
 
-| Level | Baseline failed | Optimized failed | Valid tool calls (B → O) |
+| Level | Baseline failed | Optimized failed | Valid tool calls (B to O) |
 |---|---|---|---|
-| c=1 | 1/12 | 0/12 | 2 → 2 |
-| c=2 | 0/12 | 0/12 | 2 → 2 |
-| c=4 | 0/12 | 0/12 | 2 → 2 |
+| c=1 | 1/12 | 0/12 | 2 to 2 |
+| c=2 | 0/12 | 0/12 | 2 to 2 |
+| c=4 | 0/12 | 0/12 | 2 to 2 |
 
 **One baseline request failed, and it matters at c=1.** `long-1` returned HTTP 200, then ended after 161.4 s with no tokens. The gateway logged `response body failed: response idle timeout` after 160013 ms ([`gateway.log`](../../evidence/edai2/llm/owner_single_run_20261109/exp-v1/baseline/logs/run-01/gateway.log)), which is the 160 s `responseIdleTimeout`. The request counts as failed and stays in the comparison (the manifest records it as a deviation). Three details affect how to read c=1:
 
@@ -301,52 +301,52 @@ The workload and method are those of EXP-V1 (§3.3), at c=1, 2, 4 and 8: 12 meas
 
 ### 4.4 Results
 
-Baseline (B2) → optimized (O2), with the observed change; a positive percentage means O2 was better. Source: [`comparison/metrics.json`](../../evidence/edai2/llm/owner_single_run_20261109/exp-v2/comparison/metrics.json).
+Baseline (B2) to optimized (O2), with the observed change; a positive percentage means O2 was better. Source: [`comparison/metrics.json`](../../evidence/edai2/llm/owner_single_run_20261109/exp-v2/comparison/metrics.json).
 
 **Primary metric and throughput:**
 
 | Level | E2E p95 (s) | Output tok/s | Requests/s |
 |---|---|---|---|
-| c=1 | 75.21 → 80.72 (-7.3 %) | 2.171 → 1.964 (-9.5 %) | 0.037 → 0.033 (-9.5 %) |
-| c=2 | 100.75 → 52.90 (+47.5 %) | 2.610 → 4.865 (+86.4 %) | 0.044 → 0.082 (+86.4 %) |
-| c=4 | 52.90 → 106.78 (-101.9 %) | 9.400 → 5.912 (-37.1 %) | 0.158 → 0.099 (-37.1 %) |
-| c=8 | 63.06 → 108.12 (-71.5 %) | 11.194 → 6.124 (-45.3 %) | 0.188 → 0.103 (-45.3 %) |
+| c=1 | 75.21 to 80.72 (-7.3 %) | 2.171 to 1.964 (-9.5 %) | 0.037 to 0.033 (-9.5 %) |
+| c=2 | 100.75 to 52.90 (+47.5 %) | 2.610 to 4.865 (+86.4 %) | 0.044 to 0.082 (+86.4 %) |
+| c=4 | 52.90 to 106.78 (-101.9 %) | 9.400 to 5.912 (-37.1 %) | 0.158 to 0.099 (-37.1 %) |
+| c=8 | 63.06 to 108.12 (-71.5 %) | 11.194 to 6.124 (-45.3 %) | 0.188 to 0.103 (-45.3 %) |
 
 **Other latency:**
 
 | Level | TTFT p50 (s) | TTFT p95 (s) | E2E p50 (s) | TPOT p50 (ms) | ITL p50 (ms) |
 |---|---|---|---|---|---|
-| c=1 | 5.58 → 8.26 (-48.1 %) | 60.21 → 64.51 (-7.1 %) | 12.24 → 15.86 (-29.6 %) | 141.6 → 161.7 (-14.2 %) | 150.0 → 159.9 (-6.6 %) |
-| c=2 | 7.90 → 9.76 (-23.6 %) | 49.17 → 17.87 (+63.7 %) | 42.56 → 19.92 (+53.2 %) | 318.3 → 260.1 (+18.3 %) | 247.5 → 27.7 (+88.8 %) |
-| c=4 | 4.74 → 6.75 (-42.4 %) | 15.94 → 12.91 (+19.0 %) | 19.11 → 30.68 (-60.5 %) | 214.6 → 489.3 (-128.1 %) | 190.6 → 494.1 (-159.2 %) |
-| c=8 | 12.30 → 20.58 (-67.3 %) | 25.73 → 83.68 (-225.2 %) | 37.37 → 70.60 (-88.9 %) | 430.4 → 547.9 (-27.3 %) | 324.3 → 514.0 (-58.5 %) |
+| c=1 | 5.58 to 8.26 (-48.1 %) | 60.21 to 64.51 (-7.1 %) | 12.24 to 15.86 (-29.6 %) | 141.6 to 161.7 (-14.2 %) | 150.0 to 159.9 (-6.6 %) |
+| c=2 | 7.90 to 9.76 (-23.6 %) | 49.17 to 17.87 (+63.7 %) | 42.56 to 19.92 (+53.2 %) | 318.3 to 260.1 (+18.3 %) | 247.5 to 27.7 (+88.8 %) |
+| c=4 | 4.74 to 6.75 (-42.4 %) | 15.94 to 12.91 (+19.0 %) | 19.11 to 30.68 (-60.5 %) | 214.6 to 489.3 (-128.1 %) | 190.6 to 494.1 (-159.2 %) |
+| c=8 | 12.30 to 20.58 (-67.3 %) | 25.73 to 83.68 (-225.2 %) | 37.37 to 70.60 (-88.9 %) | 430.4 to 547.9 (-27.3 %) | 324.3 to 514.0 (-58.5 %) |
 
 **Resources, cache and queue:**
 
 | Level | vLLM CPU cores (mean) | Memory peak (MiB) | tok/s per allocated CPU | tok/s per used core | Prefix-cache hit ratio | Mean queue time (ms) |
 |---|---|---|---|---|---|---|
-| c=1 | 2.201 → 2.511 (-14.1 %) | 12,437 → 13,002 (-4.5 %) | 0.543 → 0.491 (-9.5 %) | 0.986 → 0.782 (-20.7 %) | 0.427 → 0.408 (-4.5 %) | 0.2 → 0.6 (-150.7 %) |
-| c=2 | 2.286 → 2.450 (-7.2 %) | 12,397 → 13,000 (-4.9 %) | 0.652 → 1.216 (+86.4 %) | 1.142 → 1.986 (+73.9 %) | 0.408 → 0.894 (+119.0 %) | 0.0 → 0.6 (-2576.3 %) |
-| c=4 | 4.337 → 2.725 (+37.2 %) | 12,367 → 12,999 (-5.1 %) | 2.350 → 1.478 (-37.1 %) | 2.167 → 2.169 (+0.1 %) | 0.894 → 0.894 (+0.0 %) | 0.4 → 0.0 (+94.7 %) |
-| c=8 | 2.742 → 3.409 (-24.3 %) | 12,366 → 12,998 (-5.1 %) | 2.799 → 1.531 (-45.3 %) | 4.082 → 1.796 (-56.0 %) | 0.894 → 0.894 (+0.0 %) | 2,851.9 → 19,169.0 (-572.1 %) |
+| c=1 | 2.201 to 2.511 (-14.1 %) | 12,437 to 13,002 (-4.5 %) | 0.543 to 0.491 (-9.5 %) | 0.986 to 0.782 (-20.7 %) | 0.427 to 0.408 (-4.5 %) | 0.2 to 0.6 (-150.7 %) |
+| c=2 | 2.286 to 2.450 (-7.2 %) | 12,397 to 13,000 (-4.9 %) | 0.652 to 1.216 (+86.4 %) | 1.142 to 1.986 (+73.9 %) | 0.408 to 0.894 (+119.0 %) | 0.0 to 0.6 (-2576.3 %) |
+| c=4 | 4.337 to 2.725 (+37.2 %) | 12,367 to 12,999 (-5.1 %) | 2.350 to 1.478 (-37.1 %) | 2.167 to 2.169 (+0.1 %) | 0.894 to 0.894 (+0.0 %) | 0.4 to 0.0 (+94.7 %) |
+| c=8 | 2.742 to 3.409 (-24.3 %) | 12,366 to 12,998 (-5.1 %) | 2.799 to 1.531 (-45.3 %) | 4.082 to 1.796 (-56.0 %) | 0.894 to 0.894 (+0.0 %) | 2,851.9 to 19,169.0 (-572.1 %) |
 
-| Level | Baseline failed | Optimized failed | Valid tool calls (B → O) |
+| Level | Baseline failed | Optimized failed | Valid tool calls (B to O) |
 |---|---|---|---|
-| c=1 | 0/12 | 0/12 | 2 → 2 |
-| c=2 | 0/12 | 0/12 | 2 → 2 |
-| c=4 | 0/12 | 0/12 | 2 → 2 |
-| c=8 | 0/12 | 0/12 | 2 → 2 |
+| c=1 | 0/12 | 0/12 | 2 to 2 |
+| c=2 | 0/12 | 0/12 | 2 to 2 |
+| c=4 | 0/12 | 0/12 | 2 to 2 |
+| c=8 | 0/12 | 0/12 | 2 to 2 |
 
 CPU is the sum over the vLLM pods and excludes the router. The router's own mean CPU was about 0.06 cores for the EPP and 0.005 for Envoy.
 
 **Why the outcome is `OBSERVED_MIXED`.** The E2E p95 rule gives a different answer per level:
 
-| Level | E2E p95, B2 → O2 | O2 relative to B2 | Rule (±10 %) |
+| Level | E2E p95, B2 to O2 | O2 relative to B2 | Rule (±10 %) |
 |---|---|---|---|
-| c=1 | 75.21 s → 80.72 s | 7.3 % higher latency | within the threshold |
-| c=2 | 100.75 s → 52.90 s | 47.5 % lower latency | better |
-| c=4 | 52.90 s → 106.78 s | 101.9 % higher latency | worse |
-| c=8 | 63.06 s → 108.12 s | 71.5 % higher latency | worse |
+| c=1 | 75.21 s to 80.72 s | 7.3 % higher latency | within the threshold |
+| c=2 | 100.75 s to 52.90 s | 47.5 % lower latency | better |
+| c=4 | 52.90 s to 106.78 s | 101.9 % higher latency | worse |
+| c=8 | 63.06 s to 108.12 s | 71.5 % higher latency | worse |
 
 Better at one level and worse at two is `OBSERVED_MIXED`. Output tokens/s moves the same way: +86.4 % at c=2, −37.1 % at c=4, −45.3 % at c=8.
 

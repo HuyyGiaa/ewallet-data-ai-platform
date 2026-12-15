@@ -17,8 +17,8 @@ No numerical SLA was defined for this experiment. The report therefore states th
 
 | Target | Runtime path |
 |---|---|
-| Feature API, `POST /v1/features/lookup` | Locust → Feature API → Feast SDK → Redis online store |
-| Fraud API, `POST /v1/fraud/predict` | Locust → Fraud API → Feast/Redis → 41-feature assembly → KServe `fraud-detector` v1 |
+| Feature API, `POST /v1/features/lookup` | Locust to Feature API to Feast SDK to Redis online store |
+| Fraud API, `POST /v1/fraud/predict` | Locust to Fraud API to Feast/Redis to 41-feature assembly to KServe `fraud-detector` v1 |
 
 Both APIs share one image (`fraud-api@sha256:dbaf8b70…`). The Feature API reads Feast online features from Redis. The Fraud API adds feature assembly into the 41-input model vector and a KServe V2 inference call. Section 3 lists the replicas, resource limits and node placement.
 
@@ -127,7 +127,7 @@ The first 10 s sample of the Feature 5-user run still shows the end of the Fraud
 
 ## 5. Analysis
 
-1. **Feature API: about 86 req/s per replica, limited by its own CPU.** Throughput is flat from 5 to 20 users while the pod sits at its 1-CPU limit. Latency grows almost linearly with users: p95 goes 82 → 160 → 330 ms. Redis uses under 100m CPU, so the store is not the bottleneck.
+1. **Feature API: about 86 req/s per replica, limited by its own CPU.** Throughput is flat from 5 to 20 users while the pod sits at its 1-CPU limit. Latency grows almost linearly with users: p95 goes 82 to 160 to 330 ms. Redis uses under 100m CPU, so the store is not the bottleneck.
 2. **Fraud API: about 24.5 req/s, limited by the single KServe predictor and the API's CPU together.** Time inside the predictor stays at 34 ms (p95 49 ms) at every load, but the KServe call seen by the API grows from 43 to 360 ms. Requests queue in front of a single-process predictor capped at 1 CPU. At 34 ms per prediction that caps one process near 29 req/s. The Fraud API is also at its CPU limit, which explains why its own Feast read grows from 7 to 283 ms while Redis stays idle.
 3. **Client vs. server.** At 1 user the client sees 13.4 ms for the Feature API against a 7.5 ms server mean. The difference is the in-cluster network, HTTP and JSON handling, about 6 ms. For Fraud it is 76.8 against 69.0 ms.
 4. **No errors at saturation.** Overload showed up as latency, never as failures. Fraud max latency reached 2.1 s at 20 users.

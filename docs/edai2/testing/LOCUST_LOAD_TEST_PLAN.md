@@ -8,8 +8,8 @@ The load test targets the data-retrieval Web API, so the Feature API is the prim
 
 | Target | Path |
 |---|---|
-| `feature` | Locust → Feature API → Feast SDK → Redis → response |
-| `inference` | Locust → Fraud API → Feast → Redis → assembly → KServe → prediction |
+| `feature` | Locust to Feature API to Feast SDK to Redis to response |
+| `inference` | Locust to Fraud API to Feast to Redis to assembly to KServe to prediction |
 
 ## Harness
 

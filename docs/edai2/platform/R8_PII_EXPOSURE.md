@@ -12,7 +12,7 @@ The running release r41 has none of these fixes. The B1-F6 card fix and the F7 f
 
 ## 1. LLM transport
 
-**Path.** A2A `message/stream` → `CoordinatorExecutor` or the Specialist's executor → `nl_intake.plan()` → `screen_prompt()` → `OpenAIToolPlanner.select()` → agentgateway → vLLM.
+**Path.** A2A `message/stream` to `CoordinatorExecutor` or the Specialist's executor to `nl_intake.plan()` to `screen_prompt()` to `OpenAIToolPlanner.select()` to agentgateway to vLLM.
 
 `plan()` is the only place that sends text to an LLM. It screens first and passes on only the masked text, so grounding and the LLM never see a value. Both Agent A/B variants call the same `plan()`: `ExperimentPlanner.for_context()` only picks the model settings. A test runs 40 conversations through both variants and checks that the two receive identical masked text.
 

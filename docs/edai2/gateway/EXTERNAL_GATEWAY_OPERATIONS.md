@@ -50,7 +50,7 @@ and ends the evidence window. It is not an unattended deployment tool.
 | Private inputs (outside Git, mode 600) | edge Basic Auth credential (`user:password`), Grafana credential, Dynu update credential (JSON), approved client CIDRs (one per line) |
 | Certificate | Secret `ewallet-ingress/edge-tls` with a trusted certificate for the four names (reuse mode), or approval to issue one |
 | Recovery manifest | a `cloud_lab.py record-manifest` directory from the last awake state. The wake restores workloads from it |
-| DNS | Dynu offline before the campaign, with the approved offline IPv4/IPv6 recorded. One earlier proven online→offline DNS transition (`--dns-transition-evidence`) |
+| DNS | Dynu offline before the campaign, with the approved offline IPv4/IPv6 recorded. One earlier proven online-to-offline DNS transition (`--dns-transition-evidence`) |
 | Network | the laptop on an approved address (inside the CIDRs) for most phases, plus a second network outside the CIDRs (a phone hotspot) for the outside-access test |
 
 ## 3. Campaign initialization
@@ -109,7 +109,7 @@ each cover two phases that are recorded separately in `state.json`.
 
 | # | Phase | What it does | Changes |
 |---|---|---|---|
-| 1 | `wake` | `cloud_lab.py wake-full --manifest … --nodes 5` | **MUTATING**: node pool 0 → 5, workloads restored |
+| 1 | `wake` | `cloud_lab.py wake-full --manifest … --nodes 5` | **MUTATING**: node pool 0 to 5, workloads restored |
 | 2 | `baseline` | readiness, restarts and endpoints of the four backends and their callers (`platform_checks.py backends`) | read-only |
 | 3 | `gateway-ready` | the proxy Deployment is rolled out with a Ready replica (25-minute budget) | read-only |
 | 4 | `tls-reuse-verify` | `verify_edge_tls.py`: trusted chain, four SANs, ≥ 14 days, key match | read-only |
@@ -117,7 +117,7 @@ each cover two phases that are recorded separately in `state.json`.
 | 6 | `L0-render`, `L0-live` | render both releases with the public overlays and run `ownership_preflight.py` on the render and on the live cluster | read-only |
 | 7 | `edge-auth` | Basic Auth Secret matches the credential file (sync only with its own approval) | read-only normally |
 | 8 | `private-e2e` | `negative_tests.py` and `public_e2e.py` through a port-forward, before anything is public | read-only |
-| 9 | `open-lb` | `PUBLIC_LB_CREATED` is recorded **first**; then `ewallet-edge-gateway` is upgraded with the public and open overlays, and the external IPv4 is read and stored as `LB_IP` | **MUTATING**: Service → `LoadBalancer` |
+| 9 | `open-lb` | `PUBLIC_LB_CREATED` is recorded **first**; then `ewallet-edge-gateway` is upgraded with the public and open overlays, and the external IPv4 is read and stored as `LB_IP` | **MUTATING**: Service to `LoadBalancer` |
 | 10 | `dns-online` | `DNS_TARGET_STATE=unknown` is recorded **first**; then `dynu_dns.py online --ip <LB IP>`, verified by `dns_check.py` | **MUTATING**: public DNS |
 | 11 | `internet-gates` | from the approved network: the full negative suite and end-to-end checks against the public address | read-only |
 | 12 | `L4-denied` | the owner switches the laptop to a network outside the CIDRs. The orchestrator verifies the client address before and after, and the `agents` host must answer 403 | read-only |

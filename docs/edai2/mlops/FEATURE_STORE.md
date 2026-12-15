@@ -333,7 +333,7 @@ Failure handling:
   batch is replayed from the committed offset. The Delta step is then
   `ALREADY_COMMITTED`, but the online step still pushes the stored rows. This
   is how a Redis outage after a successful Delta append converges (local
-  phase B → C, §6.2).
+  phase B to C, §6.2).
 - **Malformed updates** go to the dead-letter topic and are committed.
 - **Rebalance.** On a partition rebalance, uncommitted batches are dropped and
   the new owner replays them.
@@ -527,10 +527,10 @@ measures taken at different times. Neither is a count of Feature Writer output:
 | Stage | Time (UTC) | Measure | Value | Receipt |
 |---|---|---|---:|---|
 | **A. Pre-existing keys** | 2026-11-07 (cloud-lab wake), 2026-11-12, 2026-12-05 13:16 | `DBSIZE` of DB 0 | 173,382 | `CLOUD_LAB_RUNBOOK`, `fs-cloud-20261112/row11/redis-db-scan.txt`, P1 `06-redis/01-preflight.txt` |
-| **B. Canonical bootstrap** | 2026-12-05, after 13:48 | `keys_added` by the bootstrap of the window 2026-05-31 22:00 → 2026-06-01 00:00 (all four views) | **8,689** (`keys_before` 173,382 → `keys_after` 182,071, `keys_saved` 0) | P1 `06-redis/05-db0-job.log`; manifest `ee68bc8a…` |
+| **B. Canonical bootstrap** | 2026-12-05, after 13:48 | `keys_added` by the bootstrap of the window 2026-05-31 22:00 to 2026-06-01 00:00 (all four views) | **8,689** (`keys_before` 173,382 to `keys_after` 182,071, `keys_saved` 0) | P1 `06-redis/05-db0-job.log`; manifest `ee68bc8a…` |
 | B'. Bootstrap check | same Job | `compare` against Delta at 2026-06-01 | 620 comparisons, 0 mismatches / missing / stale | same log |
 | **C. Classification** | 2026-12-05 evening (P1 closure, wake 1) | read-only `legacy-check` with the manifest | `dbsize` 182,071 = 182,067 keys of this Feast project + 4 other keys. Of the project keys: 8,689 canonical keys, all added by the bootstrap (0 collisions); 173,378 keys of entities that are **not** in the canonical feature tables | P1 `10-wake1/09-legacy-check-with-manifest.log`; `08-manifest-keys-present.txt`: 8,689/8,689 |
-| **D. Feature Writer activity** | 2026-12-05 → 2026-12-06 | DB 0 `DBSIZE` after live A–C, recovery and C4 X/D/E | Unchanged at 182,071 | P1 `14-sleep/03-readback.txt` (2026-12-06 02:4x); P4 closure and P5 readbacks (2026-12-07, after the P2 C4 events) |
+| **D. Feature Writer activity** | 2026-12-05 to 2026-12-06 | DB 0 `DBSIZE` after live A–C, recovery and C4 X/D/E | Unchanged at 182,071 | P1 `14-sleep/03-readback.txt` (2026-12-06 02:4x); P4 closure and P5 readbacks (2026-12-07, after the P2 C4 events) |
 | **E. Final observed state** | 2026-12-08 08:5x and 09:56Z | `DBSIZE` of DB 0 | 182,071 | `final-evidence/20261208/gke/LEDGER.md` (G6, post-Phase-2), `SLEEP_RECEIPT.md` |
 
 **Reading.**
@@ -562,7 +562,7 @@ from the bootstrap window, but that does not prove the absence of such reads.
 
 The streaming lifecycle has a forward path and a correction path:
 
-1. **Forward.** PostgreSQL CDC → Debezium → Redpanda → Flink feature job. Flink
+1. **Forward.** PostgreSQL CDC to Debezium to Redpanda to Flink feature job. Flink
    publishes complete FeatureView updates to the online topic (see
    [FLINK_STREAMING.md](../../edai1/streaming/FLINK_STREAMING.md)). The Feature
    Writer then writes canonical Delta (insert absent keys), pushes to Redis
@@ -634,7 +634,7 @@ Delta table.*
 | `dataFlowInfo` | 1 | DagRun ID and dataset version |
 | `dataJobInfo` | 1 | DagRun ID, window ID and bounds, outcome, materialized views, `source_kind=canonical`, `source_root`, `attested_delta_versions`, operator `git_sha`, provenance digest |
 | `dataJobInputOutput` | 1 | 4 canonical tables in, 4 Online FeatureViews out |
-| `upstreamLineage` | 4 | Each Online FeatureView → its canonical table |
+| `upstreamLineage` | 4 | Each Online FeatureView to its canonical table |
 
 The dataset aspects register the canonical tables as DataHub entities. A URN that
 is only referenced by lineage does not exist in DataHub, and its search-backed
@@ -767,7 +767,7 @@ copy. It does not exercise the materialization DAG (§3.1).
 | Case | Observed |
 |---|---|
 | DP3 v2 correction mirror | Writer on DB 0 mirrored the correction (Delta v3). Feature API returned `user_failed_rate_24h` = 0.5 |
-| Live A `cc50e43c`, B `b0501513` | Flink → online topic → Writer → Delta v4 (4 tables) and DB 0 → Feature API HTTP 200, 31 features equal to the Flink output |
+| Live A `cc50e43c`, B `b0501513` | Flink to online topic to Writer to Delta v4 (4 tables) and DB 0 to Feature API HTTP 200, 31 features equal to the Flink output |
 | Feature-state recovery, then C `e8a4b45c` | JobManager and TaskManager pods deleted; restored from checkpoint; C counted 3, sum 340,000; Feature API equal |
 | P2 C4 (2026-12-06) | Events X `72982dac`, D, E: Delta v7/v8 and Feature API 31/31 PASS |
 
@@ -775,8 +775,8 @@ copy. It does not exercise the materialization DAG (§3.1).
 
 | Behaviour | Local (`fw-acceptance-ir20261204`) | GKE |
 |---|---|---|
-| Normal path: Delta insert → Feast push → offset commit, values equal to Flink | Yes | **Yes**: live A, B, C (P1) and C4 X/D/E (P2) |
-| DP3 correction mirrored by `OnlineCorrections` | Yes | **Yes**: DP3 v2 correction → Delta v3 marker → Feature API |
+| Normal path: Delta insert to Feast push to offset commit, values equal to Flink | Yes | **Yes**: live A, B, C (P1) and C4 X/D/E (P2) |
+| DP3 correction mirrored by `OnlineCorrections` | Yes | **Yes**: DP3 v2 correction to Delta v3 marker to Feature API |
 | Delta store unavailable (no commit, exit) | Yes (phase A) | **No** |
 | Redis unavailable after a Delta append, then replay converges | Yes (phases B–C) | **No** |
 | Idempotent rerun (0 work) and no duplicate keys | Yes (phase D; 4,880 = 4,880) | Not as a test; Delta application-transaction versions advance once per offset (v4–v8, §2.1) |
@@ -835,7 +835,7 @@ was to fit traffic fixtures to the stored view timestamps.
 |---|---|
 | Window | 09:33:27Z start; all 300 completed between two scrapes, by 09:33:40Z |
 | HTTP | 300 × 200; manifest `checked 300, usable 300, fitted 300` |
-| Server metrics (`http_server_request_duration_seconds`, route `/internal/v1/entity-timestamps`) | p95 0.0243 s, mean 0.0138 s; route count 0 → 300 |
+| Server metrics (`http_server_request_duration_seconds`, route `/internal/v1/entity-timestamps`) | p95 0.0243 s, mean 0.0138 s; route count 0 to 300 |
 | Feast `get_features` (backend client) | mean 0.0103 s |
 | `feature_api_requests_total` | unchanged (no series), by design: this endpoint is not app-instrumented |
 | Redis DB 0 | 182,071 keys before and after; Flink job list empty (`[]`) |
@@ -870,10 +870,10 @@ that code had no canonical lineage yet. Their results cover materialization only
 
 | DagRun | Decision | Result |
 |---|---|---|
-| `manual__fs01-acc-initial-20261208T153449Z` | `NEW_WINDOW` 12:00 → 18:00 | 7 tasks `PASS`, DataHub `SKIPPED`; DB 6: 66,802 feature keys + 2 control keys (owner marker, state record); readback 155 / 0 mismatches |
-| `manual__fs01-incr-20261208T142505Z` | `NEW_WINDOW` 18:00 → 00:00 | Attempt 1 killed (below), attempt 2 `feast-inc-021311a1be7b-a2` completed; readback 155 / 0 |
-| `manual__fs01-dh-initial-20261208T170448Z` | `NEW_WINDOW` 12:00 → 18:00 | **8/8 tasks `PASS`**; readback 155 / 0; DataHub `PASS` |
-| **`manual__fs01-dh-incr-20261208T170927Z`** | **`NEW_WINDOW` 18:00 → 00:00**, all four views | **8/8 tasks `PASS`** in 4 min 38 s; Job `feast-inc-0994d48dfa31-a1`; readback 155 / 0; DataHub `PASS`, 7 aspects, 0 mismatches |
+| `manual__fs01-acc-initial-20261208T153449Z` | `NEW_WINDOW` 12:00 to 18:00 | 7 tasks `PASS`, DataHub `SKIPPED`; DB 6: 66,802 feature keys + 2 control keys (owner marker, state record); readback 155 / 0 mismatches |
+| `manual__fs01-incr-20261208T142505Z` | `NEW_WINDOW` 18:00 to 00:00 | Attempt 1 killed (below), attempt 2 `feast-inc-021311a1be7b-a2` completed; readback 155 / 0 |
+| `manual__fs01-dh-initial-20261208T170448Z` | `NEW_WINDOW` 12:00 to 18:00 | **8/8 tasks `PASS`**; readback 155 / 0; DataHub `PASS` |
+| **`manual__fs01-dh-incr-20261208T170927Z`** | **`NEW_WINDOW` 18:00 to 00:00**, all four views | **8/8 tasks `PASS`** in 4 min 38 s; Job `feast-inc-0994d48dfa31-a1`; readback 155 / 0; DataHub `PASS`, 7 aspects, 0 mismatches |
 
 After the incremental load, DB 7 held 208,843 keys (208,841 feature keys + 2
 control keys). Its key set and project-value digests (`833987f2…`,
@@ -905,7 +905,7 @@ entities, so the Lineage Explorer hid them. The dataset registration of §3.4
 | `entity.lineage` | 4 upstreams, 4 downstreams |
 | `searchAcrossLineage` | 4 upstreams (0 before Scope A), 4 downstreams; dataset-to-dataset hop in both directions |
 | `scrollAcrossLineage` (Lineage Explorer) | 4 upstreams, 4 downstreams |
-| Historical metadata | Datasets 130 → 134 (+4), DataJobs and DataFlows unchanged; the upstream edges of all 14 Feast datasets, including the 2026-11-12 snapshot lineage, unchanged |
+| Historical metadata | Datasets 130 to 134 (+4), DataJobs and DataFlows unchanged; the upstream edges of all 14 Feast datasets, including the 2026-11-12 snapshot lineage, unchanged |
 
 ![Airflow incremental materialization](../../evidence/edai2/feature-store/screenshots/FS01-UI-02-Airflow-Incremental-Materialization-Success.png)
 
@@ -916,7 +916,7 @@ entities, so the Lineage Explorer hid them. The dataset registration of §3.4
 ![DataHub canonical lineage](../../evidence/edai2/feature-store/screenshots/FS01-UI-03-DataHub-Canonical-Delta-to-Feast-Lineage.png)
 
 *Figure FS01-UI-03 — DataHub Lineage Explorer of `materialize_window`: the four
-canonical Delta tables in GCS → `materialize_window` → the four Feast Online
+canonical Delta tables in GCS to `materialize_window` to the four Feast Online
 FeatureViews of campaign `fs01-dh-202612081658`. The column counts are the
 contract fields. Owner capture, 2026-12-08.*
 
@@ -949,7 +949,7 @@ commit `e913224f`, registry `fs11-r5gb-20261112`, Redis DB 2):
 | Result | Value |
 |---|---|
 | DagRun | `success`, 8/8 tasks, 08:41:12–08:55:30Z |
-| Window | `NEW_WINDOW` 2026-05-31 18:00 → 23:00 UTC, all four views |
+| Window | `NEW_WINDOW` 2026-05-31 18:00 to 23:00 UTC, all four views |
 | Online readback | 5 sampled entities per view (20 entities); 155 comparisons = 5 × (9 + 10 + 5 + 7); 0 mismatches |
 | DataHub | Lineage published and read back, 7 aspects `MATCH` |
 | Redis | DB 2 204,934 keys; production DB 0 unchanged at 173,382 |

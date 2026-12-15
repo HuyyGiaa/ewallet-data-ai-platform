@@ -57,7 +57,7 @@ Neither the plan binary nor any credentials are stored. The runbook is [`docs/cl
 
 **Policies.** The Helm chart ([`templates/security.yaml`](../../../infra/helm/llm-agent-platform/templates/security.yaml), [`templates/cross-namespace.yaml`](../../../infra/helm/llm-agent-platform/templates/cross-namespace.yaml)) adds two layers:
 
-- **NetworkPolicies** (Calico): default-deny plus explicit allows for each flow, for example agentgateway → vLLM, specialist → mcp-gateway and Alloy → Loki;
+- **NetworkPolicies** (Calico): default-deny plus explicit allows for each flow, for example agentgateway to vLLM, specialist to mcp-gateway and Alloy to Loki;
 - **Istio AuthorizationPolicies**: a server accepts a request only from the expected service-account principal.
 
 Egress to the Kubernetes API server is pinned to the exact API server addresses.

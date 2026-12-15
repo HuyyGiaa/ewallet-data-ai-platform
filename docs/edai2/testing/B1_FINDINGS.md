@@ -49,8 +49,8 @@ When the longer number passed Luhn by chance, the neighbour was masked too:
 `paid 4111111111111111 300 VND` lost the `300`.
 
 **Path.** Only one place sends analyst text to an LLM:
-A2A `message/stream` → `CoordinatorExecutor` or the Specialist's executor →
-`plan()` → `screen_prompt()` → `OpenAIToolPlanner.select()` → agentgateway → vLLM.
+A2A `message/stream` to `CoordinatorExecutor` or the Specialist's executor to
+`plan()` to `screen_prompt()` to `OpenAIToolPlanner.select()` to agentgateway to vLLM.
 `plan()` replaces the text with the screened value before the UUID check,
 grounding and the LLM call, so the fix belongs in `screen_prompt`.
 

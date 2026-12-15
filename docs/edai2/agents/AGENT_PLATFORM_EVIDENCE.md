@@ -32,7 +32,7 @@ Each section starts from the mechanism being exercised, points to the code that 
 
 The replay found the deployed platform in the shape the architecture describes. Helm releases 60 and 19 were `deployed`. The BYO `fraud-coordinator` was the only kagent `Agent` and ran with 2 replicas. Both Specialists existed only as SandboxAgents on the shared WorkerPool `business-agents` (2 workers), and none of the six retired Deployments or ScaledObjects remained. The Agent Registry held exactly the deployed catalog: 3 Agents, 2 MCP servers and 3 Prompts, all 8 entries matching on a strict read-back.
 
-The three business workflows (fraud, drift and combined) each completed through the full chain Coordinator → A2A Gateway → SandboxAgent → MCP Gateway → MCP server. The MCP servers recorded the Sandbox credential subject as the caller. A natural-language question asked in the kagent UI returned the same fraud probability as the typed run, so the LLM selected the tool but did not produce the business values. Three security probes were each denied as expected, and each had a control request that succeeded.
+The three business workflows (fraud, drift and combined) each completed through the full chain Coordinator to A2A Gateway to SandboxAgent to MCP Gateway to MCP server. The MCP servers recorded the Sandbox credential subject as the caller. A natural-language question asked in the kagent UI returned the same fraud probability as the typed run, so the LLM selected the tool but did not produce the business values. Three security probes were each denied as expected, and each had a control request that succeeded.
 
 Under a 100-task load (G5), the Coordinator and the WorkerPool scaled independently from 2 to 3 replicas and back to 2. The added worker executed Sandbox actors, so the scale-out added execution capacity rather than an idle pod. In the session test (G6), two warm workers served 24 turns of both Specialists, and each worker hosted actors of both agents.
 
@@ -41,8 +41,8 @@ The MCP servers ran 2 ready replicas each, with a roll strategy that never remov
 | Measurement | Observed value | Section |
 |---|---|---|
 | G5 tasks completed (typed, concurrency 8) | 100/100 | [§9](#9-keda-autoscaling-g5) |
-| G5 Coordinator replicas | 2 → 3 → 2 | [§9](#9-keda-autoscaling-g5) |
-| G5 WorkerPool replicas | 2 → 3 → 2; the added worker held 47 actors (3 seen Running) | [§9](#9-keda-autoscaling-g5) |
+| G5 Coordinator replicas | 2 to 3 to 2 | [§9](#9-keda-autoscaling-g5) |
+| G5 WorkerPool replicas | 2 to 3 to 2; the added worker held 47 actors (3 seen Running) | [§9](#9-keda-autoscaling-g5) |
 | G5 time from load start to scale-out | 55.3 s | [§9](#9-keda-autoscaling-g5) |
 | G5 task latency through the Coordinator | p50 43.5 s, p95 148.4 s | [§9](#9-keda-autoscaling-g5) |
 | G5 throughput | 0.131 task/s | [§9](#9-keda-autoscaling-g5) |
@@ -102,21 +102,21 @@ The Agent Registry (namespace `ewallet-prompts`) is the governance catalog of th
 
 [![Registry agents](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_A04_REGISTRY_AGENTS.png)](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_A04_REGISTRY_AGENTS.png)
 
-**Figure 4 — agentregistry UI, Catalog → Agents (3).**
+**Figure 4 — agentregistry UI, Catalog > Agents (3).**
 
 - `drift-specialist` 1.1.0 and `feature-rag-specialist` 1.0.0 are described as "BYO image served only as a kagent 0.10.3 SandboxAgent on the Substrate WorkerPool business-agents (gVisor, KEDA 2–3 workers)".
 - `fraud-coordinator` 1.1.0 is described as "kagent 0.10.3 BYO Agent (own A2A server image)".
 
 [![Registry MCP servers](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_A05_REGISTRY_MCP_SERVERS.png)](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_A05_REGISTRY_MCP_SERVERS.png)
 
-**Figure 5 — Catalog → Servers (2).** Both servers are registered "via the policy-only MCP Gateway":
+**Figure 5 — Catalog > Servers (2).** Both servers are registered "via the policy-only MCP Gateway":
 
 - `drift-mcp` v1, tools `drift_detection`;
 - `feature-rag-mcp` v1, tools `feature_lookup`, `fraud_scoring` and `knowledge_search`.
 
 [![Registry prompts](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_A05_REGISTRY_MCP_PROMPTS.png)](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_A05_REGISTRY_MCP_PROMPTS.png)
 
-**Figure 6 — Catalog → Prompts (3).** The system prompts of the three agents are published with their SHA-256:
+**Figure 6 — Catalog > Prompts (3).** The system prompts of the three agents are published with their SHA-256:
 
 - `drift-specialist-system` v2;
 - `feature-rag-specialist-system` v5;
@@ -239,8 +239,8 @@ Isolation is layered ([architecture §13](AGENT_PLATFORM_ARCHITECTURE.md#13-secu
 
 - **NetworkPolicies:** `default-deny`, plus explicit allows:
   - ingress from the MCP Gateway;
-  - egress `feature-rag-mcp` → Feast Redis, KServe `fraud-detector` and the shared OTel collector;
-  - `drift-mcp` → OTel;
+  - egress `feature-rag-mcp` to Feast Redis, KServe `fraud-detector` and the shared OTel collector;
+  - `drift-mcp` to OTel;
   - cluster DNS and ambient probes.
 - **Istio:** `default-deny` plus `allow-mcp-gateway-to-drift-mcp` and `allow-mcp-gateway-to-feature-rag-mcp`.
 
@@ -277,7 +277,7 @@ The owner ran `REPLAY_AUTOSCALE_APPROVED=yes agent_replay.sh autoscale` once. It
 **Figure 20 — The G5 run, from the command line to "Load done (rc 0)".** The run had three phases:
 
 1. The pre-load KEDA check passed, with `coord=2 pool=2` at 19:23:06Z.
-2. "LOAD: 100 typed tasks, concurrency 8, at most 900 s (B′ profile) → fraud-coordinator → SandboxAgent on the shared WorkerPool" started.
+2. "LOAD: 100 typed tasks, concurrency 8, at most 900 s (B′ profile) to fraud-coordinator to SandboxAgent on the shared WorkerPool" started.
 3. At 19:36:19Z "Load done (rc 0); waiting up to 900 s for both autoscalers to return to 2".
 
 [![Agent in-flight by role](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_D02_AGENT_INFLIGHT_BY_ROLE.png)](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_D02_AGENT_INFLIGHT_BY_ROLE.png)
@@ -289,7 +289,7 @@ The owner ran `REPLAY_AUTOSCALE_APPROVED=yes agent_replay.sh autoscale` once. It
 
 [![WorkerPool in-flight](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_D02_WORKERPOOL_INFLIGHT.png)](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_D02_WORKERPOOL_INFLIGHT.png)
 
-**Figure 22 — `sum(ewallet_sandbox_delegations_inflight)`, the WorkerPool's KEDA signal.** The signal goes 0 → 8 at about 02:24 ICT and stays mostly at 8, with one peak at 10. With threshold 1 per worker, KEDA wants more workers than the maximum, so the pool runs at its cap of 3.
+**Figure 22 — `sum(ewallet_sandbox_delegations_inflight)`, the WorkerPool's KEDA signal.** The signal goes 0 to 8 at about 02:24 ICT and stays mostly at 8, with one peak at 10. With threshold 1 per worker, KEDA wants more workers than the maximum, so the pool runs at its cap of 3.
 
 [![Coordinator scale-out](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_D03_COORDINATOR_SCALEOUT.png)](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_D03_COORDINATOR_SCALEOUT.png)
 
@@ -338,10 +338,10 @@ The saved verdict (PASS) is [`g5-autoscale-verdict.json`](../../evidence/edai2/a
 | Metric | Observed value |
 |---|---|
 | Replica timeline samples | 141 |
-| Coordinator `ewallet-agents/fraud-coordinator` replicas | **2 → 3 → 2** (series 2×7, 3×124, 2×10) |
-| WorkerPool `ewallet-sandbox/business-agents` replicas | **2 → 3 → 2** (series 2×7, 3×128, 2×6) |
+| Coordinator `ewallet-agents/fraud-coordinator` replicas | **2 to 3 to 2** (series 2×7, 3×124, 2×10) |
+| WorkerPool `ewallet-sandbox/business-agents` replicas | **2 to 3 to 2** (series 2×7, 3×128, 2×6) |
 | Time from load start to scale-out | 55.3 s ([`g5-load-summary.json`](../../evidence/edai2/agents/replay-20261118T161231Z/artifacts/g5-load-summary.json)) |
-| Added worker startup (pod created → Ready) | `…-np6fz` 3 s |
+| Added worker startup (pod created to Ready) | `…-np6fz` 3 s |
 | Actors placed per worker (109 Substrate samples) | `…-5szts` 27 (2 seen Running); `…-hr9hk` 26 (4 Running); **`…-np6fz` (added) 47 (3 Running)** |
 | Load harness exit code | 0 |
 | Tasks completed | **100/100**, availability 100.0 %, states `{'completed': 100}` |
@@ -414,7 +414,7 @@ The agents and the MCP client propagate W3C trace context, the gateways emit the
   2. `feature-rag-specialist POST / http receive`;
   3. A2A server spans;
   4. `g3.feature_rag_specialist.execute` (352.49 ms);
-  5. MCP `initialize` through `agentgateway` → `initialize feature-rag` → `feature-rag-mcp POST /mcp`.
+  5. MCP `initialize` through `agentgateway` to `initialize feature-rag` to `feature-rag-mcp POST /mcp`.
 
 [![Tempo MCP tools](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_F02_TEMPO_MCP_TOOLS.png)](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_F02_TEMPO_MCP_TOOLS.png)
 
@@ -423,14 +423,14 @@ The agents and the MCP client propagate W3C trace context, the gateways emit the
 | Tool | Gateway span | Inner spans |
 |---|---|---|
 | `feature_lookup` | — | `feast-online.get_features` 6.87 ms; tool span 8 ms |
-| `fraud_scoring` | `tools/call` 66.36 ms | `fraud_inference.request` 61.34 ms → `feast-online.get_features` 5.47 ms and `fraud_inference.model_inference` 40.41 ms → **`kserve.infer` 40.06 ms**; tool span 62.01 ms |
+| `fraud_scoring` | `tools/call` 66.36 ms | `fraud_inference.request` 61.34 ms to `feast-online.get_features` 5.47 ms and `fraud_inference.model_inference` 40.41 ms to **`kserve.infer` 40.06 ms**; tool span 62.01 ms |
 | `knowledge_search` | `tools/call` 11.88 ms | tool span 7.65 ms |
 
 [![Tempo HTTP 405 finding](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_F02_TEMPO_HTTP_405_FINDING.png)](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_F02_TEMPO_HTTP_405_FINDING.png)
 
 **Figure 33 — Finding: HTTP 405 on `GET /feature-rag/mcp`.** In the same trace there is one error span:
 
-- **Spans:** `agentgateway GET /feature-rag/mcp/` (4.08 ms) → `feature-rag-mcp GET /mcp` (3.88 ms, kind client).
+- **Spans:** `agentgateway GET /feature-rag/mcp/` (4.08 ms) to `feature-rag-mcp GET /mcp` (3.88 ms, kind client).
 - **Status:** `error`, with the message "http upstream error: http request failed with code: 405 Method Not Allowed".
 - **Timing:** start offset 13.16 s (03:27:41.023 ICT).
 - **Position:** it sits between `notifications/initialized` and `tools/list`, and the `tools/list` and `tools/call` spans that follow complete normally.
@@ -450,7 +450,7 @@ Grafana Alloy tails pod logs through `loki.source.kubernetes` and pushes them to
 
 [![Loki MCP gateway logs](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_F03_LOKI_MCP_GATEWAY_LOGS.png)](../../evidence/edai2/agents/replay-20261118T161231Z/screenshots/AGENT_F03_LOKI_MCP_GATEWAY_LOGS.png)
 
-**Figure 34 — Grafana Explore → Loki.** The common labels are `job=loki.source.kubernetes.pods`, `k8s_container_name=agentgateway` and `k8s_namespace_name=ewallet-agen…`. The entries are MCP Gateway request logs for route `default/feature-rag-mcp`, host `mcp-gateway.ewallet-agents.svc`:
+**Figure 34 — Grafana Explore > Loki.** The common labels are `job=loki.source.kubernetes.pods`, `k8s_container_name=agentgateway` and `k8s_namespace_name=ewallet-agen…`. The entries are MCP Gateway request logs for route `default/feature-rag-mcp`, host `mcp-gateway.ewallet-agents.svc`:
 
 | Method | Path | Status | MCP method | Duration |
 |---|---|---|---|---|

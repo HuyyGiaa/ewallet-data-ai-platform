@@ -17,16 +17,16 @@ Six episodes are reported separately and must not be merged:
 | # | Episode | Date (UTC) | Outcome | Section |
 |---|---|---|---|---|
 | 1 | **P4 first attempt** (integrated campaign) | 2026-12-07, before the cluster slept at 09:46:55Z | CANARY 90/10 **HOLD** (`CANDIDATE_SAMPLE_BELOW_FLOOR`); router returned to 100/0; AB not run | §6.2 |
-| 2 | **P4 closure: CANARY and AB** | 2026-12-07 10:56–11:41 | CANARY 90/10 **ADVANCE**, AB 50/50 **ADVANCE** → `PROMOTION_PENDING_OWNER`; serving returned to RF 100/0 | §6.3 |
+| 2 | **P4 closure: CANARY and AB** | 2026-12-07 10:56–11:41 | CANARY 90/10 **ADVANCE**, AB 50/50 **ADVANCE**, then `PROMOTION_PENDING_OWNER`; serving returned to RF 100/0 | §6.3 |
 | 3 | **P5 rollback drill and failed attempt** | 2026-12-07 12:56–12:57 | Deliberate rollback drill (C5), then attempt 1 (C6) failed its gate (596/600) and was **rolled back automatically** to the snapshot | §6.4 |
 | 4 | **P5 successful promotion** | 2026-12-07 13:05–13:12 | Owner-approved retry: gate 600/600 HGB v5, alias `production=5`, status `PROMOTED` | §6.4 |
 | 5 | **2026-12-08 production scoring acceptance** | 2026-12-08 09:29–09:36 | 600 requests through the unchanged production route (HGB 100 %). **Not an A/B rerun** | §6.5 |
-| 6 | **Isolated RF/HGB A/B on GKE** (`ml-ab-rf-hgb-iso-20261209`) | 2026-12-08 19:07–19:38 | Separate experiment Fraud API beside production: CANARY 90/10 **ADVANCE**, AB 50/50 **ADVANCE** → `PROMOTION_PENDING_OWNER`; no promotion; production untouched | §6.6 |
+| 6 | **Isolated RF/HGB A/B on GKE** (`ml-ab-rf-hgb-iso-20261209`) | 2026-12-08 19:07–19:38 | Separate experiment Fraud API beside production: CANARY 90/10 **ADVANCE**, AB 50/50 **ADVANCE**, then `PROMOTION_PENDING_OWNER`; no promotion; production untouched | §6.6 |
 
 **Current production baseline** (read back 2026-12-08 at 19:4xZ, after episode 6 and before the cluster slept):
 
-- router `fraud-production`: `hgb-champion` → HGB v5 at weight 100, and
-  `rf-standby` → RF v4 at weight 0 (Ready);
+- router `fraud-production`: `hgb-champion` to HGB v5 at weight 100, and
+  `rf-standby` to RF v4 at weight 0 (Ready);
 - MLflow alias `production=5` (with `candidate=1`, `challenger=3`);
 - Fraud API revision 17, image `fraud-api@sha256:6a69e413…` (telemetry-only change of 2026-12-08; rollback target revision 16, `dbaf8b70…`);
 - `promote_production status` = `PROMOTED`.
@@ -93,7 +93,7 @@ run and was deleted afterwards. The legacy design (v1 against an unregistered v2
 | Rule | Value |
 |---|---|
 | Assignment unit | `user_id`; a user's repeated requests stay on one arm |
-| Assignment | `sha256(experiment, salt, user_id)` → bucket in [0, 100); arm by cumulative weight |
+| Assignment | `sha256(experiment, salt, user_id)` gives a bucket in [0, 100); arm by cumulative weight |
 | Attribution | `served_arm` and `model_version` come from the backend response; a response with an unexpected version is rejected (version leak) |
 | Candidate failure | Falls back to the control, sets `fallback: true`, counts `fraud_ab_candidate_failures_total` |
 | Control failure | The request fails; the candidate never covers for the control |
@@ -246,12 +246,12 @@ with a separate tool.
 The rollbacks that were **executed** all ran on 2026-12-07, against states that
 no longer exist:
 
-| Rollback | When | From → to | Evidence |
+| Rollback | When | From / to | Evidence |
 |---|---|---|---|
-| P4 first attempt, return to 100/0 | before 09:46:55Z | CANARY 90/10 → BASELINE (RF 100) | §6.2 |
-| P4 closure, return to BASELINE (`ml_ab.sh stage BASELINE`) | after AB (closure ended 11:41Z), rev 11 | AB 50/50 → BASELINE; no `production` alias existed yet | §6.3 |
-| P5 C5 rollback drill (deliberate) | 12:56Z, rev 13 | PROMOTED → snapshot: RF 100/0, `production` deleted; 600/600 RF v4 | §6.4, [`p5-C5-rollback-summary.json`](../../evidence/edai2/ml_ab/p4-p5-20261207/raw/p5-C5-rollback-summary.json) |
-| P5 C6 attempt 1, automatic | 12:57Z, rev 15 | failed gate → snapshot; alias refused | §6.4 |
+| P4 first attempt, return to 100/0 | before 09:46:55Z | CANARY 90/10 to BASELINE (RF 100) | §6.2 |
+| P4 closure, return to BASELINE (`ml_ab.sh stage BASELINE`) | after AB (closure ended 11:41Z), rev 11 | AB 50/50 to BASELINE; no `production` alias existed yet | §6.3 |
+| P5 C5 rollback drill (deliberate) | 12:56Z, rev 13 | PROMOTED to snapshot: RF 100/0, `production` deleted; 600/600 RF v4 | §6.4, [`p5-C5-rollback-summary.json`](../../evidence/edai2/ml_ab/p4-p5-20261207/raw/p5-C5-rollback-summary.json) |
+| P5 C6 attempt 1, automatic | 12:57Z, rev 15 | failed gate, back to the snapshot; alias refused | §6.4 |
 
 None of these is a safe procedure for the **current** state (HGB v5 100 %,
 `production=5`). The table below is from the code
@@ -261,9 +261,9 @@ None of these is a safe procedure for the **current** state (HGB v5 100 %,
 | Command today | Result |
 |---|---|
 | `promote_production rollback` | Restores the pre-P5 snapshot: RF v4 at 100 % and the `production` alias **deleted**. A deliberate demotion, not a recovery |
-| `ml_ab.sh stage CANARY` / `AB` (P4 configs) | Router no longer matches the snapshot or the target → `UNEXPECTED`; `route` refuses and the only tool exit is the demoting `rollback` |
-| `ml_ab.sh stage BASELINE` | Router equals the pre-P5 snapshot while `production=5` → `ALIAS_ONLY`: RF serves 100 % although the alias names v5. An inconsistent state, not a recovery |
-| `ml_ab.sh split rollback-100-0` | Legacy v1/v2 configuration → `UNEXPECTED` |
+| `ml_ab.sh stage CANARY` / `AB` (P4 configs) | Router no longer matches the snapshot or the target gives `UNEXPECTED`; `route` refuses and the only tool exit is the demoting `rollback` |
+| `ml_ab.sh stage BASELINE` | Router equals the pre-P5 snapshot while `production=5` gives `ALIAS_ONLY`: RF serves 100 % although the alias names v5. An inconsistent state, not a recovery |
+| `ml_ab.sh split rollback-100-0` | Legacy v1/v2 configuration gives `UNEXPECTED` |
 
 None of these commands may be used as a recovery: each leaves the routing and
 the MLflow aliases inconsistent, or demotes the champion.
@@ -377,8 +377,8 @@ with 1,852 users × 6 requests:
 | Stage | Fraud API rev | Traffic (UTC) | Requests | Candidate requests (users) | Failed / fallback / leak / non-sticky | Split (χ²) | p95 control / candidate | Decision |
 |---|---|---|---:|---:|---|---|---|---|
 | BASELINE 100/0 | 8 | — | 300 | 0 | 0 / 0 / 0 / 0 | 100 / 0 | — | Verified |
-| **CANARY 90/10** | 9 | 11:12:14–11:20:20 | 11,112 | 1,062 (177) | 0 / 0 / 0 / 0 | 90.44 / 9.56 (0.40) | 0.231 / 0.163 s | **ADVANCE → AB** |
-| **AB 50/50** | 10 | 11:22:03–11:28:36 | 11,112 | 5,544 (924) | 0 / 0 / 0 / 0 | 50.11 / 49.89 (0.009) | 0.192 / 0.171 s | **ADVANCE → PROMOTION_PENDING_OWNER** |
+| **CANARY 90/10** | 9 | 11:12:14–11:20:20 | 11,112 | 1,062 (177) | 0 / 0 / 0 / 0 | 90.44 / 9.56 (0.40) | 0.231 / 0.163 s | **ADVANCE, then AB** |
+| **AB 50/50** | 10 | 11:22:03–11:28:36 | 11,112 | 5,544 (924) | 0 / 0 / 0 / 0 | 50.11 / 49.89 (0.009) | 0.192 / 0.171 s | **ADVANCE, then PROMOTION_PENDING_OWNER** |
 | VERIFY100 | — | — | — | — | — | — | — | Not run (disabled) |
 | Return to BASELINE | 11 | — | 1,848 (924 former HGB users × 2) | 0 | 0 / 0 | 100 / 0 | — | Rollback verified |
 
@@ -411,7 +411,7 @@ models under load.
 | C2 alias | — | `production=5`, read back |
 | C3 HGB Delta oracle | — | 100 entities; served v5; 0 Redis-vs-Delta value mismatches; max \|oracle − served\| = 0.0 |
 | C5 rollback drill (12:56Z) | 13 | Router and aliases equal the snapshot (`production` deleted, not set to 4); **600/600 RF v4**; HGB kept Ready |
-| C6 attempt 1 (12:57Z) | 14 → 15 | **FAIL**: 596/600, with 4 client timeouts (15 s) in the first batch after the rollout; alias refused; automatic rollback to the snapshot |
+| C6 attempt 1 (12:57Z) | 14 to 15 | **FAIL**: 596/600, with 4 client timeouts (15 s) in the first batch after the rollout; alias refused; automatic rollback to the snapshot |
 | C6 retry (13:05Z), owner-approved | 16 | Warm-up of 20 other users (1 switchover timeout, recorded, not counted); gate **600/600** HGB v5; `production=5`; status `PROMOTED` |
 
 The alias history
@@ -469,8 +469,8 @@ pod, so its counters do not include CANARY traffic.
 
 | Stage | Traffic (UTC) | Requests RF v4 / HGB v5 (users) | Split, % of users (χ²) | Failed / fallback / leak / non-sticky | Client p95 RF / HGB | Prometheus = log | Decision |
 |---|---|---|---|---|---|---|---|
-| **CANARY 90/10** | 19:07:27–19:20:39 | 9,894 (1,649) / 1,218 (203) | 89.04 / 10.96 (1.90) | 0 / 0 / 0 / 0 | 0.085 / 0.069 s | yes | **ADVANCE → AB** |
-| **AB 50/50** | 19:26:06–19:38:29 | 5,550 (925) / 5,562 (927) | 49.95 / 50.05 (0.002) | 0 / 0 / 0 / 0 | 0.084 / 0.067 s | yes | **ADVANCE → PROMOTION_PENDING_OWNER** |
+| **CANARY 90/10** | 19:07:27–19:20:39 | 9,894 (1,649) / 1,218 (203) | 89.04 / 10.96 (1.90) | 0 / 0 / 0 / 0 | 0.085 / 0.069 s | yes | **ADVANCE, then AB** |
+| **AB 50/50** | 19:26:06–19:38:29 | 5,550 (925) / 5,562 (927) | 49.95 / 50.05 (0.002) | 0 / 0 / 0 / 0 | 0.084 / 0.067 s | yes | **ADVANCE, then PROMOTION_PENDING_OWNER** |
 
 Each stage sent 11,112 requests from 1,852 users. The χ² critical value is
 10.828 (1 d.f., 0.1 %). Server-side request p95 from the histogram was 0.078 s

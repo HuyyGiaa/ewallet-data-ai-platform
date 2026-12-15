@@ -3,12 +3,12 @@
 | Item | State |
 |---|---|
 | KEDA on GKE for the Feature API and Fraud API | **Deployed** (2026-11-07) |
-| Owner-run autoscaling experiments | **Executed** (2026-11-08): both APIs scaled 1 → 2 → 1 under real load, with 0 failures |
+| Owner-run autoscaling experiments | **Executed** (2026-11-08): both APIs scaled 1 to 2 to 1 under real load, with 0 failures |
 | Throughput or latency gain over the fixed baseline | **Not shown**: see section 11 |
 
 ## 1. Scope
 
-G5-B applies KEDA to the two serving Web APIs whose throughput and latency were measured by the Locust load test on GKE ([LOCUST_LOAD_TEST_GKE.md](../testing/LOCUST_LOAD_TEST_GKE.md)). It answers what happens to that throughput and latency when replicas follow load, and it proves the KEDA → Prometheus → HPA chain on GKE. KEDA for the Agent Platform (the Coordinator and the shared WorkerPool) is a separate deployment, reported in the [Agent Platform evidence](../agents/AGENT_PLATFORM_EVIDENCE.md#9-keda-autoscaling-g5).
+G5-B applies KEDA to the two serving Web APIs whose throughput and latency were measured by the Locust load test on GKE ([LOCUST_LOAD_TEST_GKE.md](../testing/LOCUST_LOAD_TEST_GKE.md)). It answers what happens to that throughput and latency when replicas follow load, and it proves the KEDA to Prometheus to HPA chain on GKE. KEDA for the Agent Platform (the Coordinator and the shared WorkerPool) is a separate deployment, reported in the [Agent Platform evidence](../agents/AGENT_PLATFORM_EVIDENCE.md#9-keda-autoscaling-g5).
 
 ## 2. How it works here
 
@@ -25,8 +25,8 @@ KEDA operator (keda) ──► external metric s0-prometheus ──► HPA keda-
 | Request counters | Each lookup or prediction adds 1 to `feature_api_requests_total` or `fraud_inference_requests_total`, labelled by outcome. Health probes are not counted. | [feature_app.py (line 79)](../../../ai_platform/inference/feature_app.py#L79), [observability.py (line 163)](../../../ai_platform/inference/observability.py#L163) |
 | Per-pod discovery | Headless Services `feature-api-metrics` and `fraud-api-metrics` return one address per pod | [metrics-discovery.yaml (line 17)](../../../infra/helm/ewallet-serving/templates/metrics-discovery.yaml#L17) |
 | Scrape | Jobs `feature-api-pods` and `fraud-api-pods`: DNS discovery, 15 s interval (the global interval is 30 s) | [observability-stack.yaml (line 103)](../../../infra/helm/llm-agent-platform/templates/observability-stack.yaml#L103) |
-| KEDA → Prometheus | The operator is enrolled in ambient, and one AuthorizationPolicy plus one NetworkPolicy admit only it to Prometheus on 9090 | [keda values (line 16)](../../../infra/helm/keda/values.yaml#L16), [keda-prometheus-access.yaml (line 16)](../../../infra/kubernetes/experiments/keda-prometheus-access.yaml#L16) |
-| ScaledObject → HPA | One ScaledObject per API; KEDA generates `keda-hpa-<api>` | [scaledobjects.yaml (line 14)](../../../infra/helm/ewallet-serving/templates/scaledobjects.yaml#L14) |
+| KEDA to Prometheus | The operator is enrolled in ambient, and one AuthorizationPolicy plus one NetworkPolicy admit only it to Prometheus on 9090 | [keda values (line 16)](../../../infra/helm/keda/values.yaml#L16), [keda-prometheus-access.yaml (line 16)](../../../infra/kubernetes/experiments/keda-prometheus-access.yaml#L16) |
+| ScaledObject to HPA | One ScaledObject per API; KEDA generates `keda-hpa-<api>` | [scaledobjects.yaml (line 14)](../../../infra/helm/ewallet-serving/templates/scaledobjects.yaml#L14) |
 | Guard | The chart refuses autoscaling without per-pod metrics, because a Service-level scrape samples one pod at a time | [scaledobjects.yaml (line 3)](../../../infra/helm/ewallet-serving/templates/scaledobjects.yaml#L3) |
 
 ## 3. Trigger, metric and thresholds
@@ -157,7 +157,7 @@ The peak trigger value was 75.8 req/s per pod, with 2 peak Ready replicas. At on
 
 > **G5B-09a and G5B-09b: Grafana over the run (13:39–13:49 ICT).**
 > - The request rate climbs to about 80 req/s and stays flat.
-> - *Replicas scraped* steps 1 → 2 → 1.
+> - *Replicas scraped* steps 1 to 2 to 1.
 > - *Serving CPU*: the original pod `llcdv` is pinned near 1 core, while the new pod `l56kl` stays near 0. Section 10 analyses this.
 > - The p95 panels sit on a flat line near 4.75 s. That is the coarse-bucket artefact, not latency; see the limitations.
 
@@ -201,7 +201,7 @@ Same procedure. Artifacts: [`owner_20261108T062413Z/fraud-api/`](../../evidence/
 > **G5B-14a, G5B-15a, G5B-15b: the run and Grafana.**
 > - 6,595 requests and 0 failures.
 > - The request rate plateaus at about 21–23 req/s.
-> - *Replicas scraped* steps 1 → 2 → 1.
+> - *Replicas scraped* steps 1 to 2 to 1.
 > - *Serving CPU*: `tkzr5` stays near 1 core; `tpzxk` stays near 0 after start-up.
 
 ![G5B-14a Fraud API experiment terminal](../../evidence/edai2/screenshots/keda/G5B-14a_fraud_api_experiment_terminal.png)
@@ -223,7 +223,7 @@ Same procedure. Artifacts: [`owner_20261108T062413Z/fraud-api/`](../../evidence/
 | Average (ms) | 234.03 | 244.59 | 883.95 | 903.78 |
 | p50 / p95 / p99 (ms) | 230 / 330 / 400 | 240 / 350 / 440 | 840 / 1,300 / 1,400 | 860 / 1,300 / 1,400 |
 | Max (ms) | 536 | 592 | 2,088 | 1,695 |
-| Replicas | 1 | 1 → 2 → 1 | 1 | 1 → 2 → 1 |
+| Replicas | 1 | 1 to 2 to 1 | 1 | 1 to 2 to 1 |
 | First scale-out / back to 1 | n/a | 69.5 s / 137.0 s | n/a | 81.4 s / 152.5 s |
 
 ### 10.2 Paired Locust reports
@@ -267,7 +267,7 @@ Unresolved confounders: the extra scraping and ingress-policy enforcement in G5-
 ## 11. Interpretation
 
 **Verified observations**
-1. KEDA scaled both APIs out on real load and back to the minimum, with 0 failed requests. Its decisions match the arithmetic in section 3: about 85 → 2 for Feature, and 21.4 → 2 for Fraud.
+1. KEDA scaled both APIs out on real load and back to the minimum, with 0 failed requests. Its decisions match the arithmetic in section 3: about 85 to 2 for Feature, and 21.4 to 2 for Fraud.
 2. Scale-out took 69.5 s (Feature) and 81.4 s (Fraud) from the load start to a second Ready pod. Scale-down took 137.0 s and 152.5 s after the load ended.
 3. Throughput and latency did not improve. The run averages were 4.3% (Feature) and 2.2% (Fraud) lower. The steady state at two replicas (82.4 and 22.1 req/s) was still at or below the one-replica baseline.
 4. In both runs the original pod stayed at its 1-CPU limit (990–997m in `kubectl top`) for the whole load. The new pod used CPU only during start-up (363m Feature, 716m Fraud, for about 30 s), then 7–14m, which is idle.
@@ -288,7 +288,7 @@ What is not established: per-pod request counts. Prometheus holds `feature_api_r
 - **The small loss may be overhead.** The 3–4% drop may come from the extra 15 s per-pod scrapes and the new pod's start-up on a shared node. One run per arm cannot show this.
 - **Per-request balancing should let replicas add capacity.** For example: new Locust users after scale-out, a connection lifetime limit, or L7 balancing. Not tested.
 
-**What G5-B therefore proves:** a working, correctly calibrated KEDA → Prometheus → HPA control loop, with measured reaction times on GKE. **It does not prove a throughput or latency gain**, and this page does not claim one.
+**What G5-B therefore proves:** a working, correctly calibrated KEDA to Prometheus to HPA control loop, with measured reaction times on GKE. **It does not prove a throughput or latency gain**, and this page does not claim one.
 
 ## 12. Rollback (live revisions read 2026-11-07)
 
@@ -307,7 +307,7 @@ What is not established: per-pod request counts. Prometheus holds `feature_api_r
 - **One run per arm.** No repeated runs, so no confidence interval. The differences against G5-A are observations, not established effects.
 - **The comparison is not fully controlled.** G5-B had per-pod scraping, a Feature API ingress policy and a different time of day (section 10.3).
 - **The predictor question is open.** The KServe predictor stays at one replica (R3). G5-B did not load a second Fraud API pod, so it neither confirms nor rules out the predictor as the Fraud ceiling.
-- **Start-up time.** A new pod needed about 12 s from the HPA decision to Ready in the owner runs (+58 → +70 s and +70 → +81 s); it took about 45 s in the earlier development check. Both are sample-based, at 5 s resolution.
+- **Start-up time.** A new pod needed about 12 s from the HPA decision to Ready in the owner runs (+58 to +70 s and +70 to +81 s); it took about 45 s in the earlier development check. Both are sample-based, at 5 s resolution.
 - **The `serving-keda` dashboard's p95 panels are unreliable.** The API histograms use OpenTelemetry's default bucket edges with seconds as the unit, so the panels show a flat line near 4.75 s (G5B-09a, G5B-15a). Use Locust's percentiles.
 - **`server-metrics.json` comes from one pod.** The runner scrapes one pod through a port-forward.
 - **Screenshot method differs between the arms.** The G5-A baseline report images were rendered by headless Chrome; the G5-B images are the owner's browser captures. Both show the original `report.html` files, which are linked.

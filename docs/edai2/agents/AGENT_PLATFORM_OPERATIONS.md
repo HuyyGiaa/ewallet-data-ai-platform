@@ -257,7 +257,7 @@ Underneath the gateways, the agents namespace is **deny by default** at both Ist
 | Metrics | Agents, MCP servers and gateways send OTLP to `otel-collector` (gRPC 4317); its Prometheus exporter is scraped by Prometheus. A `spanmetrics` connector turns spans into call, error and latency counts per `gen_ai.agent.name` and `gen_ai.tool.name` | [`otel-collector.yaml`](../../../infra/helm/llm-agent-platform/templates/otel-collector.yaml) |
 | Traces | OTLP to `otel-collector`, then to Tempo. Sandbox actors export to `otel-collector.ewallet-agents.svc.cluster.local:4317` (allowed domain) | [`otel-collector.yaml` L142–L146](../../../infra/helm/llm-agent-platform/templates/otel-collector.yaml#L142-L146), [fleet L56–L60](../../../infra/kubernetes/agent-sandbox/fleet.yaml.tmpl#L56-L60) |
 | Logs | `observability-alloy` tails pod logs (`loki.source.kubernetes`) and pushes them to Loki. Gateways log JSON with `trace.id` | [`pod-logs.yaml`](../../../infra/helm/llm-agent-platform/templates/pod-logs.yaml) |
-| Stack | Prometheus, Loki, Tempo, Grafana Deployments; Grafana datasources with Tempo → Loki trace-to-logs links | [`observability-stack.yaml`](../../../infra/helm/llm-agent-platform/templates/observability-stack.yaml#L166-L186) |
+| Stack | Prometheus, Loki, Tempo, Grafana Deployments; Grafana datasources with Tempo to Loki trace-to-logs links | [`observability-stack.yaml`](../../../infra/helm/llm-agent-platform/templates/observability-stack.yaml#L166-L186) |
 | Dashboard | "E-Wallet LLM + Agent Platform": API rate and failures by route, MCP tool calls, LLM latency, tokens and TTFT, **Agent calls by agent (spanmetrics)**, **Agent/tool failures (spanmetrics)**, CPU and memory by pod | [`dashboards/llm-agent.json`](../../../infra/helm/llm-agent-platform/dashboards/llm-agent.json) |
 
 Agent metrics emitted by the BYO runtime ([`agent_metrics.py` L57–L91](../../../ai_platform/llm_agent/agent_metrics.py#L57-L91)):
@@ -365,7 +365,7 @@ These limitations were observed during the campaign, or follow directly from the
 4. **Cold start after wake.** About 25 minutes, with self-healing DNS-race restarts. `vllm-primary` warms slowly on CPU; only natural-language intake depends on it, typed requests do not.
 5. **ModelConfig changes require a Coordinator restart.** The BYO Fraud Coordinator resolves `ewallet-global-llm` at start-up only ([`model_config.py` docstring](../../../ai_platform/llm_agent/model_config.py#L1-L20)), so a change to the ModelConfig takes effect after `kubectl -n ewallet-agents rollout restart deploy/fraud-coordinator`. The two Sandbox Specialists do not use the LLM and do not resolve this ModelConfig.
 6. **HTTP 405 on the MCP route.**
-   - Observed: Tempo shows one error span, `GET /feature-rag/mcp` → HTTP 405, inside traces whose tool calls succeed.
+   - Observed: Tempo shows one error span, `GET /feature-rag/mcp`, which returned HTTP 405, inside traces whose tool calls succeed.
    - Code fact: the MCP server registers only `POST /mcp`.
    - Status: recorded as a finding ([evidence §12](AGENT_PLATFORM_EVIDENCE.md#12-tempo-distributed-tracing)); the cause was not investigated further.
 7. **The failure panel is not zero.** During the G6 session run, the Grafana panel "Agent/tool failures (spanmetrics)" showed a non-zero rate even though every one of the 24 session turns succeeded. Which spans it counts was not analysed in this campaign.

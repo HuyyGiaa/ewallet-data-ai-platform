@@ -85,7 +85,7 @@ The Coordinator is a kagent **BYO** ("bring your own") Agent: it is our own A2A 
 |---|---|
 | A2A server, health and readiness endpoints | [`build_app`](../../../ai_platform/llm_agent/byo_coordinator.py#L519): official A2A SDK app with `/health` ([L546](../../../ai_platform/llm_agent/byo_coordinator.py#L546)) and `/ready` ([L562](../../../ai_platform/llm_agent/byo_coordinator.py#L562)) |
 | Agent Card published to kagent and the registry | [`agent_card`](../../../ai_platform/llm_agent/byo_coordinator.py#L476) |
-| Task execution, cancellation, intake | [`CoordinatorExecutor.execute`](../../../ai_platform/llm_agent/byo_coordinator.py#L321), [`_intake`](../../../ai_platform/llm_agent/byo_coordinator.py#L260) (natural language → typed request) |
+| Task execution, cancellation, intake | [`CoordinatorExecutor.execute`](../../../ai_platform/llm_agent/byo_coordinator.py#L321), [`_intake`](../../../ai_platform/llm_agent/byo_coordinator.py#L260) (natural language to typed request) |
 | Orchestration (deterministic) | [`ProgrammaticCoordinator.handle`](../../../ai_platform/llm_agent/programmatic_coordinator.py#L597) |
 | Task persistence in the kagent controller, projected token, telemetry bootstrap | [`byo_runtime.py`](../../../ai_platform/llm_agent/byo_runtime.py): [`controller_task_store`](../../../ai_platform/llm_agent/byo_runtime.py#L113), [`configure_agent_metrics`](../../../ai_platform/llm_agent/byo_runtime.py#L175), [`configure_telemetry`](../../../ai_platform/llm_agent/byo_runtime.py#L267) |
 | Idempotent replays of the same `request_id` | [`_run_idempotently`](../../../ai_platform/llm_agent/programmatic_coordinator.py#L520) backed by the `coordinator-idempotency-redis` StatefulSet ([`idempotency-redis.yaml`](../../../infra/helm/llm-agent-platform/templates/idempotency-redis.yaml)) |
@@ -183,7 +183,7 @@ spec:
 
 - **One pool shared by both Specialists.** Both SandboxAgents reference `business-agents`, so actors of either Specialist run on the same 2–3 warm workers. This is the Agent Fleet pattern: many agent sessions share a few warm workers instead of one Deployment per agent.
 - **One running actor per worker.** A worker runs one actor at a time, and idle actors stay suspended as snapshots in GCS (`snapshotsConfig.location`, [fleet L70](../../../infra/kubernetes/agent-sandbox/fleet.yaml.tmpl#L70)). The G6 replay measured this directly ([evidence §10](AGENT_PLATFORM_EVIDENCE.md#10-shared-workerpool-g6)).
-- **Autoscaling.** The worker count scales 2 → 3 on the Coordinator's Sandbox demand signal ([operations §5](AGENT_PLATFORM_OPERATIONS.md#5-keda-for-the-shared-workerpool)).
+- **Autoscaling.** The worker count scales 2 to 3 on the Coordinator's Sandbox demand signal ([operations §5](AGENT_PLATFORM_OPERATIONS.md#5-keda-for-the-shared-workerpool)).
 - **Project patch.** The patch [`substrate-0.0.9-sandbox-egress-proxy.patch`](../../../infra/kubernetes/kagent-pilot/patches/substrate-0.0.9-sandbox-egress-proxy.patch) adds the in-worker egress proxy (§13). It also makes failed or cancelled activations tear their sandbox down (namespace manifest comment, [L31–L34](../../../infra/kubernetes/agent-sandbox/namespace.yaml#L31-L34)).
 
 ## 9. A2A delegation
@@ -200,7 +200,7 @@ fraud-coordinator --POST--> a2a-gateway:8083/api/a2a-sandboxes/ewallet-sandbox/<
   - For a SandboxAgent, it uses the per-agent path and sets `contextId = request_id`, so a retried request resumes the same actor.
 - **Gateway route:** the route is rendered per Specialist in [`templates/policy-gateways.yaml` L219–L256](../../../infra/helm/llm-agent-platform/templates/policy-gateways.yaml#L219-L256). It matches an exact per-agent prefix, strips client identity headers and sets `x-user-id` itself.
 - **Waiting for a worker:** when the pool has no free worker, kagent answers "no free workers". The Coordinator then waits and retries inside the delegation deadline, using `sandbox_capacity_exhausted` with 2–10 s backoff ([`_send_attempts`](../../../ai_platform/llm_agent/programmatic_coordinator.py#L676), [`SandboxCapacityFailure`](../../../ai_platform/llm_agent/programmatic_coordinator.py#L92)).
-- **Demand signal:** every logical Sandbox delegation is counted in flight from its first send until it ends ([`_send`](../../../ai_platform/llm_agent/programmatic_coordinator.py#L665) → [`track_sandbox_delegation`](../../../ai_platform/llm_agent/agent_metrics.py#L180)). That gauge is the WorkerPool's autoscaling signal.
+- **Demand signal:** every logical Sandbox delegation is counted in flight from its first send until it ends ([`_send`](../../../ai_platform/llm_agent/programmatic_coordinator.py#L665) to [`track_sandbox_delegation`](../../../ai_platform/llm_agent/agent_metrics.py#L180)). That gauge is the WorkerPool's autoscaling signal.
 
 ## 10. MCP Gateway and MCP tools
 
@@ -241,8 +241,8 @@ Specialists never connect to an MCP server directly. Both call the **MCP Gateway
 
 [`create_drift_app`](../../../ai_platform/llm_agent/tools/service.py#L562) serves `drift_detection` from checksum-pinned baseline and window artifacts when `EWALLET_DRIFT_SOURCE=artifact` ([`drift_sources.py`](../../../ai_platform/llm_agent/tools/drift_sources.py)). Otherwise it fails closed.
 
-- **Network policy:** NetworkPolicies in `ewallet-mcp` open only `feature-rag-mcp` → Feast Redis and → KServe `fraud-detector` egress. They are visible in the live object list ([evidence §8](AGENT_PLATFORM_EVIDENCE.md#8-security-and-negative-tests)).
-- **Tracing:** the Tempo trace of a fraud request shows the actual call chain ([evidence §12](AGENT_PLATFORM_EVIDENCE.md#12-tempo-distributed-tracing)): `mcp.tool fraud_scoring` → `fraud_inference.request` → `feast-online.get_features` → `kserve.infer`.
+- **Network policy:** NetworkPolicies in `ewallet-mcp` open only `feature-rag-mcp` to Feast Redis and to KServe `fraud-detector` egress. They are visible in the live object list ([evidence §8](AGENT_PLATFORM_EVIDENCE.md#8-security-and-negative-tests)).
+- **Tracing:** the Tempo trace of a fraud request shows the actual call chain ([evidence §12](AGENT_PLATFORM_EVIDENCE.md#12-tempo-distributed-tracing)): `mcp.tool fraud_scoring` to `fraud_inference.request` to `feast-online.get_features` to `kserve.infer`.
 
 ## 12. ModelConfig and the LLM integration
 
@@ -272,8 +272,8 @@ The kagent chat screenshot shows this path end to end ([evidence §4](AGENT_PLAT
 | No Kubernetes credential in the sandbox | The worker ServiceAccount `ewallet-sandbox/default` has `automountServiceAccountToken: false` and no RBAC. Actor ServiceAccounts also disable automount | [`namespace.yaml` L18–L22](../../../infra/kubernetes/agent-sandbox/namespace.yaml#L18-L22), [fleet L11–L23](../../../infra/kubernetes/agent-sandbox/fleet.yaml.tmpl#L11-L23) |
 | Egress allow-list per agent | `sandbox.network.allowedDomains`: MCP Gateway, kagent controller and OTel collector only | [fleet L72–L78](../../../infra/kubernetes/agent-sandbox/fleet.yaml.tmpl#L72-L78) |
 | Worker identity on egress | Actor traffic leaves through the worker's ateom proxy (`169.254.17.1:3128`) and is re-originated from the pod, so Istio ambient attaches the worker identity `cluster.local/ns/ewallet-sandbox/sa/default` | [fleet L49–L55](../../../infra/kubernetes/agent-sandbox/fleet.yaml.tmpl#L49-L55), [egress patch](../../../infra/kubernetes/kagent-pilot/patches/substrate-0.0.9-sandbox-egress-proxy.patch) |
-| Default deny | `AuthorizationPolicy default-deny` (empty spec) plus one ALLOW policy and NetworkPolicy pair per declared flow (one source principal → one port) | [`templates/security.yaml` L1–L47](../../../infra/helm/llm-agent-platform/templates/security.yaml#L1-L47), [`templates/cross-namespace.yaml`](../../../infra/helm/llm-agent-platform/templates/cross-namespace.yaml) |
-| Gateway-only paths | Specialists → MCP only via the MCP Gateway; Coordinator → Specialists only via the A2A Gateway. Both addresses are validated in code | [`validate_gateway_route`](../../../ai_platform/llm_agent/byo_mcp.py#L219), [`GatewayPolicy`](../../../ai_platform/llm_agent/programmatic_coordinator.py#L230) |
+| Default deny | `AuthorizationPolicy default-deny` (empty spec) plus one ALLOW policy and NetworkPolicy pair per declared flow (one source principal to one port) | [`templates/security.yaml` L1–L47](../../../infra/helm/llm-agent-platform/templates/security.yaml#L1-L47), [`templates/cross-namespace.yaml`](../../../infra/helm/llm-agent-platform/templates/cross-namespace.yaml) |
+| Gateway-only paths | Specialists to MCP only via the MCP Gateway; Coordinator to Specialists only via the A2A Gateway. Both addresses are validated in code | [`validate_gateway_route`](../../../ai_platform/llm_agent/byo_mcp.py#L219), [`GatewayPolicy`](../../../ai_platform/llm_agent/programmatic_coordinator.py#L230) |
 | Header hygiene | Gateways remove client `authorization`, `x-ewallet-*`, `x-kagent-host` and `x-user-id` and set their own | [`policy-gateways.yaml`](../../../infra/helm/llm-agent-platform/templates/policy-gateways.yaml#L113-L121) |
 | MCP credentials and grants | Per-subject service tokens; per-tool grants; ungranted tools hidden | [`security.py`](../../../ai_platform/llm_agent/tools/security.py) |
 | Telemetry redaction | OTel Collector deletes auth headers and prompt and completion attributes, hashes user IDs and masks card, email and phone patterns before export | [`templates/otel-collector.yaml` L105–L124](../../../infra/helm/llm-agent-platform/templates/otel-collector.yaml#L105-L124) |

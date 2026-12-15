@@ -413,7 +413,7 @@ node-pool replacement; this is recovery, not high availability.*
 installation (`volumes.json`). Its cleanup:
 
 1. refuses any namespace without the campaign label;
-2. checks the claim → PV → disk chain against that record;
+2. checks the claim to PV to disk chain against that record;
 3. deletes exactly those objects;
 4. counts a disk as deleted only on an HTTP 404 naming that exact disk. Any other error is `unknown` and
    fails.

@@ -17,7 +17,7 @@ provenance are in
 | Date (UTC) | 2026-11-24: `run` started 08:43:06; deadline 11:43:06 |
 | Scope / mode | `g3b`, `supervised`; not simulated |
 | TLS | reuse (`TLS_MODE: REUSE_EXISTING`); no certificate was issued (`ACME_PRODUCTION_ATTEMPTS: 0`) |
-| Cluster | `ewallet-dev`, `asia-southeast1-b`, project `ewallet-data-ai-platform-hg26`; woken 0 → 5 nodes |
+| Cluster | `ewallet-dev`, `asia-southeast1-b`, project `ewallet-data-ai-platform-hg26`; woken 0 to 5 nodes |
 | Domain | `ewallet-hg.gleeze.com` |
 | Public address while online | `136.85.20.207` (released at cleanup) |
 | Source | branch `feature/edai2-external-gateway-api` at `4ba50241`. `state.json` does not record a commit; this is the branch head at campaign time in Git history |
@@ -78,8 +78,8 @@ DigiCert `Wyvern2027h1`).
 
 | Field | Observed |
 |---|---|
-| Subject / issuer | `features.ewallet-hg.gleeze.com`; `C=US, O=Let's Encrypt, CN=YE1`; chain YE1 → Root YE → ISRG Root X2 |
-| Validity | 2026-11-22 16:17:42 GMT → 2027-02-20 16:17:41 GMT |
+| Subject / issuer | `features.ewallet-hg.gleeze.com`; `C=US, O=Let's Encrypt, CN=YE1`; chain YE1 to Root YE to ISRG Root X2 |
+| Validity | 2026-11-22 16:17:42 GMT to 2027-02-20 16:17:41 GMT |
 | SANs | `agents`, `features`, `observe`, `registry` `.ewallet-hg.gleeze.com` |
 | Key | ECDSA P-256, signature ECDSA with SHA-384 |
 
