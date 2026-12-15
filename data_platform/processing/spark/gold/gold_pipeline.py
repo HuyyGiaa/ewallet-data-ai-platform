@@ -29,7 +29,7 @@ from data_platform.processing.spark.gold.dimension_builder import (
     build_dim_account,
     build_dim_date,
     build_dim_device,
-    build_dim_merchant,
+    current_merchants,
     build_dim_merchant_scd2,
     build_dim_user,
 )
@@ -172,12 +172,6 @@ def run_gold_pipeline(
             storage=config.storage,
         )
 
-        merchants_df = read_silver(
-            spark,
-            "merchants",
-            storage=config.storage,
-        )
-
         devices_df = read_silver(
             spark,
             "devices",
@@ -204,11 +198,9 @@ def run_gold_pipeline(
 
         # Read before any write, so a dataset without history fails before
         # anything is persisted instead of leaving a partial Gold run.
-        merchant_history_df = (
-            read_silver(spark, MERCHANT_HISTORY_TABLE, storage=config.storage)
-            if include_merchant_scd2
-            else None
-        )
+        if not include_merchant_scd2:
+            raise ValueError("Gold needs silver.merchant_history: dim_merchant_scd2 is the only merchant dimension")
+        merchant_history_df = read_silver(spark, MERCHANT_HISTORY_TABLE, storage=config.storage)
 
         logger.info(
             "========== BUILD DIMENSIONS =========="
@@ -223,10 +215,11 @@ def run_gold_pipeline(
             accounts_df
         )
 
-        dim_merchant_df = build_dim_merchant(
-            merchants_df
+        dim_merchant_scd2_df = build_dim_merchant_scd2(
+            merchant_history_df
         ).persist(StorageLevel.DISK_ONLY)
-        persisted_dataframes.append(dim_merchant_df)
+        persisted_dataframes.append(dim_merchant_scd2_df)
+        dim_merchant_df = current_merchants(dim_merchant_scd2_df)
 
         dim_device_df = build_dim_device(
             devices_df
@@ -249,15 +242,9 @@ def run_gold_pipeline(
         )
 
         persist_gold_table(
-            "dim_merchant",
-            dim_merchant_df,
+            MERCHANT_SCD2_TABLE,
+            dim_merchant_scd2_df,
         )
-
-        if merchant_history_df is not None:
-            persist_gold_table(
-                MERCHANT_SCD2_TABLE,
-                build_dim_merchant_scd2(merchant_history_df),
-            )
 
         persist_gold_table(
             "dim_device",

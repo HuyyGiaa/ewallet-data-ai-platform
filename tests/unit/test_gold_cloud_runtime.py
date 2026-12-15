@@ -25,8 +25,8 @@ class GoldCloudRuntimeTest(unittest.TestCase):
         ):
             self.config = load_runtime_config("gcp")
 
-    def test_core_table_set_has_eleven_tables(self) -> None:
-        self.assertEqual(11, len(CORE_GOLD_TABLES))
+    def test_core_table_set_has_ten_tables(self) -> None:
+        self.assertEqual(10, len(CORE_GOLD_TABLES))
 
     def test_core_roots_are_run_scoped(self) -> None:
         config = apply_core_roots(

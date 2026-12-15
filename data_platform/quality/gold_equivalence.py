@@ -91,7 +91,6 @@ def _average_disagrees(total: np.ndarray, average: np.ndarray, count: np.ndarray
 GOLD_POLICIES: dict[str, TablePolicy] = {
     "dim_user": TablePolicy(("user_id",)),
     "dim_account": TablePolicy(("account_id",)),
-    "dim_merchant": TablePolicy(("merchant_id",)),
     "dim_device": TablePolicy(("device_id",)),
     "dim_date": TablePolicy(("date_key",)),
     "fact_transactions": TablePolicy(("transaction_id",)),

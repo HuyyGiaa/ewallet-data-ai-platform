@@ -96,12 +96,15 @@ def merchant_history_results(history: DataFrame, merchants: DataFrame) -> list[V
 
 def merchant_scd2_results(
     scd2: DataFrame,
-    dim_merchant: DataFrame,
+    merchants: DataFrame | None,
     *,
     transactions: DataFrame | None = None,
 ) -> list[ValidationResult]:
     """Gold dim_merchant_scd2 interval, current-row and coverage rules.
 
+    ``merchants`` is Silver's current-state merchant table: its present name and
+    category must equal each merchant's current version. Without it (a Gold-only
+    summary) the two coverage rules are skipped.
     ``transactions`` (fact_transactions or Silver transactions) adds the as-of
     rule: every transaction with a merchant resolves to exactly one version.
     """
@@ -124,17 +127,18 @@ def merchant_scd2_results(
     current_counts = scd2.groupBy("merchant_id").agg(
         F.sum(F.col("is_current").cast("int")).alias("current_versions")
     )
-    coverage = dim_merchant.select("merchant_id", *MERCHANT_ATTRIBUTES).join(
-        current.select("merchant_id", *[F.col(c).alias(f"v_{c}") for c in MERCHANT_ATTRIBUTES]),
-        "merchant_id",
-        "full",
-    )
-    attribute_mismatch = F.lit(False)
-    for column in MERCHANT_ATTRIBUTES:
-        attribute_mismatch = attribute_mismatch | ~F.col(column).eqNullSafe(F.col(f"v_{column}"))
-    unknown = scd2.select("merchant_id").distinct().join(
-        dim_merchant.select("merchant_id"), "merchant_id", "left_anti"
-    ).count()
+    if merchants is not None:
+        coverage = merchants.select("merchant_id", *MERCHANT_ATTRIBUTES).join(
+            current.select("merchant_id", *[F.col(c).alias(f"v_{c}") for c in MERCHANT_ATTRIBUTES]),
+            "merchant_id",
+            "full",
+        )
+        attribute_mismatch = F.lit(False)
+        for column in MERCHANT_ATTRIBUTES:
+            attribute_mismatch = attribute_mismatch | ~F.col(column).eqNullSafe(F.col(f"v_{column}"))
+        unknown = scd2.select("merchant_id").distinct().join(
+            merchants.select("merchant_id"), "merchant_id", "left_anti"
+        ).count()
     duplicate_starts = _duplicates(scd2, ["merchant_id", "valid_from_ts"])
     duplicate_keys = _duplicates(scd2, ["merchant_sk"])
     results = [
@@ -162,12 +166,15 @@ def merchant_scd2_results(
                "each valid_to_ts equals the next version's valid_from_ts; the last is open"),
         _count(sequenced.withColumn("_redundant", redundant), f"{table}.no_redundant_versions",
                F.col("_redundant"), "consecutive versions differ in a tracked attribute"),
-        ValidationResult(f"{table}.merchants_exist_in_dim_merchant", unknown == 0, unknown,
-                         "every SCD2 merchant exists in dim_merchant"),
-        _count(coverage, f"{table}.current_version_equals_dim_merchant",
-               attribute_mismatch,
-               "every dim_merchant row has a current version with the same attributes"),
     ]
+    if merchants is not None:
+        results += [
+            ValidationResult(f"{table}.merchants_exist_in_silver_merchants", unknown == 0, unknown,
+                             "every SCD2 merchant exists in silver.merchants"),
+            _count(coverage, f"{table}.current_version_equals_silver_merchants",
+                   attribute_mismatch,
+                   "every silver merchant has a current version with the same attributes"),
+        ]
     if transactions is not None:
         results.append(as_of_resolution_result(scd2, transactions))
     return results

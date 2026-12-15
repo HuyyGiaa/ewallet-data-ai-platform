@@ -36,7 +36,7 @@ STAGES = {"silver": "dp2-silver", "gold": "dp2-gold"}
 TABLES = {
     "silver": ("users", "accounts", "merchants", "devices", "transactions",
                "balance_snapshots", "login_events", "fraud_labels"),
-    "gold": ("dim_user", "dim_account", "dim_merchant", "dim_device", "dim_date",
+    "gold": ("dim_user", "dim_account", "dim_merchant_scd2", "dim_device", "dim_date",
              "fact_transactions", "fact_login_events", "fact_balance_snapshot",
              "obt_transaction_enriched", "feat_user_90d", "opt_merchant_performance"),
 }

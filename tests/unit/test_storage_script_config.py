@@ -67,7 +67,7 @@ class StorageScriptConfigTest(unittest.TestCase):
         self.assertEqual(8, len(storage_config.offline_tables(True)))
         self.assertEqual(7, len(storage_config.silver_tables()))
         self.assertEqual(8, len(storage_config.silver_tables(True)))
-        self.assertEqual(15, len(storage_config.GOLD_TABLES))
+        self.assertEqual(14, len(storage_config.GOLD_TABLES))
 
     def test_registration_locations_come_from_runtime_profile(self) -> None:
         config = runtime("gcp")

@@ -12,7 +12,7 @@ upstream:
   - gold.dim_user
   - gold.dim_account
   - gold.dim_device
-  - gold.dim_merchant
+  - gold.dim_merchant_scd2
   - gold.dim_date
 enforced_by:
   - data_platform.quality.validate_gold
@@ -43,9 +43,9 @@ columns:
   - {name: status, type: string, nullable: false}
   - {name: channel, type: string, nullable: false}
   - {name: currency, type: string, nullable: false}
-  - {name: amount, type: double, nullable: false}
-  - {name: old_balance, type: double, nullable: false}
-  - {name: new_balance, type: double, nullable: false}
+  - {name: amount, type: decimal(18,2), nullable: false}
+  - {name: old_balance, type: decimal(18,2), nullable: false}
+  - {name: new_balance, type: decimal(18,2), nullable: false}
   - {name: counterparty_account_id, type: string, nullable: true}
   - {name: timestamp, type: timestamp, nullable: false}
   - {name: ingested_at, type: timestamp, nullable: false}

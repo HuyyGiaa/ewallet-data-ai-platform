@@ -210,7 +210,7 @@ class SubmissionCommandTest(TerraformFixture):
         self.assertIn("--expected-table-count=9", silver)
         gold = self.run_submit("gold")
         self.assertIn("--include-merchant-scd2", gold)
-        self.assertIn("--expected-table-count=12", gold)
+        self.assertIn("--expected-table-count=11", gold)
 
     def test_profile_properties_are_the_existing_contract(self):
         properties = {"baseline": "spark.sql.adaptive.enabled=false", "optimized": "spark.sql.adaptive.enabled=true"}
@@ -378,7 +378,7 @@ class FailClosedTest(TerraformFixture):
         self.assertRaises(ValueError, submit_stage_validation.validation_batch_id, "x", 0)
 
     def test_physical_validation_requires_the_exact_inventory(self):
-        gold = {"dim_user", "dim_account", "dim_merchant", "dim_device", "dim_date", "fact_transactions",
+        gold = {"dim_user", "dim_account", "dim_device", "dim_date", "fact_transactions",
                 "fact_login_events", "fact_balance_snapshot", "obt_transaction_enriched", "feat_user_90d",
                 "opt_merchant_performance", "dim_merchant_scd2"}
         run_action("physical-gold", self.params(pipeline="dp2"), attempt=1, runner=RecordingRunner(tables=gold))

@@ -895,7 +895,6 @@ def log_results(
 CORE_GOLD_INPUTS = (
     "dim_user",
     "dim_account",
-    "dim_merchant",
     "dim_device",
     "dim_date",
     "fact_transactions",
@@ -920,7 +919,12 @@ HISTORICAL_FEATURE_INPUTS = (
     "feat_device_behavior",
     "feat_merchant_behavior",
 )
-FEATURE_DIMENSION_INPUTS = ("dim_user", "dim_account", "dim_device", "dim_merchant")
+FEATURE_DIMENSION_INPUTS = ("dim_user", "dim_account", "dim_device", "dim_merchant_scd2")
+
+
+def current_merchant_view(dim_merchant_scd2: DataFrame) -> DataFrame:
+    """One row per merchant: the current version of dim_merchant_scd2."""
+    return dim_merchant_scd2.filter(F.col("is_current")).select("merchant_id", "merchant_name", "category")
 VALIDATION_SCOPES = ("all", "core-gold", "features")
 
 
@@ -934,7 +938,7 @@ def core_gold_results(
     feat_user_90d_clock: datetime | None = None,
     require_clock: bool = False,
 ) -> list[ValidationResult]:
-    """DP2 core Gold rules; adds SCD2 rules when ``merchant_scd2`` is given.
+    """DP2 core Gold rules, including the dim_merchant_scd2 rules.
 
     ``require_feature_created`` checks the Phase B ``created`` column of
     feat_user_90d; turn it off only to re-validate outputs written before it.
@@ -942,7 +946,9 @@ def core_gold_results(
 
     dim_user = gold["dim_user"]
     dim_account = gold["dim_account"]
-    dim_merchant = gold["dim_merchant"]
+    if merchant_scd2 is None:
+        raise ValueError("core Gold validation needs dim_merchant_scd2, the only merchant dimension")
+    dim_merchant = current_merchant_view(merchant_scd2)
     dim_device = gold["dim_device"]
     dim_date = gold["dim_date"]
     fact_transactions = gold["fact_transactions"]
@@ -999,7 +1005,7 @@ def core_gold_results(
     all_results.extend(
         validate_dimension(
             dim_merchant,
-            "dim_merchant",
+            "dim_merchant_scd2(current)",
             "merchant_id",
             [
                 "merchant_id",
@@ -1110,7 +1116,7 @@ def core_gold_results(
         validate_row_count_equal(
             silver_merchants,
             dim_merchant,
-            "silver.merchants_count_equals_dim_merchant_count",
+            "silver.merchants_count_equals_dim_merchant_scd2_current_count",
         ),
 
         validate_row_count_equal(
@@ -1174,7 +1180,7 @@ def core_gold_results(
             dim_merchant,
             opt_merchant_performance,
             (
-                "dim_merchant_count_equals_"
+                "dim_merchant_scd2_current_count_equals_"
                 "opt_merchant_performance_count"
             ),
         ),
@@ -1232,7 +1238,7 @@ def core_gold_results(
             "merchant_id",
             (
                 "fact_transactions.merchant_id_"
-                "exists_in_dim_merchant"
+                "exists_in_dim_merchant_scd2"
             ),
         ),
 
@@ -1322,7 +1328,7 @@ def core_gold_results(
             "merchant_id",
             (
                 "opt_merchant_performance.merchant_id_"
-                "exists_in_dim_merchant"
+                "exists_in_dim_merchant_scd2"
             ),
         ),
     ])
@@ -1338,18 +1344,9 @@ def core_gold_results(
         ))
     if merchant_history is not None:
         all_results.extend(merchant_history_results(merchant_history, silver_merchants))
-    if merchant_scd2 is not None:
-        dim_merchant_scd2 = merchant_scd2
-        all_results.append(validate_foreign_key(
-            dim_merchant_scd2,
-            dim_merchant,
-            "merchant_id",
-            "merchant_id",
-            "dim_merchant_scd2.merchant_id_exists_in_dim_merchant",
-        ))
-        all_results.extend(merchant_scd2_results(
-            merchant_scd2, dim_merchant, transactions=fact_transactions
-        ))
+    all_results.extend(merchant_scd2_results(
+        merchant_scd2, silver_merchants, transactions=fact_transactions
+    ))
     return all_results
 
 
@@ -1375,7 +1372,7 @@ def historical_feature_results(
     dim_user = dimensions["dim_user"]
     dim_account = dimensions["dim_account"]
     dim_device = dimensions["dim_device"]
-    dim_merchant = dimensions["dim_merchant"]
+    dim_merchant = current_merchant_view(dimensions["dim_merchant_scd2"])
 
     all_results: list[ValidationResult] = []
     all_results.extend(validate_historical_feature(
@@ -1468,7 +1465,7 @@ def historical_feature_results(
         ),
         validate_foreign_key(
             feat_merchant_behavior, dim_merchant, "merchant_id", "merchant_id",
-            "feat_merchant_behavior.merchant_id_exists_in_dim_merchant",
+            "feat_merchant_behavior.merchant_id_exists_in_dim_merchant_scd2",
         ),
 
     ])
@@ -1534,10 +1531,8 @@ def run_validation(
             logger.info("========== VALIDATE CORE GOLD ==========")
             gold = _read_tables(spark, "gold", CORE_GOLD_INPUTS, config.storage)
             silver = _read_tables(spark, "silver", CORE_SILVER_INPUTS, config.storage)
-            merchant_history = merchant_scd2 = None
-            if include_merchant_scd2:
-                merchant_history = read_silver(spark, "merchant_history", storage=config.storage)
-                merchant_scd2 = read_gold(spark, "dim_merchant_scd2", storage=config.storage)
+            merchant_history = read_silver(spark, "merchant_history", storage=config.storage)
+            merchant_scd2 = read_gold(spark, "dim_merchant_scd2", storage=config.storage)
             all_results.extend(core_gold_results(
                 gold,
                 silver,

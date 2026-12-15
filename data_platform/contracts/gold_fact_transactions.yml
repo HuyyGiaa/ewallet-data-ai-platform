@@ -25,9 +25,9 @@ columns:
   - {name: status, type: string, nullable: false}
   - {name: channel, type: string, nullable: false}
   - {name: currency, type: string, nullable: false}
-  - {name: amount, type: double, nullable: false}
-  - {name: old_balance, type: double, nullable: false}
-  - {name: new_balance, type: double, nullable: false}
+  - {name: amount, type: decimal(18,2), nullable: false}
+  - {name: old_balance, type: decimal(18,2), nullable: false}
+  - {name: new_balance, type: decimal(18,2), nullable: false}
   - {name: timestamp, type: timestamp, nullable: false}
   - {name: ingested_at, type: timestamp, nullable: false}
   - {name: event_date, type: date, nullable: false}
@@ -69,9 +69,9 @@ foreign_keys:
     nullable: false
     validator_rule: fact_transactions.device_id_exists_in_dim_device
   - columns: [merchant_id]
-    references: gold.dim_merchant.merchant_id
+    references: gold.dim_merchant_scd2.merchant_id
     nullable: true
-    validator_rule: fact_transactions.merchant_id_exists_in_dim_merchant
+    validator_rule: fact_transactions.merchant_id_exists_in_dim_merchant_scd2
   - columns: [counterparty_account_id]
     references: gold.dim_account.account_id
     nullable: true

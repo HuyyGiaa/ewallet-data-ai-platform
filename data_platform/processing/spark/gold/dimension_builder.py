@@ -38,15 +38,17 @@ def build_dim_account(accounts_df: DataFrame,) -> DataFrame:
     )
 
 
-def build_dim_merchant(merchants_df: DataFrame,) -> DataFrame:
+def current_merchants(dim_merchant_scd2_df: DataFrame) -> DataFrame:
     """
     Grain:
-        1 row / merchant.
+        1 row / merchant: the current version of ``dim_merchant_scd2``.
+
+    Used by the OBT, merchant analytics and feature checks, which need one row
+    per merchant with its present name and category.
     """
-    return merchants_df.select(
+    return dim_merchant_scd2_df.filter(F.col("is_current")).select(
         "merchant_id",
-        "merchant_name",
-        "category",
+        *MERCHANT_SCD2_ATTRIBUTES,
     )
 
 
@@ -56,8 +58,8 @@ def build_dim_merchant_scd2(merchant_history_df: DataFrame) -> DataFrame:
         1 row / merchant version, keyed by (merchant_id, valid_from_ts).
 
     Built from the persisted Silver ``merchant_history`` snapshots, never from
-    the current-state ``merchants`` table. ``dim_merchant`` stays one row per
-    merchant, so existing fact, OBT, feature and analytics joins are unchanged.
+    the current-state ``merchants`` table. It is the only merchant dimension;
+    ``current_merchants`` gives the one-row-per-merchant view.
     ``merchant_sk`` is a deterministic surrogate key for one version.
     """
     return build_scd2_from_snapshots(

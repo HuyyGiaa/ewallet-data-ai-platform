@@ -41,7 +41,6 @@ FEATURE_GRAINS = {
 GOLD_PRIMARY_KEYS = {
     "dim_user": ("user_id",),
     "dim_account": ("account_id",),
-    "dim_merchant": ("merchant_id",),
     "dim_device": ("device_id",),
     "dim_date": ("date_key",),
     "fact_transactions": ("transaction_id",),
@@ -313,7 +312,7 @@ def _invariants(
             for dimension, key in (
                 ("dim_user", "user_id"),
                 ("dim_account", "account_id"),
-                ("dim_merchant", "merchant_id"),
+                ("dim_merchant_scd2", "merchant_id"),
                 ("dim_device", "device_id"),
                 ("dim_date", "date_key"),
             )
@@ -326,10 +325,7 @@ def _invariants(
             {"label", "fraud_type", "is_fraud"}.isdisjoint(frame.columns)
             for frame in frames.values()
         )
-        scd2_valid = (
-            "dim_merchant_scd2" not in frames
-            or _merchant_scd2_valid(frames["dim_merchant_scd2"], frames["dim_merchant"])
-        )
+        scd2_valid = _merchant_scd2_valid(frames["dim_merchant_scd2"])
         return {
             "business_invariants": (
                 keys_unique and references_valid and row_parity and scd2_valid
@@ -365,12 +361,12 @@ def _invariants(
     }
 
 
-def _merchant_scd2_valid(scd2: Any, dim_merchant: Any) -> bool:
-    """Interval and coverage invariants of dim_merchant_scd2 (cloud summary)."""
+def _merchant_scd2_valid(scd2: Any) -> bool:
+    """Interval and current-version invariants of dim_merchant_scd2 (cloud summary)."""
 
     from data_platform.quality.scd2_quality import merchant_scd2_results
 
-    return all(result.passed for result in merchant_scd2_results(scd2, dim_merchant))
+    return all(result.passed for result in merchant_scd2_results(scd2, None))
 
 
 def build_summary(

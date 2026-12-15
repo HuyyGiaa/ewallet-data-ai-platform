@@ -5,9 +5,9 @@ description: SCD Type 2 merchant dimension; one row per merchant attribute versi
 storage_layer: gold
 storage_table: dim_merchant_scd2
 availability: >-
-  Built by DP2 core Gold with --include-merchant-scd2, only for datasets that carry
-  silver.merchant_history. gold.dim_merchant stays the one-row-per-merchant current
-  dimension that fact, OBT, feature and analytics joins use.
+  Built by DP2 core Gold; Gold requires silver.merchant_history. It is the only
+  merchant dimension: fact, OBT, feature and analytics joins use its current
+  version (is_current = true), one row per merchant.
 grain: One row per merchant version.
 logical_key: [merchant_id, valid_from_ts]
 surrogate_key: >-
@@ -39,10 +39,10 @@ quality_rules:
   - {expectation: Exactly one current version per merchant., validator_rule: dim_merchant_scd2.one_current_version_per_merchant}
   - {expectation: Intervals are contiguous and never overlap., validator_rule: dim_merchant_scd2.contiguous_non_overlapping_intervals}
   - {expectation: Consecutive versions differ in a tracked attribute., validator_rule: dim_merchant_scd2.no_redundant_versions}
-  - {expectation: The current version equals gold.dim_merchant for every merchant., validator_rule: dim_merchant_scd2.current_version_equals_dim_merchant}
+  - {expectation: The current version equals silver.merchants for every merchant., validator_rule: dim_merchant_scd2.current_version_equals_silver_merchants}
   - {expectation: Every transaction with a merchant resolves to exactly one version as of its time., validator_rule: dim_merchant_scd2.transactions_resolve_to_one_version}
 foreign_keys:
   - columns: [merchant_id]
-    references: gold.dim_merchant.merchant_id
+    references: silver.merchants.merchant_id
     nullable: false
-    validator_rule: dim_merchant_scd2.merchants_exist_in_dim_merchant
+    validator_rule: dim_merchant_scd2.merchants_exist_in_silver_merchants

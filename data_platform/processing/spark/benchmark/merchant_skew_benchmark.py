@@ -491,8 +491,8 @@ def run_benchmark(
 
             merchants_df = read_delta(
                 spark,
-                config.storage.table_uri("gold", "dim_merchant"),
-            )
+                config.storage.table_uri("gold", "dim_merchant_scd2"),
+            ).filter("is_current").select("merchant_id", "merchant_name", "category")
 
             run_merchant_workload(
                 transactions_df,

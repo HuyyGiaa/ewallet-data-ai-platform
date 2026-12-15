@@ -306,8 +306,8 @@ class StageInventoryTest(unittest.TestCase):
 
     def test_canonical_inventories_are_unchanged(self):
         self.assertEqual(8, len(silver_tables(include_fraud_labels=True)))
-        self.assertEqual(11, len(core_gold_tables()))
-        for stage, count in (("dp1-bronze", 8), ("dp2-silver", 8), ("dp2-gold", 11), ("dp3-features", 4)):
+        self.assertEqual(10, len(core_gold_tables()))
+        for stage, count in (("dp1-bronze", 8), ("dp2-silver", 8), ("dp2-gold", 10), ("dp3-features", 4)):
             self.assertEqual(count, len(expected_tables(stage, CANONICAL_100GB)), stage)
 
     def test_rehearsal_inventories_add_history_and_scd2(self):
@@ -327,12 +327,12 @@ class StageInventoryTest(unittest.TestCase):
 
         environ = {**os.environ, "MINIO_ACCESS_KEY": "x", "MINIO_SECRET_KEY": "x"}
         with patch.dict(os.environ, environ), patch.object(gold_pipeline, "run_gold_pipeline") as run:
-            self.assertEqual(1, gold_pipeline.main(["--expected-table-count=12"]))
-            self.assertEqual(1, gold_pipeline.main(["--include-merchant-scd2", "--expected-table-count=11"]))
+            self.assertEqual(1, gold_pipeline.main(["--expected-table-count=11"]))
+            self.assertEqual(1, gold_pipeline.main(["--include-merchant-scd2", "--expected-table-count=10"]))
             run.assert_not_called()
-            self.assertEqual(0, gold_pipeline.main(["--include-merchant-scd2", "--expected-table-count=12"]))
+            self.assertEqual(0, gold_pipeline.main(["--include-merchant-scd2", "--expected-table-count=11"]))
             self.assertTrue(run.call_args.kwargs["include_merchant_scd2"])
-            self.assertEqual(0, gold_pipeline.main(["--expected-table-count=11"]))
+            self.assertEqual(0, gold_pipeline.main(["--expected-table-count=10"]))
             self.assertFalse(run.call_args.kwargs["include_merchant_scd2"])
 
     def test_inventories_are_derived_from_the_generator_config(self):
@@ -344,7 +344,7 @@ class StageInventoryTest(unittest.TestCase):
                 self.assertEqual(9 if history else 8, logical)
                 self.assertEqual(logical, len(silver_tables(include_fraud_labels=True,
                                                             include_merchant_history=history)))
-                self.assertEqual(12 if history else 11, len(core_gold_tables(history)))
+                self.assertEqual(11 if history else 10, len(core_gold_tables(history)))
 
     def test_submitters_pass_the_extension_flags_only_for_history_datasets(self):
         silver_extra = {"source_bronze_run_id": f"{BENCH}-optimized-bronze-{ATTEMPT}"}
@@ -361,7 +361,7 @@ class StageInventoryTest(unittest.TestCase):
                 self.assertEqual(enabled, "--include-merchant-history" in silver)
                 self.assertIn(f"--expected-table-count={9 if enabled else 8}", silver)
                 self.assertEqual(enabled, "--include-merchant-scd2" in gold)
-                self.assertIn(f"--expected-table-count={12 if enabled else 11}", gold)
+                self.assertIn(f"--expected-table-count={11 if enabled else 10}", gold)
 
 
 if __name__ == "__main__":

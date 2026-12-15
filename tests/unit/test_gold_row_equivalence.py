@@ -237,7 +237,7 @@ class PolicyContractTest(unittest.TestCase):
         )
 
     def test_every_gold_table_has_a_policy(self):
-        self.assertEqual(11, len(GOLD_POLICIES))
+        self.assertEqual(10, len(GOLD_POLICIES))
 
     def test_failed_rate_stays_exact(self):
         self.assertNotIn(

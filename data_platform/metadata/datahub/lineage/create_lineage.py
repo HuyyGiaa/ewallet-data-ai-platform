@@ -62,7 +62,7 @@ BASE_LINEAGE = {
         dataset("delta.gold_zone.dim_user"),
         dataset("delta.gold_zone.dim_account"),
         dataset("delta.gold_zone.dim_device"),
-        dataset("delta.gold_zone.dim_merchant"),
+        dataset("delta.gold_zone.dim_merchant_scd2"),
         dataset("delta.gold_zone.dim_date"),
     ],
     dataset("delta.gold_zone.feat_user_90d"): [

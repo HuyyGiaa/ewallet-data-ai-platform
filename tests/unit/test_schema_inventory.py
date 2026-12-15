@@ -11,7 +11,7 @@ from ops.gcp.validate_spark_output_equivalence import expected_tables
 def test_rehearsal_inventory_includes_the_merchant_history_extension():
     inventory = zone_inventory("rehearsal-5gb-v1")
     assert inventory.counts() == {"source_physical": 10, "source_logical": 9, "bronze": 9, "silver": 9,
-                                  "gold": 12, "features": 4}
+                                  "gold": 11, "features": 4}
     assert "merchant_history" in inventory.silver
     assert inventory.gold[-1] == "dim_merchant_scd2"
     assert inventory.source_logical.count("transactions") == 1
@@ -19,7 +19,7 @@ def test_rehearsal_inventory_includes_the_merchant_history_extension():
 
 def test_canonical_100gb_inventory_has_no_extension():
     counts = zone_inventory("canonical-100gb-v1").counts()
-    assert counts == {"source_physical": 9, "source_logical": 8, "bronze": 8, "silver": 8, "gold": 11, "features": 4}
+    assert counts == {"source_physical": 9, "source_logical": 8, "bronze": 8, "silver": 8, "gold": 10, "features": 4}
 
 
 @pytest.mark.parametrize("stage,zone", [("dp1-bronze", "bronze"), ("dp2-silver", "silver"),

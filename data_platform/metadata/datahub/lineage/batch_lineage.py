@@ -47,7 +47,6 @@ TABLE_DEPENDENCIES: Mapping[str, tuple[str, ...]] = {
     # data_platform/processing/spark/gold/gold_pipeline.py: run_gold_pipeline
     "gold.dim_user": ("silver.users",),
     "gold.dim_account": ("silver.accounts",),
-    "gold.dim_merchant": ("silver.merchants",),
     "gold.dim_device": ("silver.devices",),
     "gold.dim_date": ("silver.transactions", "silver.login_events", "silver.balance_snapshots"),
     "gold.dim_merchant_scd2": ("silver.merchant_history",),
@@ -55,9 +54,9 @@ TABLE_DEPENDENCIES: Mapping[str, tuple[str, ...]] = {
     "gold.fact_login_events": ("silver.login_events",),
     "gold.fact_balance_snapshot": ("silver.balance_snapshots",),
     "gold.obt_transaction_enriched": ("gold.fact_transactions", "gold.dim_user", "gold.dim_account",
-                                      "gold.dim_device", "gold.dim_merchant", "gold.dim_date"),
+                                      "gold.dim_device", "gold.dim_merchant_scd2", "gold.dim_date"),
     "gold.feat_user_90d": ("gold.fact_transactions", "gold.dim_user"),
-    "gold.opt_merchant_performance": ("gold.fact_transactions", "gold.dim_merchant"),
+    "gold.opt_merchant_performance": ("gold.fact_transactions", "gold.dim_merchant_scd2"),
     # data_platform/processing/spark/gold/historical_feature_pipeline.py
     "features.feat_user_behavior": ("silver.transactions",),
     "features.feat_account_behavior": ("silver.transactions",),

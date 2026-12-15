@@ -443,7 +443,8 @@ def dp2_gold(spark, layout, run: RunContext, progress: dict | None, *, include_m
 
     from data_platform.processing.spark.gold.analytics_builder import build_opt_merchant_performance
     from data_platform.processing.spark.gold.dimension_builder import (
-        build_dim_account, build_dim_date, build_dim_device, build_dim_merchant, build_dim_merchant_scd2, build_dim_user)
+        build_dim_account, build_dim_date, build_dim_device, build_dim_merchant_scd2, build_dim_user,
+        current_merchants)
     from data_platform.processing.spark.gold.fact_builder import (
         build_fact_balance_snapshot, build_fact_login_events, build_fact_transactions)
     from data_platform.processing.spark.gold.feature_builder import build_feat_user_90d
@@ -451,6 +452,8 @@ def dp2_gold(spark, layout, run: RunContext, progress: dict | None, *, include_m
     from data_platform.processing.spark.gold.obt_builder import build_obt_transaction_enriched
     from data_platform.storage.scripts.config import core_gold_tables
 
+    if not include_merchant_history:
+        raise ValueError("Gold needs silver.merchant_history: dim_merchant_scd2 is the only merchant dimension")
     gold_tables = core_gold_tables(include_merchant_history)
     full = run.mode == "full"
     if full:
@@ -478,7 +481,7 @@ def dp2_gold(spark, layout, run: RunContext, progress: dict | None, *, include_m
         snap_dates = affected_dates(r[0] for r in delta["balance_snapshots"].select("snapshot_date").distinct().collect()) \
             if changed["balance_snapshots"] else []
         history_ids = ([r[0] for r in delta[MERCHANT_HISTORY].select("merchant_id").distinct().collect()]
-                       if include_merchant_history and changed.get(MERCHANT_HISTORY) else [])
+                       if changed.get(MERCHANT_HISTORY) else [])
     details: dict[str, object] = {"changed_silver": sorted(t for t, v in changed.items() if v)}
     if not full and not any(changed.values()):
         # Nothing new since the last validated run: no writes, state already gated.
@@ -487,7 +490,7 @@ def dp2_gold(spark, layout, run: RunContext, progress: dict | None, *, include_m
 
     dims = {
         "dim_user": (build_dim_user, ("users",)), "dim_account": (build_dim_account, ("accounts",)),
-        "dim_merchant": (build_dim_merchant, ("merchants",)), "dim_device": (build_dim_device, ("devices",)),
+        "dim_device": (build_dim_device, ("devices",)),
     }
     dim_changed = False
     for table, (builder, inputs) in dims.items():
@@ -498,7 +501,7 @@ def dp2_gold(spark, layout, run: RunContext, progress: dict | None, *, include_m
         dio.overwrite(spark, build_dim_date(silver["transactions"], silver["login_events"], silver["balance_snapshots"]),
                       uri("dim_date"), metadata=meta("dim_date"))
 
-    if include_merchant_history and (full or history_ids):
+    if full or history_ids:
         if full:
             dio.overwrite(spark, build_dim_merchant_scd2(silver[MERCHANT_HISTORY]), uri(MERCHANT_SCD2),
                           metadata=meta(MERCHANT_SCD2))
@@ -512,6 +515,7 @@ def dp2_gold(spark, layout, run: RunContext, progress: dict | None, *, include_m
                              metadata=meta(MERCHANT_SCD2, merchants=len(history_ids)),
                              delete_unmatched_where=f"t.merchant_id IN ({id_list})")
         details["scd2_merchants_rebuilt"] = "all" if full else len(history_ids)
+        dim_changed = True  # the OBT and merchant analytics read the current SCD2 version
 
     def replace_dates(table, frame, column, dates, partition):
         if full:
@@ -538,7 +542,7 @@ def dp2_gold(spark, layout, run: RunContext, progress: dict | None, *, include_m
         obt_rebuild = full or dim_changed
         fact_scope = fact if obt_rebuild else fact.filter(F.col("event_date").isin(tx_dates))
         obt = build_obt_transaction_enriched(fact_scope, gold("dim_user"), gold("dim_account"), gold("dim_device"),
-                                             gold("dim_merchant"), gold("dim_date"))
+                                             current_merchants(gold(MERCHANT_SCD2)), gold("dim_date"))
         if obt_rebuild:
             dio.overwrite(spark, obt, uri("obt_transaction_enriched"), metadata=meta("obt_transaction_enriched"),
                           partition_by=("event_date",))
@@ -558,15 +562,16 @@ def dp2_gold(spark, layout, run: RunContext, progress: dict | None, *, include_m
                           uri("feat_user_90d"), metadata=materialization_metadata(run.started_at))
         finally:
             fact.unpersist()
-    if full or changed["transactions"] or changed["merchants"]:
-        dio.overwrite(spark, build_opt_merchant_performance(gold("fact_transactions"), gold("dim_merchant")),
+    if full or changed["transactions"] or history_ids:
+        dio.overwrite(spark, build_opt_merchant_performance(gold("fact_transactions"),
+                                                                   current_merchants(gold(MERCHANT_SCD2))),
                       uri("opt_merchant_performance"), metadata=meta("opt_merchant_performance"))
 
     # ---------------------------------------------------------------- gates
     persisted = {t: gold(t) for t in gold_tables if t != MERCHANT_SCD2}
     results = gates.gold_results(
         persisted, silver,
-        merchant_scd2=gold(MERCHANT_SCD2) if include_merchant_history else None,
+        merchant_scd2=gold(MERCHANT_SCD2),
         merchant_history=silver.get(MERCHANT_HISTORY), feat_user_90d_clock=feat_user_90d_clock,
     )
     if not full:
@@ -722,7 +727,7 @@ def dp3_features(spark, layout, run: RunContext, progress: dict | None, *, overw
             dio.overwrite(spark, frame, feat_uri(table), metadata=meta(table))
         features = {t: dio.read_at(spark, feat_uri(t)) for t in FEATURE_TABLES}
         dims = {t: dio.read_at(spark, layout.table_uri("gold", t))
-                for t in ("dim_user", "dim_account", "dim_device", "dim_merchant")}
+                for t in ("dim_user", "dim_account", "dim_device", "dim_merchant_scd2")}
         gates.require(gates.feature_results_full(features, dims, silver_tx, pit_sample_modulus=pit_sample_modulus,
                                                  materialized_at=run.started_at), "dp3-full")
     else:

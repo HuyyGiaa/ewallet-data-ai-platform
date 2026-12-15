@@ -3,6 +3,9 @@ from __future__ import annotations
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
+# Money is exact in Gold: DECIMAL avoids floating-point error when amounts are summed.
+MONEY_TYPE = "decimal(18,2)"
+
 
 def build_fact_transactions(transactions_df: DataFrame,) -> DataFrame:
     """
@@ -37,9 +40,9 @@ def build_fact_transactions(transactions_df: DataFrame,) -> DataFrame:
             "status",
             "channel",
             "currency",
-            "amount",
-            "old_balance",
-            "new_balance",
+            F.col("amount").cast(MONEY_TYPE).alias("amount"),
+            F.col("old_balance").cast(MONEY_TYPE).alias("old_balance"),
+            F.col("new_balance").cast(MONEY_TYPE).alias("new_balance"),
             "timestamp",
             "ingested_at",
             "event_date",
@@ -108,6 +111,6 @@ def build_fact_balance_snapshot(balance_snapshots_df: DataFrame,) -> DataFrame:
             "account_id",
             "date_key",
             "snapshot_date",
-            "closing_balance",
+            F.col("closing_balance").cast(MONEY_TYPE).alias("closing_balance"),
         )
     )

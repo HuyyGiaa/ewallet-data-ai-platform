@@ -9,7 +9,7 @@ import yaml
 from pyspark.sql import functions as F
 
 from data_platform.generation.src.offline.merchant_history import HISTORY_COLUMNS
-from data_platform.processing.spark.gold.dimension_builder import build_dim_merchant, build_dim_merchant_scd2
+from data_platform.processing.spark.gold.dimension_builder import build_dim_merchant_scd2
 from data_platform.processing.spark.silver.cleaners import clean_merchant_history
 from data_platform.quality.feature_timestamp_quality import (
     feature_timestamp_results,
@@ -69,7 +69,7 @@ class PhaseBContractTest(FeatureTimestampBase):
         transactions = self.transactions.withColumn("merchant_id", F.lit("m1"))
         produced = {result.rule_name for result in [
             *merchant_history_results(self.history, self.merchants),
-            *merchant_scd2_results(self.scd2, build_dim_merchant(self.merchants), transactions=transactions),
+            *merchant_scd2_results(self.scd2, self.merchants, transactions=transactions),
             *historical_feature_timestamp_results(self.tables(), self.transactions, sample_modulus=1,
                                                   materialization_clocks={table: CLOCK for table in TABLE_ENTITIES}),
             *feature_timestamp_results(self.user_90d(), "feat_user_90d", legacy_created_column="created_timestamp",

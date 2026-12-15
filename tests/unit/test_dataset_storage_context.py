@@ -344,7 +344,7 @@ class CanonicalRegressionTest(unittest.TestCase):
         self.assertEqual(f"gs://{CANONICAL_DATA_BUCKET}/lakehouse/runs/gold-run-22/gold", gold)
         command = build_submission_command(RUNTIME, dataset_version=CANONICAL_100GB, source_silver_run_id="silver-run-1",
                                            run_id="gold-run-22")
-        self.assertIn("--expected-table-count=11", command)
+        self.assertIn("--expected-table-count=10", command)
         self.assertNotIn("--include-merchant-scd2", command)
         self.assertFalse([item for item in command if item.startswith("--execution-record-uri")])
         self.assertIn("--version=2.2", command)

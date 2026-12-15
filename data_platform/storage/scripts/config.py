@@ -75,7 +75,6 @@ def silver_tables(
 CORE_GOLD_TABLES = (
     "dim_user",
     "dim_account",
-    "dim_merchant",
     "dim_device",
     "dim_date",
     "fact_transactions",

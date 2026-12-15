@@ -22,7 +22,7 @@ KEYS = {
     "silver.transactions": ("transaction_id",), "silver.users": ("user_id",), "silver.accounts": ("account_id",),
     "silver.merchants": ("merchant_id",), "silver.devices": ("device_id",), "silver.fraud_labels": ("transaction_id",),
     "gold.dim_user": ("user_id",), "gold.dim_account": ("account_id",), "gold.dim_device": ("device_id",),
-    "gold.dim_merchant": ("merchant_id",), "gold.dim_merchant_scd2": ("merchant_id", "valid_from_ts"),
+    "gold.dim_merchant_scd2": ("merchant_id", "valid_from_ts"),
     "gold.fact_transactions": ("transaction_id",), "gold.obt_transaction_enriched": ("transaction_id",),
     "gold.opt_merchant_performance": ("merchant_id",),
     "features.feat_user_behavior": ("user_id", "event_timestamp"),

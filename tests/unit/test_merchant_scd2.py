@@ -10,7 +10,6 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import StringType, StructField, StructType, TimestampType
 
 from data_platform.processing.spark.gold.dimension_builder import (
-    build_dim_merchant,
     build_dim_merchant_scd2,
 )
 from data_platform.processing.spark.gold.scd2 import (
@@ -262,9 +261,9 @@ class TemporalCoverageTest(Scd2Base):
             "valid_to_ts",
             F.when((F.col("merchant_id") == "m2") & (F.col("merchant_name") == "P"), F.lit(ts(1, 15)))
             .otherwise(F.col("valid_to_ts")))
-        dim = build_dim_merchant(self.spark.createDataFrame(
+        dim = self.spark.createDataFrame(
             [("m0", "Z", "food"), ("m1", "B", "food"), ("m2", "Q", "travel")],
-            "merchant_id string, merchant_name string, category string"))
+            "merchant_id string, merchant_name string, category string")
         failed = {r.rule_name for r in merchant_scd2_results(gapped, dim) if not r.passed}
         self.assertEqual({"dim_merchant_scd2.contiguous_non_overlapping_intervals"}, failed)
         resolved, events = self.resolve([("m2", ts(1, 20))])
@@ -274,10 +273,10 @@ class TemporalCoverageTest(Scd2Base):
         empty = self.spark.createDataFrame([], HISTORY_SCHEMA)
         scd2 = build_dim_merchant_scd2(empty)
         self.assertEqual(0, scd2.count())
-        dim = build_dim_merchant(self.spark.createDataFrame(
-            [("m1", "B", "food")], "merchant_id string, merchant_name string, category string"))
+        dim = self.spark.createDataFrame(
+            [("m1", "B", "food")], "merchant_id string, merchant_name string, category string")
         failed = {r.rule_name for r in merchant_scd2_results(scd2, dim) if not r.passed}
-        self.assertEqual({"dim_merchant_scd2.non_empty", "dim_merchant_scd2.current_version_equals_dim_merchant"},
+        self.assertEqual({"dim_merchant_scd2.non_empty", "dim_merchant_scd2.current_version_equals_silver_merchants"},
                          failed)
 
     def test_version_identities_are_stable_and_unique(self):
@@ -301,7 +300,7 @@ class ValidatorTest(Scd2Base):
         self.snapshots = self.history(self.ROWS)
         self.merchants = self.spark.createDataFrame(
             [("m1", "B", "food"), ("m2", "X", "retail")], "merchant_id string, merchant_name string, category string")
-        self.dim_merchant = build_dim_merchant(self.merchants)
+        self.dim_merchant = self.merchants
         self.scd2 = build_dim_merchant_scd2(self.snapshots)
 
     def failed(self, results):
@@ -348,11 +347,11 @@ class ValidatorTest(Scd2Base):
         self.assertEqual({"dim_merchant_scd2.schema"},
                          self.corrupt(lambda df: df.withColumn("valid_from_ts", F.col("valid_from_ts").cast("string"))))
 
-    def test_16_current_version_must_match_the_current_state_dimension(self):
+    def test_16_current_version_must_match_silver_merchants(self):
         stale = self.spark.createDataFrame([("m1", "Z", "food"), ("m2", "X", "retail"), ("m3", "Q", "food")],
                                            "merchant_id string, merchant_name string, category string")
-        failed = self.failed(merchant_scd2_results(self.scd2, build_dim_merchant(stale)))
-        self.assertIn("dim_merchant_scd2.current_version_equals_dim_merchant", failed)
+        failed = self.failed(merchant_scd2_results(self.scd2, stale))
+        self.assertIn("dim_merchant_scd2.current_version_equals_silver_merchants", failed)
 
     def test_history_rules_detect_bad_sources(self):
         conflict = self.snapshots.unionByName(self.history([("m1", "Q", "food", ts(1))]))

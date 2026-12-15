@@ -43,9 +43,9 @@ SELECT sum(CASE WHEN is_current <> (valid_to_ts IS NULL) THEN 1 ELSE 0 END) AS f
        sum(CASE WHEN valid_to_ts IS NOT NULL AND valid_to_ts <= valid_from_ts THEN 1 ELSE 0 END) AS inverted_intervals
 FROM delta.gold_zone.dim_merchant_scd2;
 
--- SC06.7 current versions equal dim_merchant (expected: 0) -- rule current_version_equals_dim_merchant
+-- SC06.7 current versions equal silver.merchants (expected: 0) -- rule current_version_equals_silver_merchants
 SELECT count(*) AS current_attribute_mismatches
-FROM delta.gold_zone.dim_merchant d
+FROM delta.silver_zone.merchants d
 FULL OUTER JOIN (SELECT * FROM delta.gold_zone.dim_merchant_scd2 WHERE is_current) v
   ON d.merchant_id = v.merchant_id
 WHERE d.merchant_id IS NULL OR v.merchant_id IS NULL

@@ -82,7 +82,7 @@ def build_feat_user_90d(
             ),
             F.avg(
                 "amount"
-            ).alias(
+            ).cast("double").alias(
                 "f_user_avg_transaction_amount_90d"
             ),
             (

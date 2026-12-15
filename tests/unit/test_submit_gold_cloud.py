@@ -45,7 +45,7 @@ class SubmitGoldCloudTest(unittest.TestCase):
     def setUp(self) -> None:
         self.runtime = load_cloud_runtime(OUTPUTS)
 
-    def test_core_command_has_immutable_roots_and_eleven_tables(self) -> None:
+    def test_core_command_has_immutable_roots_and_ten_tables(self) -> None:
         command = gold_command(
             self.runtime,
             dataset_version="r4-pilot-1gb-v1",
@@ -56,7 +56,7 @@ class SubmitGoldCloudTest(unittest.TestCase):
             runtime_profile_path=Path("platform.yaml"),
             jar_paths=(Path("delta.jar"),),
         )
-        self.assertIn("--expected-table-count=11", command)
+        self.assertIn("--expected-table-count=10", command)
         self.assertIn(
             "--silver-root=gs://example-project-data/lakehouse/runs/"
             "s1b-silver-configfix-20261022-174352/silver",
