@@ -2,9 +2,9 @@
   "dataset_version": "canonical-100gb-v2",
   "failed_rules": [],
   "feature_gold_root": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold",
-  "generated_at": "2026-12-13T16:52:57.506070+00:00",
+  "generated_at": "2026-12-15T19:13:07.358155+00:00",
   "gold_root": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold",
-  "passed_rules": 93,
+  "passed_rules": 92,
   "results": [
     {
       "actual_value": "46512500",
@@ -46,19 +46,19 @@
       "actual_value": "1116300",
       "expected": "row_count > 0",
       "passed": true,
-      "rule_name": "dim_merchant.non_empty"
+      "rule_name": "dim_merchant_scd2(current).non_empty"
     },
     {
       "actual_value": "0",
       "expected": "0 NULL required rows",
       "passed": true,
-      "rule_name": "dim_merchant.required_columns_not_null"
+      "rule_name": "dim_merchant_scd2(current).required_columns_not_null"
     },
     {
       "actual_value": "0",
       "expected": "0 duplicate key groups",
       "passed": true,
-      "rule_name": "dim_merchant.unique_key(merchant_id)"
+      "rule_name": "dim_merchant_scd2(current).unique_key(merchant_id)"
     },
     {
       "actual_value": "53280633",
@@ -274,7 +274,7 @@
       "actual_value": "1116300 vs 1116300",
       "expected": "row counts must be equal",
       "passed": true,
-      "rule_name": "silver.merchants_count_equals_dim_merchant_count"
+      "rule_name": "silver.merchants_count_equals_dim_merchant_scd2_current_count"
     },
     {
       "actual_value": "53280633 vs 53280633",
@@ -316,7 +316,7 @@
       "actual_value": "1116300 vs 1116300",
       "expected": "row counts must be equal",
       "passed": true,
-      "rule_name": "dim_merchant_count_equals_opt_merchant_performance_count"
+      "rule_name": "dim_merchant_scd2_current_count_equals_opt_merchant_performance_count"
     },
     {
       "actual_value": "0",
@@ -352,7 +352,7 @@
       "actual_value": "0",
       "expected": "0 orphan keys",
       "passed": true,
-      "rule_name": "fact_transactions.merchant_id_exists_in_dim_merchant"
+      "rule_name": "fact_transactions.merchant_id_exists_in_dim_merchant_scd2"
     },
     {
       "actual_value": "0",
@@ -406,7 +406,7 @@
       "actual_value": "0",
       "expected": "0 orphan keys",
       "passed": true,
-      "rule_name": "opt_merchant_performance.merchant_id_exists_in_dim_merchant"
+      "rule_name": "opt_merchant_performance.merchant_id_exists_in_dim_merchant_scd2"
     },
     {
       "actual_value": "event_timestamp:timestamp,created:timestamp",
@@ -481,12 +481,6 @@
       "rule_name": "merchant_history.latest_snapshot_equals_merchants"
     },
     {
-      "actual_value": "0",
-      "expected": "0 orphan keys",
-      "passed": true,
-      "rule_name": "dim_merchant_scd2.merchant_id_exists_in_dim_merchant"
-    },
-    {
       "actual_value": "ok",
       "expected": "columns merchant_sk string, merchant_id string, merchant_name string, category string, valid_from_ts timestamp, valid_to_ts timestamp, is_current boolean",
       "passed": true,
@@ -548,15 +542,15 @@
     },
     {
       "actual_value": "0",
-      "expected": "every SCD2 merchant exists in dim_merchant",
+      "expected": "every SCD2 merchant exists in silver.merchants",
       "passed": true,
-      "rule_name": "dim_merchant_scd2.merchants_exist_in_dim_merchant"
+      "rule_name": "dim_merchant_scd2.merchants_exist_in_silver_merchants"
     },
     {
       "actual_value": "0",
-      "expected": "every dim_merchant row has a current version with the same attributes",
+      "expected": "every silver merchant has a current version with the same attributes",
       "passed": true,
-      "rule_name": "dim_merchant_scd2.current_version_equals_dim_merchant"
+      "rule_name": "dim_merchant_scd2.current_version_equals_silver_merchants"
     },
     {
       "actual_value": "0",

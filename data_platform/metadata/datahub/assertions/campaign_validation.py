@@ -109,11 +109,13 @@ def rule_targets(rule_name: str, scope: str, inventory: ZoneInventory) -> tuple[
         population = _GOLD_POPULATION.match(rule_name)
     if population is not None:
         zone = "features" if scope == "features" else "gold"
-        table = population.group("table")
+        table = population.group("table").removesuffix("_current")  # current SCD2 versions
         if table not in inventory.tables(zone):
             raise RuleMappingError(f"{rule_name} compares with unknown {zone} table {table!r}")
         return (RuleTarget(zone, table),)
     prefix, separator, check = rule_name.partition(".")
+    # "dim_merchant_scd2(current).non_empty" checks the current versions of that table.
+    prefix = prefix.removesuffix("(current)")
     if not separator or not check:
         raise RuleMappingError(f"{rule_name} does not name its table")
     for zone in SCOPE_ZONES[scope]:

@@ -1,0 +1,1 @@
+{"written": ["SCHEMA_INVENTORY.md", "gold.dbml", "silver.dbml", "trino_metadata_queries.sql", "trino_provenance_queries.sql", "trino_register_tables.sql"], "changed": ["silver.dbml", "gold.dbml", "SCHEMA_INVENTORY.md", "trino_register_tables.sql"]}

@@ -79,14 +79,14 @@ def _require_match(expected: dict[str, Any], observed: dict[str, Any], label: st
 def _normalized_run_from_raw(
     raw: dict[str, Any], expected_run_id: str
 ) -> dict[str, Any] | None:
-    """Find a run client-side because GMS 1.7 does not filter this field reliably."""
-    for value in raw.get("value", {}).get("values", []):
-        encoded = value.get("aspect", {}).get("value")
-        if not encoded:
-            continue
-        event = json.loads(encoded)
-        if event.get("runId") != expected_run_id:
-            continue
+    """Find a run client-side because GMS 1.7 does not filter this field reliably.
+
+    A re-run validation of the same run has the same run id; the latest event wins.
+    """
+    events = [json.loads(value["aspect"]["value"]) for value in raw.get("value", {}).get("values", [])
+              if value.get("aspect", {}).get("value")]
+    events = [event for event in events if event.get("runId") == expected_run_id]
+    for event in sorted(events, key=lambda item: item.get("timestampMillis") or 0, reverse=True)[:1]:
         result = event.get("result") or {}
         return {
             "assertion_urn": event.get("assertionUrn"),
@@ -247,13 +247,15 @@ class DataHubAdapter:
         return normalized, raw
 
     def get_run(self, outcome: ValidationOutcome) -> tuple[dict[str, Any], dict[str, Any]]:
+        normalized = None
         for _ in range(40):
             raw = self.get_run_history_raw(outcome)
             normalized = _normalized_run_from_raw(raw, outcome.run_id)
-            if normalized is not None:
+            # wait until the event just written is indexed, not an older run of the same id
+            if normalized is not None and normalized["timestamp_millis"] == outcome.timestamp_millis:
                 break
             time.sleep(0.25)
-        else:
+        if normalized is None:
             raise RuntimeError(f"assertionRunEvent missing: {outcome.run_id}")
         return normalized, raw
 

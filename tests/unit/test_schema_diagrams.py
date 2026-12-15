@@ -54,6 +54,9 @@ VIZ = ROOT / "infra/docker/schema-viz"
 COMPARISON = json.loads((ROOT / "docs/evidence/edai1/spark/rehearsal-5gb-ab-20261110225456/comparison.json")
                         .read_text(encoding="utf-8"))
 COMPARISON["source_manifest_sha256"] = "5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b"
+# Gold no longer has dim_merchant (removed on 2026-12-16).
+for _stage in COMPARISON["stages"]:
+    _stage["tables"] = [table for table in _stage["tables"] if table["table"] != "dim_merchant"]
 CAMPAIGNS, RULES = load_rule_evidence(EVIDENCE, CANONICAL_BENCHMARK, CANONICAL_DATASET)
 DOCUMENT = yaml.safe_load((ROOT / RELATIONSHIPS).read_text(encoding="utf-8"))
 PARTITIONS = {("silver", "transactions"): ["event_date"], ("gold", "fact_transactions"): ["event_date"],
@@ -175,9 +178,9 @@ def dbml_structure(text: str) -> dict:
 
 
 class InventoryTest(unittest.TestCase):
-    def test_the_5gb_inventory_is_10_source_9_9_12_4(self):
+    def test_the_inventory_is_10_source_9_9_11_4(self):
         counts = zone_inventory(CANONICAL_DATASET).counts()
-        self.assertEqual({"source_physical": 10, "source_logical": 9, "bronze": 9, "silver": 9, "gold": 12,
+        self.assertEqual({"source_physical": 10, "source_logical": 9, "bronze": 9, "silver": 9, "gold": 11,
                           "features": 4}, counts)
 
     def test_the_comparison_saw_exactly_the_expected_delta_tables(self):
@@ -204,16 +207,17 @@ class RelationshipContractTest(unittest.TestCase):
                 declared = DOCUMENT["keys"][zone][table]
                 self.assertTrue(keys == declared or keys in alternate.get((zone, table), []))
 
-    def test_every_validated_edge_names_a_rule_that_passed_in_both_profiles(self):
+    def test_every_validated_edge_names_a_rule_that_passed(self):
         validated = [item for item in load_relationships(DOCUMENT) if item.enforcement == "validated"]
-        self.assertEqual(32, len(validated))  # 12 Silver, 16 Gold, 4 features
+        self.assertEqual(31, len(validated))  # 12 Silver, 15 Gold, 4 features
         for item in validated:
             with self.subTest(item.rule):
                 self.assertTrue(RULES.passed_everywhere(item.rule))
 
-    def test_scd2_is_many_versions_to_one_merchant(self):
-        edge = next(item for item in load_relationships(DOCUMENT) if item.table == "dim_merchant_scd2")
-        self.assertEqual(("dim_merchant", "merchant_id"), (edge.target_table, edge.target_column))
+    def test_merchant_references_use_the_scd2_business_key(self):
+        edge = next(item for item in load_relationships(DOCUMENT)
+                    if (item.table, item.column) == ("fact_transactions", "merchant_id"))
+        self.assertEqual(("dim_merchant_scd2", "merchant_id"), (edge.target_table, edge.target_column))
         self.assertEqual("many-to-one", edge_semantics(edge, DOCUMENT).cardinality)
         self.assertEqual([["merchant_id", "valid_from_ts"]],
                          [item["columns"] for item in DOCUMENT["unique"]["gold"]["dim_merchant_scd2"]])
@@ -284,10 +288,8 @@ class SnapshotIdentityTest(unittest.TestCase):
         with self.assertRaisesRegex(SchemaRenderError, "dim_merchant_scd2"):
             render(observed)
 
-    def test_both_profiles_render(self):
-        for profile in ("baseline", "optimized"):
-            with self.subTest(profile):
-                self.assertIn("gold.dbml", render(snapshot(profile)))
+    def test_the_optimized_profile_renders(self):
+        self.assertIn("gold.dbml", render(snapshot("optimized")))
 
 
 class DbmlTest(unittest.TestCase):
@@ -301,13 +303,13 @@ class DbmlTest(unittest.TestCase):
         self.assertEqual(12, len(structure["refs"]))
         self.assertEqual(3, len(structure["groups"]))
 
-    def test_gold_dbml_has_12_core_and_4_feature_tables(self):
+    def test_gold_dbml_has_11_core_and_4_feature_tables(self):
         structure = dbml_structure(self.files["gold.dbml"])
         names = set(structure["tables"])
-        self.assertEqual(16, len(names))
+        self.assertEqual(15, len(names))
         self.assertEqual(4, len({name for name in names if re.match(r"gold_zone\.feat_\w+_behavior$", name)}))
         self.assertIn("gold_zone.dim_merchant_scd2", names)
-        self.assertEqual(21, len(structure["refs"]))
+        self.assertEqual(20, len(structure["refs"]))
 
     def test_refs_point_from_fact_to_dimension_on_the_parent_key(self):
         refs = dbml_structure(self.files["gold.dbml"])["refs"]
@@ -320,8 +322,8 @@ class DbmlTest(unittest.TestCase):
 
     def test_scd2_and_feature_timestamps_are_annotated(self):
         gold = self.files["gold.dbml"]
-        self.assertIn("Ref fk_dim_merchant_scd2_merchant_id: gold_zone.dim_merchant_scd2.merchant_id > "
-                      "gold_zone.dim_merchant.merchant_id", gold)
+        self.assertIn("Ref fk_fact_transactions_merchant_id: gold_zone.fact_transactions.merchant_id > "
+                      "gold_zone.dim_merchant_scd2.merchant_id", gold)
         self.assertIn("(merchant_id, valid_from_ts) [unique", gold)
         self.assertIn("dim_merchant_scd2.transactions_resolve_to_one_version", gold)
         self.assertRegex(gold, r"  event_timestamp timestamp \[note: 'Event time")
@@ -370,7 +372,7 @@ class TrinoSqlTest(unittest.TestCase):
         for item in items:
             self.assertRegex(item, r"^(CREATE SCHEMA IF NOT EXISTS|CALL delta\.system\.register_table\("
                                    r"|CREATE TABLE IF NOT EXISTS hive\.source_zone\.)")
-        self.assertEqual(34, sum(item.startswith("CALL") for item in items))
+        self.assertEqual(33, sum(item.startswith("CALL") for item in items))
         self.assertEqual(10, sum(item.startswith("CREATE TABLE") for item in items))
 
     def test_every_registered_location_is_a_campaign_table(self):
@@ -462,7 +464,7 @@ class ExporterTest(unittest.TestCase):
                                dataclasses.replace(self.campaign, source_manifest_sha256=manifest_sha))
         self.assertEqual("optimized", document["provenance"]["spark_profile"])
         self.assertEqual(10, len(document["source"]["tables"]))
-        self.assertEqual({"bronze": 9, "silver": 9, "gold": 12, "features": 4},
+        self.assertEqual({"bronze": 9, "silver": 9, "gold": 11, "features": 4},
                          {zone: len(value["tables"]) for zone, value in document["zones"].items()})
         document["provenance"]["source_manifest_sha256"] = COMPARISON["source_manifest_sha256"]
         self.assertEqual([], exporter.comparison_problems(document, COMPARISON))

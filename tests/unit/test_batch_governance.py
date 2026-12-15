@@ -1,7 +1,7 @@
 """EDAI-1 Data Governance: verified campaign evidence -> DataHub lineage and assertions.
 
-Every test reads the committed evidence of the canonical 5GB campaign
-(``ab-20261110225456``) or a tampered copy of it. DataHub is replaced by in-memory
+Every test reads the committed evidence of the canonical 100 GB campaign
+(``ab-20261213065156``) or a tampered copy of it. DataHub is replaced by in-memory
 adapters; nothing here contacts a live service, so a PASS here is an offline
 result, never runtime evidence of publication.
 """
@@ -30,11 +30,11 @@ from data_platform.contracts.schema_inventory import zone_inventory
 
 
 ROOT = Path(__file__).resolve().parents[2]
-EVIDENCE = ROOT / "docs/evidence/edai1/spark/rehearsal-5gb-ab-20261110225456"
+EVIDENCE = ROOT / "docs/evidence/edai1/spark/canonical-100gb-ab-20261213065156"
 REPORTS = EVIDENCE / "validation_reports"
-BENCHMARK = "ab-20261110225456"
-DATASET = "rehearsal-5gb-v1"
-SOURCE_SHA = "ac2dfb0eac16e173261b3c3f65e83a03d388528538daefd9ec669bef7123eb80"
+BENCHMARK = "ab-20261213065156"
+DATASET = "canonical-100gb-v2"
+SOURCE_SHA = "5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b"
 
 
 def campaign(profile: str = "optimized", directory: Path | None = None):
@@ -79,8 +79,8 @@ def test_both_profiles_verify_with_four_successful_stages(profile):
     assert {stage.dag_id for stage in value.stages.values()} == {
         "dp1_source_to_bronze", "dp2_bronze_to_curated", "dp3_historical_features"}
     assert all(stage.validation_status == "PASS" for stage in value.stages.values())
-    assert value.git_sha == "aae22b08eee20fa055c4aefc8d23c14cc3ae5f8c"
-    assert value.data_bucket == "ewallet-data-ai-platform-hg26-rehearsal-5gb-data"
+    assert value.git_sha == "49d3117143efbd6830bdb4b1061657dc53c4667d"
+    assert value.data_bucket == "ewallet-data-ai-platform-hg26-data"
 
 
 def test_an_edited_handoff_breaks_the_checksum_chain(tmp_path):
@@ -115,22 +115,22 @@ def test_the_wrong_identity_is_refused(override, message):
 
 def test_every_executed_rule_maps_to_the_dataset_it_checks():
     outcomes = campaign_outcomes(campaign(), REPORTS)
-    assert len(outcomes) == 263  # 260 rules; dp3_features.created_shared_by_run covers four tables
+    assert len(outcomes) == 262  # 259 rules; dp3_features.created_shared_by_run covers four tables
     assert {item.status for item in outcomes} == {"PASS"}
-    assert len({item.dataset_urn for item in outcomes}) == 34
+    assert len({item.dataset_urn for item in outcomes}) == 33
     per_pipeline = {}
     for item in outcomes:
         per_pipeline[item.pipeline] = per_pipeline.get(item.pipeline, 0) + 1
-    assert per_pipeline == {"dp1_source_to_bronze": 54, "dp2_bronze_to_curated": 153, "dp3_historical_features": 56}
-    assert len({item.assertion_urn for item in outcomes}) == 263
+    assert per_pipeline == {"dp1_source_to_bronze": 54, "dp2_bronze_to_curated": 152, "dp3_historical_features": 56}
+    assert len({item.assertion_urn for item in outcomes}) == 262
 
 
-def test_the_gold_validation_covers_the_scd2_dimension_with_14_rules():
+def test_the_gold_validation_covers_the_scd2_dimension_with_17_rules():
     gold = outcomes_by_stage(campaign(), REPORTS, stages=["gold"])["gold"]
     scd2 = [item for item in gold if item.dataset_uri.endswith("/gold/dim_merchant_scd2")]
-    assert len(scd2) == 14
+    assert len(scd2) == 17  # 13 on all versions, 3 on the current versions, 1 count equality
     assert {item.status for item in scd2} == {"PASS"}
-    assert all(item.source_batch_id == "v1-20261110225456-optimized-gold-r261110225458" for item in scd2)
+    assert all(item.source_batch_id == "v2-20261213065156-optimized-gold-r261213065158" for item in scd2)
     contiguous = next(item for item in scd2 if item.rule_name.endswith("contiguous_non_overlapping_intervals"))
     assert "data_platform/contracts/gold_dim_merchant_scd2.yml" in contiguous.description
 
@@ -141,7 +141,7 @@ def test_gold_scope_merchant_history_rules_target_the_silver_run():
     assert len(history) == 7
     assert all("-silver-" in item.dataset_uri and item.dataset_uri.endswith("/silver/merchant_history")
                for item in history)
-    assert all(item.source_run_id.endswith("gold-r261110225458") for item in history)
+    assert all(item.source_run_id.endswith("gold-r261213065158") for item in history)
 
 
 def test_cross_table_and_population_rules_are_explicit():
@@ -236,11 +236,11 @@ def test_the_artifact_is_byte_stable_and_dry_runs_through_the_existing_publisher
     assert campaign_validation.main([*arguments, "--output", str(first)]) == 0
     assert campaign_validation.main([*arguments, "--output", str(second)]) == 0
     assert first.read_bytes() == second.read_bytes()
-    assert len(ValidationArtifact.read(first).outcomes) == 93
+    assert len(ValidationArtifact.read(first).outcomes) == 92
     dry = tmp_path / "dry.json"
     assert result_bound_publisher.main(["--validation-artifact", str(first), "--output", str(dry), "--dry-run"]) == 0
     payload = json.loads(dry.read_text(encoding="utf-8"))
-    assert len(payload["runs"]) == 93 and payload["not_published"] == []
+    assert len(payload["runs"]) == 92 and payload["not_published"] == []
     assert {run["result_type"] for run in payload["runs"]} == {"SUCCESS"}
 
 
@@ -263,7 +263,7 @@ def _key(urn: str) -> str:
 
 
 def test_plan_counts(plan):
-    assert (plan["dataset_count"], plan["flow_count"], plan["job_count"], plan["lineage_count"]) == (44, 3, 8, 34)
+    assert (plan["dataset_count"], plan["flow_count"], plan["job_count"], plan["lineage_count"]) == (43, 3, 8, 33)
     assert plan["schema_source"].startswith("none")
 
 
@@ -273,10 +273,9 @@ def test_dataset_edges_follow_the_builders(plan):
     assert edges["bronze.merchant_history"] == ["source.merchant_history"]
     assert edges["silver.merchant_history"] == ["bronze.merchant_history"]
     assert edges["gold.dim_merchant_scd2"] == ["silver.merchant_history"]
-    assert edges["gold.dim_merchant"] == ["silver.merchants"]
     assert edges["gold.dim_date"] == ["silver.balance_snapshots", "silver.login_events", "silver.transactions"]
     assert edges["gold.obt_transaction_enriched"] == ["gold.dim_account", "gold.dim_date", "gold.dim_device",
-                                                       "gold.dim_merchant", "gold.dim_user", "gold.fact_transactions"]
+                                                       "gold.dim_merchant_scd2", "gold.dim_user", "gold.fact_transactions"]
     assert edges["features.feat_device_behavior"] == ["silver.devices", "silver.transactions"]
     # No Gold or feature builder reads Silver fraud labels.
     curated = {key: value for key, value in edges.items() if key.startswith(("gold.", "features."))}
@@ -298,7 +297,7 @@ def test_jobs_are_the_airflow_tasks_that_ran_with_exact_inputs(plan):
     assert gold_check["outputs"] == [] and "silver.merchant_history" in map(_key, gold_check["inputs"])
     assert gold_check["job_custom_properties"]["validation_status"] == "PASS"
     assert jobs[("dp1_source_to_bronze", "bronze.submit_transformation")]["job_custom_properties"][
-        "dataproc_batch_id"] == "ab-20261110225456-optimized-bronze-r261110225456"
+        "dataproc_batch_id"] == "ab-20261213065156-optimized-bronze-r261213065156"
 
 
 def test_every_entity_carries_the_campaign_identity(plan):
@@ -314,8 +313,8 @@ def test_publication_is_idempotent_and_fails_closed(plan):
     adapter = MemoryAdapter()
     first = verified_cloud_publisher.publish_with_readback(plan, adapter)
     second = verified_cloud_publisher.publish_with_readback(plan, adapter)
-    assert first["published"] == second["published"] == 97
-    assert len(adapter.values) == 97
+    assert first["published"] == second["published"] == 95
+    assert len(adapter.values) == 95
 
     class Drifting(MemoryAdapter):
         def get(self, urn, aspect):
@@ -355,7 +354,7 @@ def test_observed_schemas_become_schema_metadata():
                   for zone in ("bronze", "silver", "gold", "features")},
     }
     records = verified_cloud_publisher.records(build_plan(value, observed=observed))
-    assert sum(aspect == "schemaMetadata" for _, aspect, _ in records) == 44
+    assert sum(aspect == "schemaMetadata" for _, aspect, _ in records) == 43
 
 
 def test_dry_run_is_the_default_and_never_constructs_the_adapter(tmp_path, monkeypatch):
@@ -369,7 +368,7 @@ def test_dry_run_is_the_default_and_never_constructs_the_adapter(tmp_path, monke
                                "--spark-profile", "optimized", "--dataset-version", DATASET,
                                "--output", str(output)]) == 0
     payload = json.loads(output.read_text(encoding="utf-8"))
-    assert payload["mode"] == "DRY_RUN" and payload["record_count"] == 97
+    assert payload["mode"] == "DRY_RUN" and payload["record_count"] == 95
     with pytest.raises(SystemExit):
         batch_lineage.main(["--manifest-dir", str(EVIDENCE / "manifests" / "optimized"),
                             "--reports-dir", str(REPORTS), "--benchmark-id", BENCHMARK,

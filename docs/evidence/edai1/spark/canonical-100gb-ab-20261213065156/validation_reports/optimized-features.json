@@ -2,7 +2,7 @@
   "dataset_version": "canonical-100gb-v2",
   "failed_rules": [],
   "feature_gold_root": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold",
-  "generated_at": "2026-12-13T17:39:43.618443+00:00",
+  "generated_at": "2026-12-15T19:32:26.563183+00:00",
   "gold_root": "gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold",
   "passed_rules": 53,
   "results": [
@@ -196,7 +196,7 @@
       "actual_value": "0",
       "expected": "0 orphan keys",
       "passed": true,
-      "rule_name": "feat_merchant_behavior.merchant_id_exists_in_dim_merchant"
+      "rule_name": "feat_merchant_behavior.merchant_id_exists_in_dim_merchant_scd2"
     },
     {
       "actual_value": "event_timestamp:timestamp,created:timestamp",

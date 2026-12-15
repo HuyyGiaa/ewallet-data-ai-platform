@@ -63,6 +63,10 @@ unique:
   gold:
     dim_merchant_scd2:
       - {columns: [merchant_id, valid_from_ts], rule: "dim_merchant_scd2.unique_key(merchant_id,valid_from_ts)"}
+# Business key of an SCD2 dimension: a reference to it resolves to the current version.
+business_keys:
+  gold:
+    dim_merchant_scd2: [merchant_id]
 relationships:
   silver:
     - {table: accounts, column: user_id, references: users.user_id, nullable: false, enforcement: validated, rule: accounts.user_id_exists_in_users}

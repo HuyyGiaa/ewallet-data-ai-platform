@@ -9,19 +9,22 @@ This is the data-governance report for the EDAI-1 batch pipelines. It covers the
 | Spark profile | `optimized` |
 | Pipeline Git SHA | `49d3117143efbd6830bdb4b1061657dc53c4667d` |
 | Source manifest SHA-256 | `5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b` |
-| Campaign manifest SHA-256 | `1df6b748ed3d59a55441b859fc2549357e0ee8279fb2f6032d6829a9f462828f` |
+| Campaign manifest SHA-256 | `944f5858a9e6877bc23ff344d89448642e68ec1bce78384026df68354dec35a1` |
+| Gold rewrite and re-validation Git SHA | `f7a81920a1c3140bf67000017d7d4b2e26333884` |
 
 The campaign itself, which ran as three Airflow DAGs submitting Spark batches, is described in [Batch Processing and Orchestration](../BATCH_PROCESSING_AND_ORCHESTRATION.md). All figures below come from the campaign's committed evidence and from the DataHub publication outputs in [`docs/evidence/edai1/datahub/canonical-100gb/`](../../evidence/edai1/datahub/canonical-100gb/MANIFEST.md).
+
+**Gold change on 2026-12-16.** `gold_zone.dim_merchant` was removed from the optimized Gold run and the Gold money columns were rewritten as `decimal` ([Schema Design](../schema/SCHEMA_DESIGN.md), §2.1). The core-gold and features validations ran again on the rewritten tables (batches `v2-…-optimized-gold-r261213065158` and `v3-…-optimized-feat-r261213065159`), and the campaign documents point at these reports. The metadata and the assertions were published again from them; the outputs are in [`datahub/gold-erd-20261216/raw/`](../../evidence/edai1/datahub/gold-erd-20261216/raw/04_lineage_publish.json). The `dim_merchant` dataset and the 11 assertions of rules that no longer exist were soft-deleted in DataHub ([`08_soft_deleted_urns.txt`](../../evidence/edai1/datahub/gold-erd-20261216/raw/08_soft_deleted_urns.txt)).
 
 ## Summary
 
 | Area | Result |
 |---|---|
-| Metadata | 44 datasets (10 Source, 9 Bronze, 9 Silver, 12 Gold, 4 historical feature tables), each with its observed physical schema (323 fields) |
+| Metadata | 43 datasets (10 Source, 9 Bronze, 9 Silver, 11 Gold, 4 historical feature tables), each with its observed physical schema (320 fields) |
 | Pipelines | 3 DataFlows (one per Airflow DAG) and 8 DataJobs (the transformation and validation task of each stage) |
-| Lineage | 34 `upstreamLineage` aspects, one per non-Source dataset, holding 45 upstream links taken from the Spark builder code |
-| Publication | 141 metadata records published and read back, 0 mismatches |
-| Data quality | 263 assertion outcomes from 260 executed Spark rules, 263 PASS; 263 definitions and 263 run events published, 0 skipped, 263 readback-verified |
+| Lineage | 33 `upstreamLineage` aspects, one per non-Source dataset, holding 44 upstream links taken from the Spark builder code |
+| Publication | 138 metadata records published and read back, 0 mismatches |
+| Data quality | 262 assertion outcomes from 259 executed Spark rules, 262 PASS; 262 definitions and 262 run events published, 0 skipped, 262 readback-verified |
 | Evidence | 19 screenshots of DataHub for checkpoints DG01–DG08, plus 6 publication outputs, with SHA-256 checksums |
 
 | Row | Requirement | Evidence | Status |
@@ -102,7 +105,7 @@ Because the URN contains the run id, two runs or two dataset sizes can never sha
 | Source | 10 | `…/source/canonical-100gb-v2/<physical table>` (Parquet) | `source_zone.<table>` |
 | Bronze | 9 | `…/lakehouse/runs/…-optimized-bronze-r261213065156/bronze/<table>` (Delta) | `bronze_zone.<table>` |
 | Silver | 9 | `…/lakehouse/runs/…-optimized-silver-r261213065157/silver/<table>` | `silver_zone.<table>` |
-| Gold | 12 | `…/lakehouse/runs/…-optimized-gold-r261213065158/gold/<table>` | `gold_zone.<table>` |
+| Gold | 11 | `…/lakehouse/runs/…-optimized-gold-r261213065158/gold/<table>` | `gold_zone.<table>` |
 | Historical features | 4 | `…/lakehouse/runs/…-optimized-feat-r261213065159/gold/feat_*_behavior` | `gold_zone.feat_*_behavior` |
 
 The Source zone has 10 physical datasets for 9 logical tables. Transactions arrive as two schema versions, `transactions_v1` and `transactions_v2`. The expected tables of every zone come from [`schema_inventory.py`](../../../data_platform/contracts/schema_inventory.py). If a zone is missing a table, the plan fails instead of publishing a partial zone.
@@ -114,11 +117,11 @@ Each dataset carries a `datasetProperties` aspect with:
 - custom properties for zone, table, GCS URI, producer DAG and task, DagRun and run id;
 - the campaign identity (benchmark, profile, dataset version, Git SHA, source and campaign manifest SHA-256).
 
-It also carries a `schemaMetadata` aspect with its physical columns. These come from [`observed_schemas.json`](../../../data_platform/schema/generated/observed_schemas.json), which was exported from the Delta transaction logs and Parquet footers of this same campaign profile. Across the 44 datasets that is 323 fields. The 7 tables partitioned by date are marked `isPartitioningKey`.
+It also carries a `schemaMetadata` aspect with its physical columns. These come from [`observed_schemas.json`](../../../data_platform/schema/generated/observed_schemas.json), which was exported from the Delta transaction logs and Parquet footers of this same campaign profile. Across the 43 datasets that is 320 fields. The 7 tables partitioned by date are marked `isPartitioningKey`.
 
 The exporter records its provenance: benchmark, profile, dataset version and both manifest checksums. The lineage plan refuses any export whose provenance differs from the campaign being published, so a schema from another run cannot be attached by mistake.
 
-The 100 GB export took 38 s, because it reads only metadata and footers. Its 34 Delta tables have the same columns, types and nullability as the 5 GB export: the data grew, the schema did not change.
+The 100 GB export took 38 s, because it reads only metadata and footers. Its 34 Delta tables have the same columns, types and nullability as the 5 GB export: the data grew, the schema did not change. The export of 2026-12-16, after the Gold change, holds 33 Delta tables.
 
 ### 2.3 DataFlows and DataJobs
 
@@ -128,10 +131,10 @@ The 100 GB export took 38 s, because it reads only metadata and footers. Its 34 
 | | `bronze.semantic_validation` | 9 Bronze | none | batch `v1-…-optimized-bronze-r261213065156` |
 | `dp2_bronze_to_curated` | `silver.submit_transformation` | 9 Bronze | 9 Silver | DagRun `…-optimized-dp2`, batch `…-silver-r261213065157` |
 | | `silver.semantic_validation` | 9 Silver | none | batch `v1-…-optimized-silver-r261213065157` |
-| | `gold.submit_transformation` | 8 Silver | 12 Gold | batch `…-gold-r261213065158` |
-| | `gold.semantic_validation` | 12 Gold and `silver.merchant_history` | none | batch `v1-…-optimized-gold-r261213065158` |
+| | `gold.submit_transformation` | 8 Silver | 11 Gold | batch `…-gold-r261213065158` |
+| | `gold.semantic_validation` | 11 Gold and `silver.merchant_history` | none | batch `v2-…-optimized-gold-r261213065158` |
 | `dp3_historical_features` | `features.submit_transformation` | `silver.transactions`, `silver.devices` | 4 features | DagRun `…-optimized-dp3`, batch `…-feat-r261213065159` |
-| | `features.semantic_validation` | 4 features | none | batch `v1-…-optimized-feat-r261213065159` |
+| | `features.semantic_validation` | 4 features | none | batch `v3-…-optimized-feat-r261213065159` |
 
 URNs are `urn:li:dataFlow:(airflow,<dag_id>,ewallet-gcp)` and `urn:li:dataJob:(<flow urn>,<task_id>)`.
 
@@ -148,13 +151,13 @@ A transformation job's inputs are the union of its outputs' upstreams. A validat
 
 | Aspect | Records |
 |---|---:|
-| `datasetProperties` | 44 |
-| `schemaMetadata` | 44 |
+| `datasetProperties` | 43 |
+| `schemaMetadata` | 43 |
 | `dataFlowInfo` | 3 |
 | `dataJobInfo` | 8 |
 | `dataJobInputOutput` | 8 |
-| `upstreamLineage` | 34 |
-| **Total** | **141** |
+| `upstreamLineage` | 33 |
+| **Total** | **138** |
 
 ## 3. Data lineage
 
@@ -164,7 +167,7 @@ A transformation job's inputs are the union of its outputs' upstreams. A validat
 flowchart LR
     S["Source<br/>10 datasets"] ---|"bronze.submit_transformation<br/>dp1"| B["Bronze<br/>9 tables"]
     B ---|"silver.submit_transformation<br/>dp2"| SV["Silver<br/>9 tables"]
-    SV ---|"gold.submit_transformation<br/>dp2"| G["Gold<br/>12 tables"]
+    SV ---|"gold.submit_transformation<br/>dp2"| G["Gold<br/>11 tables"]
     SV ---|"features.submit_transformation<br/>dp3"| F["Historical features<br/>4 tables"]
 ```
 
@@ -178,18 +181,18 @@ Each edge is read from the builder function that produces the table. The depende
 
 **DP2, Bronze to Silver (9 aspects, 9 links).** Silver is also table-preserving: [`silver_pipeline.py`](../../../data_platform/processing/spark/silver/silver_pipeline.py) runs one cleaner per table.
 
-**DP2, Silver to Gold (12 aspects, 21 links).** `gold.submit_transformation` reads 8 Silver tables; it does not read `fraud_labels`. The relationships worth noting:
+**DP2, Silver to Gold (11 aspects, 20 links).** `gold.submit_transformation` reads 8 Silver tables; it does not read `fraud_labels`. The relationships worth noting:
 - **SCD2 dimension.** `dim_merchant_scd2` is built only from `silver.merchant_history` (`build_dim_merchant_scd2(merchant_history_df)`), not from the current-state `merchants` table.
 - **Date dimension.** `dim_date` is built from the three event tables: `transactions`, `login_events` and `balance_snapshots`.
-- **Other dimensions and facts.** Each of these is built from its own Silver table: `dim_user`, `dim_account`, `dim_merchant`, `dim_device`, `fact_transactions`, `fact_login_events` and `fact_balance_snapshot`.
-- **Derived tables.** `obt_transaction_enriched` joins `fact_transactions` with five dimensions. `feat_user_90d` and `opt_merchant_performance` aggregate `fact_transactions` with `dim_user` or `dim_merchant`.
+- **Other dimensions and facts.** Each of these is built from its own Silver table: `dim_user`, `dim_account`, `dim_device`, `fact_transactions`, `fact_login_events` and `fact_balance_snapshot`.
+- **Derived tables.** `obt_transaction_enriched` joins `fact_transactions` with five dimensions. `feat_user_90d` and `opt_merchant_performance` aggregate `fact_transactions` with `dim_user` or `dim_merchant_scd2`.
 
 **DP3, Silver to historical features (4 aspects, 5 links).**
 - The point-in-time feature tables read Silver directly, never Gold.
 - `feat_device_behavior` reads `silver.transactions` and `silver.devices`.
 - The other three feature tables read `silver.transactions` only.
 
-In total there are 34 lineage aspects, one per non-Source dataset, holding 45 upstream links.
+In total there are 33 lineage aspects, one per non-Source dataset, holding 44 upstream links.
 
 ### 3.2 What the lineage proves
 
@@ -232,9 +235,9 @@ Each run event carries its provenance in `nativeResults`:
 
 The assertion URN is `urn:li:assertion:edai1.ab-20261213065156.optimized.<scope>.<rule>`. The run id is `<dag_id>:<validated run id>:<rule>`.
 
-### 4.2 Why 260 rules give 263 outcomes
+### 4.2 Why 259 rules give 262 outcomes
 
-The validators executed 260 rules: 54 Bronze, 60 Silver, 93 Gold and 53 features. One of the feature rules, `dp3_features.created_shared_by_run`, checks a property shared by all four DP3 tables: one materialization time per run. It is therefore attached to each of the four tables, so 53 rules give 56 outcomes, and 260 rules give 263 outcomes. The other 259 rules map one to one.
+The validators executed 259 rules: 54 Bronze, 60 Silver, 92 Gold and 53 features. One of the feature rules, `dp3_features.created_shared_by_run`, checks a property shared by all four DP3 tables: one materialization time per run. It is therefore attached to each of the four tables, so 53 rules give 56 outcomes, and 259 rules give 262 outcomes. The other 258 rules map one to one.
 
 ### 4.3 Outcomes per dataset
 
@@ -242,9 +245,9 @@ The validators executed 260 rules: 54 Bronze, 60 Silver, 93 Gold and 53 features
 |---|---|---:|---:|---|---|
 | DP1 | bronze | 54 | 54 | 9 Bronze | 54 PASS |
 | DP2 | silver | 60 | 60 | 9 Silver | 60 PASS |
-| DP2 | core-gold | 93 | 93 | 12 Gold (86), Silver `merchant_history` (7) | 93 PASS |
+| DP2 | core-gold | 92 | 92 | 11 Gold (85), Silver `merchant_history` (7) | 92 PASS |
 | DP3 | features | 53 | 56 | 4 feature tables (14 each) | 56 PASS |
-| **Total** | | **260** | **263** | **34 datasets** | **263 PASS** |
+| **Total** | | **259** | **262** | **33 datasets** | **262 PASS** |
 
 ## 5. Execution provenance
 
@@ -255,7 +258,7 @@ Every published entity can be traced back to the campaign at these levels:
 | Campaign | `benchmark_id`, `spark_profile`, `dataset_version` | `ab-20261213065156`, `optimized`, `canonical-100gb-v2` |
 | Code | `git_sha` | `49d3117143efbd6830bdb4b1061657dc53c4667d` |
 | Input data | `source_manifest_sha256` | `5bf0b66c…2971b`, the Source manifest of `canonical-100gb-v2` |
-| Campaign record | `campaign_manifest_sha256` | `1df6b748…462828f` |
+| Campaign record | `campaign_manifest_sha256` | `944f5858…ed637` |
 | Orchestration | `dag_run_id` | `ab-20261213065156-optimized-dp1`, `-dp2`, `-dp3` |
 | Execution | `run_id`, `dataproc_batch_id`, `spark_application_id` | per stage, for example `ab-20261213065156-optimized-gold-r261213065158` / `app-20261213144931207-0709` |
 | Validation | `source_batch_id`, `source_artifact`, `source_artifact_sha256` | per assertion run, for example batch `v1-20261213065156-optimized-bronze-r261213065156` and report `…/evidence/validation-bronze-a1.json` |
@@ -287,7 +290,7 @@ The 100 GB publication needed no code change. The same modules that published th
 - **Opt-in writes.** Both CLIs default to a dry run that writes the exact records to a file. Publishing needs `--publish --gms-url …`. A token, when used, comes from `DATAHUB_GMS_TOKEN`.
 - **Idempotent.** URNs, run ids and event times are derived from the campaign. Publishing again rewrites the same values instead of adding new entities or run events.
 - **Verified writes.** Every aspect, definition and run event is read back and compared field by field before it counts as published.
-- **One profile per DataFlow.** DataFlow and DataJob URNs are per DAG and task, so only one profile is published to avoid overwriting their inputs and outputs. We publish `optimized`. For this campaign both profiles executed the same 260 rules, all PASS, with identical observed values rule by rule (§7.3).
+- **One profile per DataFlow.** DataFlow and DataJob URNs are per DAG and task, so only one profile is published to avoid overwriting their inputs and outputs. We publish `optimized`. Before the Gold change both profiles executed the same 260 rules, all PASS, with identical observed values rule by rule (§7.3).
 
 **Tests.** These tests run offline against in-memory adapters:
 - [`test_batch_governance.py`](../../../tests/unit/test_batch_governance.py) covers the plan counts, the builder edges, tampered or foreign campaign documents, foreign schema snapshots and the rule mapping.
@@ -301,13 +304,13 @@ Before the 100 GB publication, the 49 governance tests and the 51 schema tests p
 
 | Measure | Expected | Published | Readback |
 |---|---:|---:|---|
-| Datasets | 44 | 44 | MATCH |
+| Datasets | 43 | 43 | MATCH |
 | DataFlows | 3 | 3 | MATCH |
 | DataJobs | 8 | 8 | MATCH |
-| Lineage aspects (45 upstream links) | 34 | 34 | MATCH |
-| Metadata records | 141 | 141 | 141 MATCH, 0 mismatches |
+| Lineage aspects (44 upstream links) | 33 | 33 | MATCH |
+| Metadata records | 138 | 138 | 138 MATCH, 0 mismatches |
 
-Source: [`04_lineage_publish.json`](../../evidence/edai1/datahub/canonical-100gb/raw/04_lineage_publish.json), mode `PUBLISH_WITH_READBACK`. The dry run [`03_lineage_dry_run.json`](../../evidence/edai1/datahub/canonical-100gb/raw/03_lineage_dry_run.json) holds the 141 records with `schema_source` `observed`. Its `upstreamLineage` record for `dim_merchant_scd2` names only the Silver `merchant_history` of run `…-optimized-silver-r261213065157`.
+Source: [`04_lineage_publish.json`](../../evidence/edai1/datahub/gold-erd-20261216/raw/04_lineage_publish.json), mode `PUBLISH_WITH_READBACK`, 2026-12-16. The dry run [`03_lineage_dry_run.json`](../../evidence/edai1/datahub/gold-erd-20261216/raw/03_lineage_dry_run.json) holds the 138 records with `schema_source` `observed`. Its `upstreamLineage` record for `dim_merchant_scd2` names only the Silver `merchant_history` of run `…-optimized-silver-r261213065157`.
 
 ### 7.2 Data quality publication
 
@@ -315,25 +318,25 @@ Source: [`04_lineage_publish.json`](../../evidence/edai1/datahub/canonical-100gb
 |---|---|---:|---:|---:|---:|
 | DP1 | Bronze | 54 | 54 | 54 | 54 |
 | DP2 | Silver | 60 | 60 | 60 | 60 |
-| DP2 | Gold | 93 | 93 | 93 | 93 |
+| DP2 | Gold | 92 | 92 | 92 | 92 |
 | DP3 | Features | 56 | 56 | 56 | 56 |
-| **Total** | | **263** | **263** | **263** | **263** |
+| **Total** | | **262** | **262** | **262** | **262** |
 
-- **Publication counts.** The publisher reported 263 definitions, 263 run events (all `SUCCESS`), 0 skipped and 263 verification records with raw API readback.
-- **Publication time.** It ran from 2026-12-13 19:18:03Z to 19:31:12Z, about 13 minutes, almost all of it in readback waits. The run events themselves are dated at the validation time, between 13:22:56Z (Bronze) and 17:39:43Z (features) on 2026-12-13, which is what the DataHub UI shows as "last evaluated".
+- **Publication counts.** The publisher reported 262 definitions, 262 run events (all `SUCCESS`), 0 skipped and 262 verification records with raw API readback.
+- **Publication time.** It ran from 2026-12-15 19:42:16Z to 19:49:38Z, about 7 minutes, almost all of it in readback waits. The run events themselves are dated at the validation time: 13:22:56Z (Bronze) and 14:47:01Z (Silver) on 2026-12-13, 19:13:07Z (Gold) and 19:32:26Z (features) on 2026-12-15. This is what the DataHub UI shows as "last evaluated".
 - **Sources:**
-  - artifact: [`05_validation_artifact.json`](../../evidence/edai1/datahub/canonical-100gb/raw/05_validation_artifact.json);
-  - dry run: [`06_assertions_dry_run.json`](../../evidence/edai1/datahub/canonical-100gb/raw/06_assertions_dry_run.json);
-  - publication: [`07_assertions_publish.json`](../../evidence/edai1/datahub/canonical-100gb/raw/07_assertions_publish.json).
+  - artifact: [`05_validation_artifact.json`](../../evidence/edai1/datahub/gold-erd-20261216/raw/05_validation_artifact.json);
+  - dry run: [`06_assertions_dry_run.json`](../../evidence/edai1/datahub/gold-erd-20261216/raw/06_assertions_dry_run.json);
+  - publication: [`07_assertions_publish.json`](../../evidence/edai1/datahub/gold-erd-20261216/raw/07_assertions_publish.json).
 
-The publication size does not depend on the data volume. The 5 GB rehearsal and this 100 GB campaign produce the same 141 metadata records and 263 assertions, because both depend on the table inventory and the rule set, not on row counts. Only the observed values inside the run events change, for example `dim_user.non_empty` observes 46,512,500 rows.
+The publication size does not depend on the data volume. Before the Gold change, the 5 GB rehearsal and this 100 GB campaign produced the same 141 metadata records and 263 assertions, because both depend on the table inventory and the rule set, not on row counts. Only the observed values inside the run events change, for example `dim_user.non_empty` observes 46,512,500 rows.
 
 ### 7.3 Pipeline context
 
 | Measure | Result | Source |
 |---|---|---|
 | DagRuns | 6/6 success, 54/54 task instances on try 1 (both profiles) | [`airflow_dagruns.json`](../../evidence/edai1/spark/canonical-100gb-ab-20261213065156/airflow_dagruns.json) |
-| Validation rules | 260/260 PASS per profile | [`validation_reports/`](../../evidence/edai1/spark/canonical-100gb-ab-20261213065156/validation_reports/) |
+| Validation rules | 260/260 PASS per profile before the Gold change; 259/259 PASS for `optimized` after it | [`validation_reports/`](../../evidence/edai1/spark/canonical-100gb-ab-20261213065156/validation_reports/) |
 | Profile agreement | same 260 rule names in both profiles, identical `passed` and `actual_value` for every rule | the eight reports in [`validation_reports/`](../../evidence/edai1/spark/canonical-100gb-ab-20261213065156/validation_reports/) |
 
 A row-level semantic comparison of the two profiles was not run for 100 GB. The agreement above is at the level of the 260 validation rules, which include row counts, key and foreign-key checks, SCD2 intervals and point-in-time recomputation.
@@ -341,6 +344,8 @@ A row-level semantic comparison of the two profiles was not run for 100 GB. The 
 ## 8. Evidence DG01–DG08
 
 The owner captured all screenshots from the local DataHub UI on 2026-12-14 between 02:32 and 02:55 (+07:00), after both publications. They are byte copies of the originals, listed with their SHA-256 in the [evidence manifest](../../evidence/edai1/datahub/canonical-100gb/MANIFEST.md).
+
+The captures predate the Gold change of 2026-12-16. Four of them show values that changed and are PENDING recapture: Figure 9 (Gold lineage, now 11 tables without `dim_merchant`), Figure 14 (Quality tab of `dim_merchant_scd2`, now 17 assertions), Figure 15 and Figure 19 (last evaluated time of the re-run Gold and features validations).
 
 Every dataset was opened from its 100 GB URN. The page header of each dataset capture shows the run path `runs > ab-20261213065156-optimized-<stage>-r…`, and the Source nodes in DG01 show `canonical-100…`.
 

@@ -1,0 +1,12 @@
+urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_merchant,PROD)
+urn:li:assertion:edai1.ab-20261213065156.optimized.core-gold.dim_merchant_count_equals_opt_merchant_performance_count
+urn:li:assertion:edai1.ab-20261213065156.optimized.core-gold.dim_merchant_non_empty
+urn:li:assertion:edai1.ab-20261213065156.optimized.core-gold.dim_merchant_required_columns_not_null
+urn:li:assertion:edai1.ab-20261213065156.optimized.core-gold.dim_merchant_scd2_current_version_equals_dim_merchant
+urn:li:assertion:edai1.ab-20261213065156.optimized.core-gold.dim_merchant_scd2_merchant_id_exists_in_dim_merchant
+urn:li:assertion:edai1.ab-20261213065156.optimized.core-gold.dim_merchant_scd2_merchants_exist_in_dim_merchant
+urn:li:assertion:edai1.ab-20261213065156.optimized.core-gold.dim_merchant_unique_key_merchant_id
+urn:li:assertion:edai1.ab-20261213065156.optimized.core-gold.fact_transactions_merchant_id_exists_in_dim_merchant
+urn:li:assertion:edai1.ab-20261213065156.optimized.core-gold.opt_merchant_performance_merchant_id_exists_in_dim_merchant
+urn:li:assertion:edai1.ab-20261213065156.optimized.core-gold.silver_merchants_count_equals_dim_merchant_count
+urn:li:assertion:edai1.ab-20261213065156.optimized.features.feat_merchant_behavior_merchant_id_exists_in_dim_merchant

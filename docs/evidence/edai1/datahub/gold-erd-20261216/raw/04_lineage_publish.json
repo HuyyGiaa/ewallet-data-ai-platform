@@ -1,0 +1,704 @@
+{
+  "campaign": {
+    "benchmark_id": "ab-20261213065156",
+    "campaign_manifest_sha256": "944f5858a9e6877bc23ff344d89448642e68ec1bce78384026df68354dec35a1",
+    "dataset_version": "canonical-100gb-v2",
+    "git_sha": "49d3117143efbd6830bdb4b1061657dc53c4667d",
+    "source_manifest_sha256": "5bf0b66c112cc6ea134097c1b75adc8a43e1563b5efaedae3b09541133a2971b",
+    "spark_profile": "optimized"
+  },
+  "mode": "PUBLISH_WITH_READBACK",
+  "published": 138,
+  "verified": [
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/accounts,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/accounts,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/balance_snapshots,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/balance_snapshots,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/devices,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/devices,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/fraud_labels,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/fraud_labels,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/login_events,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/login_events,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/merchant_history,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/merchant_history,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/merchants,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/merchants,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/transactions,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/transactions,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/users,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/users,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_account_behavior,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_account_behavior,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_device_behavior,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_device_behavior,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_merchant_behavior,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_merchant_behavior,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_user_behavior,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_user_behavior,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_account,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_account,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_date,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_date,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_device,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_device,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_merchant_scd2,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_merchant_scd2,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_user,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_user,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/fact_balance_snapshot,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/fact_balance_snapshot,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/fact_login_events,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/fact_login_events,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/fact_transactions,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/fact_transactions,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/feat_user_90d,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/feat_user_90d,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/obt_transaction_enriched,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/obt_transaction_enriched,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/opt_merchant_performance,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/opt_merchant_performance,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/accounts,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/accounts,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/balance_snapshots,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/balance_snapshots,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/devices,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/devices,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/fraud_labels,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/fraud_labels,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/login_events,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/login_events,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/merchant_history,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/merchant_history,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/merchants,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/merchants,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/transactions,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/transactions,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/users,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/users,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/accounts,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/accounts,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/balance_snapshots,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/balance_snapshots,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/devices,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/devices,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/fraud_labels,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/fraud_labels,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/login_events,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/login_events,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/merchant_history,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/merchant_history,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/merchants,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/merchants,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/transactions_v1,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/transactions_v1,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/transactions_v2,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/transactions_v2,PROD)"
+    },
+    {
+      "aspect": "datasetProperties",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/users,PROD)"
+    },
+    {
+      "aspect": "schemaMetadata",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/source/canonical-100gb-v2/users,PROD)"
+    },
+    {
+      "aspect": "dataFlowInfo",
+      "readback": "MATCH",
+      "urn": "urn:li:dataFlow:(airflow,dp1_source_to_bronze,ewallet-gcp)"
+    },
+    {
+      "aspect": "dataJobInfo",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp1_source_to_bronze,ewallet-gcp),bronze.submit_transformation)"
+    },
+    {
+      "aspect": "dataJobInputOutput",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp1_source_to_bronze,ewallet-gcp),bronze.submit_transformation)"
+    },
+    {
+      "aspect": "dataJobInfo",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp1_source_to_bronze,ewallet-gcp),bronze.semantic_validation)"
+    },
+    {
+      "aspect": "dataJobInputOutput",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp1_source_to_bronze,ewallet-gcp),bronze.semantic_validation)"
+    },
+    {
+      "aspect": "dataFlowInfo",
+      "readback": "MATCH",
+      "urn": "urn:li:dataFlow:(airflow,dp2_bronze_to_curated,ewallet-gcp)"
+    },
+    {
+      "aspect": "dataJobInfo",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp2_bronze_to_curated,ewallet-gcp),silver.submit_transformation)"
+    },
+    {
+      "aspect": "dataJobInputOutput",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp2_bronze_to_curated,ewallet-gcp),silver.submit_transformation)"
+    },
+    {
+      "aspect": "dataJobInfo",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp2_bronze_to_curated,ewallet-gcp),silver.semantic_validation)"
+    },
+    {
+      "aspect": "dataJobInputOutput",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp2_bronze_to_curated,ewallet-gcp),silver.semantic_validation)"
+    },
+    {
+      "aspect": "dataJobInfo",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp2_bronze_to_curated,ewallet-gcp),gold.submit_transformation)"
+    },
+    {
+      "aspect": "dataJobInputOutput",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp2_bronze_to_curated,ewallet-gcp),gold.submit_transformation)"
+    },
+    {
+      "aspect": "dataJobInfo",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp2_bronze_to_curated,ewallet-gcp),gold.semantic_validation)"
+    },
+    {
+      "aspect": "dataJobInputOutput",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp2_bronze_to_curated,ewallet-gcp),gold.semantic_validation)"
+    },
+    {
+      "aspect": "dataFlowInfo",
+      "readback": "MATCH",
+      "urn": "urn:li:dataFlow:(airflow,dp3_historical_features,ewallet-gcp)"
+    },
+    {
+      "aspect": "dataJobInfo",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp3_historical_features,ewallet-gcp),features.submit_transformation)"
+    },
+    {
+      "aspect": "dataJobInputOutput",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp3_historical_features,ewallet-gcp),features.submit_transformation)"
+    },
+    {
+      "aspect": "dataJobInfo",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp3_historical_features,ewallet-gcp),features.semantic_validation)"
+    },
+    {
+      "aspect": "dataJobInputOutput",
+      "readback": "MATCH",
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,dp3_historical_features,ewallet-gcp),features.semantic_validation)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/accounts,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/balance_snapshots,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/devices,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/fraud_labels,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/login_events,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/merchant_history,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/merchants,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/transactions,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-bronze-r261213065156/bronze/users,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_account_behavior,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_device_behavior,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_merchant_behavior,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-feat-r261213065159/gold/feat_user_behavior,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_account,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_date,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_device,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_merchant_scd2,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/dim_user,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/fact_balance_snapshot,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/fact_login_events,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/fact_transactions,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/feat_user_90d,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/obt_transaction_enriched,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-gold-r261213065158/gold/opt_merchant_performance,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/accounts,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/balance_snapshots,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/devices,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/fraud_labels,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/login_events,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/merchant_history,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/merchants,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/transactions,PROD)"
+    },
+    {
+      "aspect": "upstreamLineage",
+      "readback": "MATCH",
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:gcs,gs://ewallet-data-ai-platform-hg26-data/lakehouse/runs/ab-20261213065156-optimized-silver-r261213065157/silver/users,PROD)"
+    }
+  ]
+}

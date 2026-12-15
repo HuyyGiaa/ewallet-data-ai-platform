@@ -1,10 +1,10 @@
 {
   "provenance": {
     "benchmark_id": "ab-20261213065156",
-    "campaign_manifest_sha256": "1df6b748ed3d59a55441b859fc2549357e0ee8279fb2f6032d6829a9f462828f",
+    "campaign_manifest_sha256": "944f5858a9e6877bc23ff344d89448642e68ec1bce78384026df68354dec35a1",
     "data_bucket": "ewallet-data-ai-platform-hg26-data",
     "dataset_version": "canonical-100gb-v2",
-    "exported_at": "2026-12-13T19:16:04.666497+00:00",
+    "exported_at": "2026-12-15T19:38:29.778454+00:00",
     "git_sha": "49d3117143efbd6830bdb4b1061657dc53c4667d",
     "method": "Delta _delta_log metaData and Parquet footer byte-range reads; no data file read",
     "run_ids": {
@@ -1130,28 +1130,6 @@
           "delta_version": 0,
           "partition_columns": []
         },
-        "dim_merchant": {
-          "columns": [
-            {
-              "name": "merchant_id",
-              "nullable": true,
-              "type": "string"
-            },
-            {
-              "name": "merchant_name",
-              "nullable": true,
-              "type": "string"
-            },
-            {
-              "name": "category",
-              "nullable": true,
-              "type": "string"
-            }
-          ],
-          "commit_count": 1,
-          "delta_version": 0,
-          "partition_columns": []
-        },
         "dim_merchant_scd2": {
           "columns": [
             {
@@ -1251,11 +1229,11 @@
             {
               "name": "closing_balance",
               "nullable": true,
-              "type": "double"
+              "type": "decimal(18,2)"
             }
           ],
-          "commit_count": 1,
-          "delta_version": 0,
+          "commit_count": 2,
+          "delta_version": 1,
           "partition_columns": [
             "snapshot_date"
           ]
@@ -1364,17 +1342,17 @@
             {
               "name": "amount",
               "nullable": true,
-              "type": "double"
+              "type": "decimal(18,2)"
             },
             {
               "name": "old_balance",
               "nullable": true,
-              "type": "double"
+              "type": "decimal(18,2)"
             },
             {
               "name": "new_balance",
               "nullable": true,
-              "type": "double"
+              "type": "decimal(18,2)"
             },
             {
               "name": "timestamp",
@@ -1392,8 +1370,8 @@
               "type": "date"
             }
           ],
-          "commit_count": 1,
-          "delta_version": 0,
+          "commit_count": 2,
+          "delta_version": 1,
           "partition_columns": [
             "event_date"
           ]
@@ -1575,17 +1553,17 @@
             {
               "name": "amount",
               "nullable": true,
-              "type": "double"
+              "type": "decimal(18,2)"
             },
             {
               "name": "old_balance",
               "nullable": true,
-              "type": "double"
+              "type": "decimal(18,2)"
             },
             {
               "name": "new_balance",
               "nullable": true,
-              "type": "double"
+              "type": "decimal(18,2)"
             },
             {
               "name": "counterparty_account_id",
@@ -1608,8 +1586,8 @@
               "type": "date"
             }
           ],
-          "commit_count": 1,
-          "delta_version": 0,
+          "commit_count": 2,
+          "delta_version": 1,
           "partition_columns": [
             "event_date"
           ]
@@ -1639,12 +1617,12 @@
             {
               "name": "total_amount",
               "nullable": true,
-              "type": "double"
+              "type": "decimal(28,2)"
             },
             {
               "name": "avg_amount",
               "nullable": true,
-              "type": "double"
+              "type": "decimal(22,6)"
             },
             {
               "name": "success_count",
@@ -1662,8 +1640,8 @@
               "type": "long"
             }
           ],
-          "commit_count": 1,
-          "delta_version": 0,
+          "commit_count": 2,
+          "delta_version": 1,
           "partition_columns": []
         }
       }

@@ -36,15 +36,9 @@ Table gold_zone.dim_device [headercolor: #1F6FB2, note: 'Dimension. Grain: one r
   first_seen_at timestamp
 }
 
-Table gold_zone.dim_merchant [headercolor: #1F6FB2, note: 'Dimension. Grain: one row per (merchant_id).'] {
-  merchant_id string [pk]
-  merchant_name string
-  category string
-}
-
-Table gold_zone.dim_merchant_scd2 [headercolor: #1F6FB2, note: 'Dimension. Grain: one row per (merchant_sk). fact_transactions resolves a version as of its event time: merchant_id = merchant_id AND valid_from_ts <= timestamp AND (valid_to_ts IS NULL OR timestamp < valid_to_ts) (`dim_merchant_scd2.transactions_resolve_to_one_version` PASS in baseline and optimized (ab-20261213065156)). Not a key-based Ref.'] {
+Table gold_zone.dim_merchant_scd2 [headercolor: #1F6FB2, note: 'Dimension. Grain: one row per (merchant_sk). fact_transactions resolves a version as of its event time: merchant_id = merchant_id AND valid_from_ts <= timestamp AND (valid_to_ts IS NULL OR timestamp < valid_to_ts) (`dim_merchant_scd2.transactions_resolve_to_one_version` PASS in optimized (ab-20261213065156)). Not a key-based Ref.'] {
   merchant_sk string [pk, note: 'Surrogate version key: SHA-256 of merchant_id and valid_from_ts epoch microseconds.']
-  merchant_id string [not null, note: 'Business key; several versions per merchant. Logical FK to dim_merchant.merchant_id (required).']
+  merchant_id string [note: 'Business key; several versions per merchant.']
   merchant_name string
   category string
   valid_from_ts timestamp [note: 'Version start (inclusive), UTC.']
@@ -68,7 +62,7 @@ Table gold_zone.fact_balance_snapshot [headercolor: #C0392B, note: 'Fact. Grain:
   account_id string [not null, note: 'Logical FK to dim_account.account_id (required).']
   date_key integer [not null, note: 'Logical FK to dim_date.date_key (required).']
   snapshot_date date
-  closing_balance double
+  closing_balance decimal(18,2)
   indexes {
     (account_id, snapshot_date) [pk]
   }
@@ -84,11 +78,11 @@ Table gold_zone.fact_login_events [headercolor: #C0392B, note: 'Fact. Grain: one
   event_date date
 }
 
-Table gold_zone.fact_transactions [headercolor: #C0392B, note: 'Fact. Grain: one row per (transaction_id). Partitioned by event_date. As-of join to dim_merchant_scd2: merchant_id = merchant_id AND valid_from_ts <= timestamp AND (valid_to_ts IS NULL OR timestamp < valid_to_ts) (`dim_merchant_scd2.transactions_resolve_to_one_version` PASS in baseline and optimized (ab-20261213065156)).'] {
+Table gold_zone.fact_transactions [headercolor: #C0392B, note: 'Fact. Grain: one row per (transaction_id). Partitioned by event_date. As-of join to dim_merchant_scd2: merchant_id = merchant_id AND valid_from_ts <= timestamp AND (valid_to_ts IS NULL OR timestamp < valid_to_ts) (`dim_merchant_scd2.transactions_resolve_to_one_version` PASS in optimized (ab-20261213065156)).'] {
   transaction_id string [pk]
   user_id string [not null, note: 'Logical FK to dim_user.user_id (required).']
   account_id string [not null, note: 'Logical FK to dim_account.account_id (required).']
-  merchant_id string [null, note: 'Logical FK to dim_merchant.merchant_id (optional).']
+  merchant_id string [null, note: 'Logical FK to dim_merchant_scd2.merchant_id (optional).']
   device_id string [not null, note: 'Logical FK to dim_device.device_id (required).']
   counterparty_account_id string [null, note: 'Logical FK to dim_account.account_id (optional).']
   date_key integer [not null, note: 'Logical FK to dim_date.date_key (required).']
@@ -96,9 +90,9 @@ Table gold_zone.fact_transactions [headercolor: #C0392B, note: 'Fact. Grain: one
   status string
   channel string
   currency string
-  amount double
-  old_balance double
-  new_balance double
+  amount decimal(18,2)
+  old_balance decimal(18,2)
+  new_balance decimal(18,2)
   timestamp timestamp
   ingested_at timestamp
   event_date date
@@ -141,9 +135,9 @@ Table gold_zone.obt_transaction_enriched [headercolor: #7D3C98, note: 'One big t
   status string
   channel string
   currency string
-  amount double
-  old_balance double
-  new_balance double
+  amount decimal(18,2)
+  old_balance decimal(18,2)
+  new_balance decimal(18,2)
   counterparty_account_id string
   timestamp timestamp
   ingested_at timestamp
@@ -151,12 +145,12 @@ Table gold_zone.obt_transaction_enriched [headercolor: #7D3C98, note: 'One big t
 }
 
 Table gold_zone.opt_merchant_performance [headercolor: #7D3C98, note: 'Analytics aggregate. Grain: one row per (merchant_id).'] {
-  merchant_id string [pk, note: 'Logical FK to dim_merchant.merchant_id (required).']
+  merchant_id string [pk, note: 'Logical FK to dim_merchant_scd2.merchant_id (required).']
   merchant_name string
   category string
   transaction_count long
-  total_amount double
-  avg_amount double
+  total_amount decimal(28,2)
+  avg_amount decimal(22,6)
   success_count long
   failed_count long
   distinct_users long
@@ -196,7 +190,7 @@ Table gold_zone.feat_device_behavior [headercolor: #1E8449, note: 'Feature. Grai
 }
 
 Table gold_zone.feat_merchant_behavior [headercolor: #1E8449, note: 'Feature. Grain: one row per (merchant_id, event_timestamp).'] {
-  merchant_id string [not null, note: 'Logical FK to dim_merchant.merchant_id (required).']
+  merchant_id string [not null, note: 'Logical FK to dim_merchant_scd2.merchant_id (required).']
   event_timestamp timestamp [note: 'Event time of the transaction the point-in-time feature row describes.']
   merchant_tx_count_10m long
   merchant_tx_count_1h long
@@ -232,7 +226,6 @@ Table gold_zone.feat_user_behavior [headercolor: #1E8449, note: 'Feature. Grain:
 TableGroup gold_dimensions {
   gold_zone.dim_user
   gold_zone.dim_account
-  gold_zone.dim_merchant
   gold_zone.dim_merchant_scd2
   gold_zone.dim_device
   gold_zone.dim_date
@@ -260,45 +253,43 @@ TableGroup historical_features {
   gold_zone.feat_merchant_behavior
 }
 
-// dim_account.user_id -> dim_user.user_id: many-to-one, required parent; validated by `dim_account.user_id_exists_in_dim_user` PASS in baseline and optimized (ab-20261213065156)
+// dim_account.user_id -> dim_user.user_id: many-to-one, required parent; validated by `dim_account.user_id_exists_in_dim_user` PASS in optimized (ab-20261213065156)
 Ref fk_dim_account_user_id: gold_zone.dim_account.user_id > gold_zone.dim_user.user_id
-// dim_device.user_id -> dim_user.user_id: many-to-one, required parent; validated by `dim_device.user_id_exists_in_dim_user` PASS in baseline and optimized (ab-20261213065156)
+// dim_device.user_id -> dim_user.user_id: many-to-one, required parent; validated by `dim_device.user_id_exists_in_dim_user` PASS in optimized (ab-20261213065156)
 Ref fk_dim_device_user_id: gold_zone.dim_device.user_id > gold_zone.dim_user.user_id
-// dim_merchant_scd2.merchant_id -> dim_merchant.merchant_id: many-to-one, required parent; validated by `dim_merchant_scd2.merchant_id_exists_in_dim_merchant` PASS in baseline and optimized (ab-20261213065156)
-Ref fk_dim_merchant_scd2_merchant_id: gold_zone.dim_merchant_scd2.merchant_id > gold_zone.dim_merchant.merchant_id
-// fact_transactions.user_id -> dim_user.user_id: many-to-one, required parent; validated by `fact_transactions.user_id_exists_in_dim_user` PASS in baseline and optimized (ab-20261213065156)
+// fact_transactions.user_id -> dim_user.user_id: many-to-one, required parent; validated by `fact_transactions.user_id_exists_in_dim_user` PASS in optimized (ab-20261213065156)
 Ref fk_fact_transactions_user_id: gold_zone.fact_transactions.user_id > gold_zone.dim_user.user_id
-// fact_transactions.account_id -> dim_account.account_id: many-to-one, required parent; validated by `fact_transactions.account_id_exists_in_dim_account` PASS in baseline and optimized (ab-20261213065156)
+// fact_transactions.account_id -> dim_account.account_id: many-to-one, required parent; validated by `fact_transactions.account_id_exists_in_dim_account` PASS in optimized (ab-20261213065156)
 Ref fk_fact_transactions_account_id: gold_zone.fact_transactions.account_id > gold_zone.dim_account.account_id
-// fact_transactions.device_id -> dim_device.device_id: many-to-one, required parent; validated by `fact_transactions.device_id_exists_in_dim_device` PASS in baseline and optimized (ab-20261213065156)
+// fact_transactions.device_id -> dim_device.device_id: many-to-one, required parent; validated by `fact_transactions.device_id_exists_in_dim_device` PASS in optimized (ab-20261213065156)
 Ref fk_fact_transactions_device_id: gold_zone.fact_transactions.device_id > gold_zone.dim_device.device_id
-// fact_transactions.merchant_id -> dim_merchant.merchant_id: many-to-one, optional parent; validated by `fact_transactions.merchant_id_exists_in_dim_merchant` PASS in baseline and optimized (ab-20261213065156)
-Ref fk_fact_transactions_merchant_id: gold_zone.fact_transactions.merchant_id > gold_zone.dim_merchant.merchant_id
-// fact_transactions.counterparty_account_id -> dim_account.account_id: many-to-one, optional parent; validated by `fact_transactions.counterparty_account_id_exists_in_dim_account` PASS in baseline and optimized (ab-20261213065156)
+// fact_transactions.merchant_id -> dim_merchant_scd2.merchant_id: many-to-one, optional parent; validated by `fact_transactions.merchant_id_exists_in_dim_merchant_scd2` PASS in optimized (ab-20261213065156)
+Ref fk_fact_transactions_merchant_id: gold_zone.fact_transactions.merchant_id > gold_zone.dim_merchant_scd2.merchant_id
+// fact_transactions.counterparty_account_id -> dim_account.account_id: many-to-one, optional parent; validated by `fact_transactions.counterparty_account_id_exists_in_dim_account` PASS in optimized (ab-20261213065156)
 Ref fk_fact_transactions_counterparty_account_id: gold_zone.fact_transactions.counterparty_account_id > gold_zone.dim_account.account_id
-// fact_transactions.date_key -> dim_date.date_key: many-to-one, required parent; validated by `fact_transactions.date_key_exists_in_dim_date` PASS in baseline and optimized (ab-20261213065156)
+// fact_transactions.date_key -> dim_date.date_key: many-to-one, required parent; validated by `fact_transactions.date_key_exists_in_dim_date` PASS in optimized (ab-20261213065156)
 Ref fk_fact_transactions_date_key: gold_zone.fact_transactions.date_key > gold_zone.dim_date.date_key
-// fact_login_events.user_id -> dim_user.user_id: many-to-one, required parent; validated by `fact_login_events.user_id_exists_in_dim_user` PASS in baseline and optimized (ab-20261213065156)
+// fact_login_events.user_id -> dim_user.user_id: many-to-one, required parent; validated by `fact_login_events.user_id_exists_in_dim_user` PASS in optimized (ab-20261213065156)
 Ref fk_fact_login_events_user_id: gold_zone.fact_login_events.user_id > gold_zone.dim_user.user_id
-// fact_login_events.device_id -> dim_device.device_id: many-to-one, required parent; validated by `fact_login_events.device_id_exists_in_dim_device` PASS in baseline and optimized (ab-20261213065156)
+// fact_login_events.device_id -> dim_device.device_id: many-to-one, required parent; validated by `fact_login_events.device_id_exists_in_dim_device` PASS in optimized (ab-20261213065156)
 Ref fk_fact_login_events_device_id: gold_zone.fact_login_events.device_id > gold_zone.dim_device.device_id
-// fact_login_events.date_key -> dim_date.date_key: many-to-one, required parent; validated by `fact_login_events.date_key_exists_in_dim_date` PASS in baseline and optimized (ab-20261213065156)
+// fact_login_events.date_key -> dim_date.date_key: many-to-one, required parent; validated by `fact_login_events.date_key_exists_in_dim_date` PASS in optimized (ab-20261213065156)
 Ref fk_fact_login_events_date_key: gold_zone.fact_login_events.date_key > gold_zone.dim_date.date_key
-// fact_balance_snapshot.account_id -> dim_account.account_id: many-to-one, required parent; validated by `fact_balance_snapshot.account_id_exists_in_dim_account` PASS in baseline and optimized (ab-20261213065156)
+// fact_balance_snapshot.account_id -> dim_account.account_id: many-to-one, required parent; validated by `fact_balance_snapshot.account_id_exists_in_dim_account` PASS in optimized (ab-20261213065156)
 Ref fk_fact_balance_snapshot_account_id: gold_zone.fact_balance_snapshot.account_id > gold_zone.dim_account.account_id
-// fact_balance_snapshot.date_key -> dim_date.date_key: many-to-one, required parent; validated by `fact_balance_snapshot.date_key_exists_in_dim_date` PASS in baseline and optimized (ab-20261213065156)
+// fact_balance_snapshot.date_key -> dim_date.date_key: many-to-one, required parent; validated by `fact_balance_snapshot.date_key_exists_in_dim_date` PASS in optimized (ab-20261213065156)
 Ref fk_fact_balance_snapshot_date_key: gold_zone.fact_balance_snapshot.date_key > gold_zone.dim_date.date_key
-// obt_transaction_enriched.transaction_id -> fact_transactions.transaction_id: one-to-one, required parent, every parent has one child; builder_only: guaranteed by the builder; no orphan rule; population check `fact_transactions_count_equals_obt_transaction_enriched_count` PASS in baseline and optimized (ab-20261213065156)
+// obt_transaction_enriched.transaction_id -> fact_transactions.transaction_id: one-to-one, required parent, every parent has one child; builder_only: guaranteed by the builder; no orphan rule; population check `fact_transactions_count_equals_obt_transaction_enriched_count` PASS in optimized (ab-20261213065156)
 Ref fk_obt_transaction_enriched_transaction_id: gold_zone.obt_transaction_enriched.transaction_id - gold_zone.fact_transactions.transaction_id
-// feat_user_90d.user_id -> dim_user.user_id: one-to-one, required parent, every parent has one child; validated by `feat_user_90d.user_id_exists_in_dim_user` PASS in baseline and optimized (ab-20261213065156)
+// feat_user_90d.user_id -> dim_user.user_id: one-to-one, required parent, every parent has one child; validated by `feat_user_90d.user_id_exists_in_dim_user` PASS in optimized (ab-20261213065156)
 Ref fk_feat_user_90d_user_id: gold_zone.feat_user_90d.user_id - gold_zone.dim_user.user_id
-// opt_merchant_performance.merchant_id -> dim_merchant.merchant_id: one-to-one, required parent, every parent has one child; validated by `opt_merchant_performance.merchant_id_exists_in_dim_merchant` PASS in baseline and optimized (ab-20261213065156)
-Ref fk_opt_merchant_performance_merchant_id: gold_zone.opt_merchant_performance.merchant_id - gold_zone.dim_merchant.merchant_id
-// feat_user_behavior.user_id -> dim_user.user_id: many-to-one, required parent; validated by `feat_user_behavior.user_id_exists_in_dim_user` PASS in baseline and optimized (ab-20261213065156)
+// opt_merchant_performance.merchant_id -> dim_merchant_scd2.merchant_id: one-to-one, required parent, every parent has one child; validated by `opt_merchant_performance.merchant_id_exists_in_dim_merchant_scd2` PASS in optimized (ab-20261213065156)
+Ref fk_opt_merchant_performance_merchant_id: gold_zone.opt_merchant_performance.merchant_id - gold_zone.dim_merchant_scd2.merchant_id
+// feat_user_behavior.user_id -> dim_user.user_id: many-to-one, required parent; validated by `feat_user_behavior.user_id_exists_in_dim_user` PASS in optimized (ab-20261213065156)
 Ref fk_feat_user_behavior_user_id: gold_zone.feat_user_behavior.user_id > gold_zone.dim_user.user_id
-// feat_account_behavior.account_id -> dim_account.account_id: many-to-one, required parent; validated by `feat_account_behavior.account_id_exists_in_dim_account` PASS in baseline and optimized (ab-20261213065156)
+// feat_account_behavior.account_id -> dim_account.account_id: many-to-one, required parent; validated by `feat_account_behavior.account_id_exists_in_dim_account` PASS in optimized (ab-20261213065156)
 Ref fk_feat_account_behavior_account_id: gold_zone.feat_account_behavior.account_id > gold_zone.dim_account.account_id
-// feat_device_behavior.device_id -> dim_device.device_id: many-to-one, required parent; validated by `feat_device_behavior.device_id_exists_in_dim_device` PASS in baseline and optimized (ab-20261213065156)
+// feat_device_behavior.device_id -> dim_device.device_id: many-to-one, required parent; validated by `feat_device_behavior.device_id_exists_in_dim_device` PASS in optimized (ab-20261213065156)
 Ref fk_feat_device_behavior_device_id: gold_zone.feat_device_behavior.device_id > gold_zone.dim_device.device_id
-// feat_merchant_behavior.merchant_id -> dim_merchant.merchant_id: many-to-one, required parent; validated by `feat_merchant_behavior.merchant_id_exists_in_dim_merchant` PASS in baseline and optimized (ab-20261213065156)
-Ref fk_feat_merchant_behavior_merchant_id: gold_zone.feat_merchant_behavior.merchant_id > gold_zone.dim_merchant.merchant_id
+// feat_merchant_behavior.merchant_id -> dim_merchant_scd2.merchant_id: many-to-one, required parent; validated by `feat_merchant_behavior.merchant_id_exists_in_dim_merchant_scd2` PASS in optimized (ab-20261213065156)
+Ref fk_feat_merchant_behavior_merchant_id: gold_zone.feat_merchant_behavior.merchant_id > gold_zone.dim_merchant_scd2.merchant_id

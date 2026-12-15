@@ -6,7 +6,7 @@ Inputs:
   of one campaign profile (``data_platform/schema/export_observed_schemas.py``, owner-run);
 * ``data_platform/contracts/relationships/schema_relationships.yml`` - logical keys,
   relationships and the validator rule behind each one;
-* the campaign evidence folder - both profiles' campaign documents and validation
+* the campaign evidence folder - the optimized profile's campaign documents and validation
   reports, which prove that each ``validated`` relationship's rule passed on the
   real 5GB tables.
 
@@ -49,7 +49,9 @@ RELATIONSHIPS = Path("data_platform/contracts/relationships/schema_relationships
 CANONICAL_EVIDENCE = Path("docs/evidence/edai1/spark/canonical-100gb-ab-20261213065156")
 CANONICAL_BENCHMARK = "ab-20261213065156"
 CANONICAL_DATASET = "canonical-100gb-v2"
-PROFILES = ("baseline", "optimized")
+# The profile that DataHub and the schema docs describe. Its Gold was rewritten after the run
+# (dim_merchant removed, money as decimal), so only its rules are current.
+PROFILES = ("optimized",)
 TRINO_SCHEMAS = {"bronze": BRONZE_SCHEMA, "silver": SILVER_SCHEMA, "gold": GOLD_SCHEMA, "features": GOLD_SCHEMA}
 SOURCE_CATALOG = "hive"
 SOURCE_SCHEMA = "source_zone"
@@ -128,8 +130,10 @@ def edge_semantics(item: Relationship, document: Mapping[str, Any]) -> EdgeSeman
 
     child_keys = document["keys"][item.zone][item.table]
     parent_keys = document["keys"][item.target_zone][item.target_table]
+    # An SCD2 dimension is also referenced by its business key (the current version).
+    business_keys = document.get("business_keys", {}).get(item.target_zone, {}).get(item.target_table)
     name = f"{item.table}.{item.column}"
-    if parent_keys != [item.target_column]:
+    if [item.target_column] not in (parent_keys, business_keys):
         raise ValueError(f"{name} does not reference the whole key of {item.target_table}")
     if item.coverage not in ("partial", "complete"):
         raise ValueError(f"{name} has unknown coverage {item.coverage!r}")
@@ -167,7 +171,7 @@ class RuleEvidence:
 
 def load_rule_evidence(evidence_dir: Path, benchmark_id: str, dataset_version: str) -> tuple[
         dict[str, CampaignEvidence], RuleEvidence]:
-    """Load both profiles' campaigns and their verified validation reports.
+    """Load the profiles' campaigns and their verified validation reports.
 
     Raises:
         CampaignEvidenceError: A campaign document or report is missing or inconsistent.
