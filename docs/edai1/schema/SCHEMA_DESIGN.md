@@ -13,7 +13,7 @@ This is the schema-design report for the EDAI-1 lakehouse. It covers the 100 GB 
 
 How the campaign ran is described in [Batch Processing and Orchestration](../BATCH_PROCESSING_AND_ORCHESTRATION.md). The 100 GB evidence (screenshots, Trino outputs and checksums) is in [`docs/evidence/edai1/schema/canonical-100gb/`](../../evidence/edai1/schema/canonical-100gb/MANIFEST.md) and [`docs/evidence/edai1/schema/gold-erd-20261216/`](../../evidence/edai1/schema/gold-erd-20261216/SHA256SUMS).
 
-**Screenshots.** SC01, SC03 and SC08 show the 100 GB metastore and the Gold ERD in DBeaver; SC06 and SC07 show the 100 GB tables. SC02 (Silver ERD) and SC05 (SCD2 `DESCRIBE`) come from the 5 GB rehearsal, in [`docs/evidence/edai1/schema/rehearsal-5gb/`](../../evidence/edai1/schema/rehearsal-5gb/MANIFEST.md); the 100 GB tables have the same columns.
+**Screenshots.** SC01 and SC08 show the 100 GB metastore, SC02 and SC03 the Silver and Gold ERDs in DBeaver; SC06 and SC07 show the 100 GB tables. SC05 (SCD2 `DESCRIBE`) comes from the 5 GB rehearsal, in [`docs/evidence/edai1/schema/rehearsal-5gb/`](../../evidence/edai1/schema/rehearsal-5gb/MANIFEST.md); the 100 GB tables have the same columns.
 
 | Row | Requirement | Section | Evidence | Status |
 |---:|---|---|---|---|
@@ -160,11 +160,11 @@ Gold is a **fact constellation**:
 
 Cardinality is derived from the keys, never from column names. A reference is many-to-one unless the referencing column is the child's whole key. The renderer fails if a reference targets neither the parent's whole key nor its declared business key, or if the column types differ.
 
-The Silver ERD below was captured on the 5 GB rehearsal; the 100 GB `silver.dbml` has the same tables, columns, keys and references ([`silver.dbml`](../../../data_platform/schema/generated/silver.dbml)). The Gold ERD is drawn in DBeaver from [`gold_postgres.sql`](../../../data_platform/schema/generated/erd/gold_postgres.sql), a PostgreSQL DDL of the 11 Gold core tables written by [`render_gold_erd.py`](../../../data_platform/schema/render_gold_erd.py) and loaded by [`gold_erd_postgres.sh`](../../../scripts/schema/gold_erd_postgres.sh). The references to `dim_merchant_scd2.merchant_id` are DBeaver virtual foreign keys.
+Both ERDs are drawn in DBeaver from PostgreSQL DDL: [`silver_postgres.sql`](../../../data_platform/schema/generated/erd/silver_postgres.sql) holds the 9 Silver tables with their observed columns, keys and references, and [`gold_postgres.sql`](../../../data_platform/schema/generated/erd/gold_postgres.sql) the 11 Gold core tables. Both are written by [`render_gold_erd.py`](../../../data_platform/schema/render_gold_erd.py) and loaded by [`gold_erd_postgres.sh`](../../../scripts/schema/gold_erd_postgres.sh). The references to `dim_merchant_scd2.merchant_id` are DBeaver virtual foreign keys.
 
-![SC02: Silver logical ERD with 9 tables and 12 references](../../evidence/edai1/schema/rehearsal-5gb/screenshots/SC02_silver_erd_5gb.png)
+![SC02: Silver ERD in DBeaver with 9 tables and 12 references](../../evidence/edai1/schema/gold-erd-20261216/screenshots/SC02_silver_erd_dbeaver_20261216.png)
 
-*Figure 2 (SC02). Silver logical ERD, `silver.dbml` imported at dbdiagram.io. 9 tables with their observed columns, logical keys and the 12 validated references. `transactions` is the hub; `merchant_id` and `counterparty_account_id` are the two optional references.*
+*Figure 2 (SC02). Silver ERD in DBeaver, schema `silver_zone`. 9 tables with their observed columns, logical keys and the 12 validated references. `transactions` is the hub; `merchant_id` and `counterparty_account_id` are the two optional references.*
 
 ![SC03: Gold ERD in DBeaver with 11 tables](../../evidence/edai1/schema/gold-erd-20261216/screenshots/SC03_gold_erd_dbeaver_20261216.png)
 
@@ -447,21 +447,21 @@ The 100 GB volume was created empty for this campaign, so the same table names n
 | Read-only access | `viewer` denied `CREATE SCHEMA` and `register_table` | `12_viewer_readonly_probe.txt` |
 | No cloud writes | GCS listing identical before and after | `gcs_before.txt`, `gcs_after.txt` |
 | Generated artifacts current | `render_schema_diagrams --check` exit 0; 51 schema tests pass | §12 |
-| Evidence | 9 screenshots at 100 GB (SC01, SC03, SC06, SC07, SC08) and the runtime files, with SHA-256; 2 screenshots of the 5 GB rehearsal (SC02, SC05) | [100 GB MANIFEST](../../evidence/edai1/schema/canonical-100gb/MANIFEST.md), [`gold-erd-20261216` SHA256SUMS](../../evidence/edai1/schema/gold-erd-20261216/SHA256SUMS), [5 GB MANIFEST](../../evidence/edai1/schema/rehearsal-5gb/MANIFEST.md) |
+| Evidence | 10 screenshots at 100 GB (SC01, SC02, SC03, SC06, SC07, SC08) and the runtime files, with SHA-256; 1 screenshot of the 5 GB rehearsal (SC05) | [100 GB MANIFEST](../../evidence/edai1/schema/canonical-100gb/MANIFEST.md), [`gold-erd-20261216` SHA256SUMS](../../evidence/edai1/schema/gold-erd-20261216/SHA256SUMS), [5 GB MANIFEST](../../evidence/edai1/schema/rehearsal-5gb/MANIFEST.md) |
 
 ## 10. Evidence SC01–SC08
 
 | Checkpoint | Shows | Campaign | Section |
 |---|---|---|---|
 | SC01 | Per-zone inventory, 43 tables | **100 GB** | §8 |
-| SC02 | Silver logical ERD | 5 GB (same DBML structure) | §3.4 |
+| SC02 | Silver ERD in DBeaver | **100 GB** | §3.4 |
 | SC03 | Gold ERD in DBeaver | **100 GB** | §3.4 |
 | SC05 | SCD2 physical schema | 5 GB (same columns and types) | §5 |
 | SC06 | SCD2 version count, one merchant's history, one current version, no interval violations | **100 GB**, 4 captures | §5 |
 | SC07 | Feature timestamp types, one shared `created` | **100 GB**, 2 captures | §6 |
 | SC08 | Naming-convention classification and its rules | **100 GB** | §7 |
 
-The 100 GB captures were taken by the owner in DBeaver: SC06 and SC07 on 2026-12-14 between 04:03 and 04:11 (+07:00), SC01, SC03 and SC08 on 2026-12-16 between 03:17 and 03:50 (+07:00). SC01, SC06, SC07 and SC08 use `localhost:8091` with the 100 GB metastore mounted; SC03 uses the `gold_erd` PostgreSQL. The 5 GB captures were taken on 2026-11-13. All files are byte copies of the originals, listed with their SHA-256 in the evidence manifests.
+The 100 GB captures were taken by the owner in DBeaver: SC06 and SC07 on 2026-12-14 between 04:03 and 04:11 (+07:00), SC01, SC02, SC03 and SC08 on 2026-12-16 between 03:17 and 04:11 (+07:00). SC01, SC06, SC07 and SC08 use `localhost:8091` with the 100 GB metastore mounted; SC02 and SC03 use the `gold_erd` PostgreSQL. The 5 GB captures were taken on 2026-11-13. All files are byte copies of the originals, listed with their SHA-256 in the evidence manifests.
 
 ## 11. Traceability
 
@@ -471,7 +471,7 @@ Each result links to the code that produced it, the execution artifact and the o
 |---|---|---|---|
 | Observed physical schema of the 43 tables, bound to the campaign | [`export_campaign`](../../../data_platform/schema/export_observed_schemas.py#L229-L249), [`delta_table_schema`](../../../data_platform/schema/export_observed_schemas.py#L101-L119), [`schema_inventory.py`](../../../data_platform/contracts/schema_inventory.py) | [`observed_schemas.json`](../../../data_platform/schema/generated/observed_schemas.json) (`provenance`), [`01_export.json`](../../evidence/edai1/schema/gold-erd-20261216/raw/01_export.json) | [SC01](../../evidence/edai1/schema/gold-erd-20261216/screenshots/SC01_physical_schema_inventory_20261216.png) |
 | 43 tables registered read-only, every location in the 100 GB campaign | [`render_trino_registration`](../../../data_platform/schema/render_schema_diagrams.py#L493-L523), [`run_sql.sh`](../../../infra/docker/schema-viz/run_sql.sh), [`rules.json`](../../../infra/docker/schema-viz/rules.json), [`compose.metastore-100gb.yml`](../../../infra/docker/schema-viz/compose.metastore-100gb.yml) | [`trino_register_tables.sql`](../../../data_platform/schema/generated/trino_register_tables.sql), [`08_register.txt`](../../evidence/edai1/schema/canonical-100gb/raw/08_register.txt), [`09_metadata.txt`](../../evidence/edai1/schema/gold-erd-20261216/raw/09_metadata.txt), [`10_provenance.txt`](../../evidence/edai1/schema/canonical-100gb/raw/10_provenance.txt), [`12_viewer_readonly_probe.txt`](../../evidence/edai1/schema/canonical-100gb/raw/12_viewer_readonly_probe.txt) | [SC01](../../evidence/edai1/schema/gold-erd-20261216/screenshots/SC01_physical_schema_inventory_20261216.png) |
-| Silver 12 and Gold and features 20 logical references, 31 validated | [`schema_relationships.yml`](../../../data_platform/contracts/relationships/schema_relationships.yml), [`validate_contract`](../../../data_platform/schema/render_schema_diagrams.py#L237-L295), [`render_dbml`](../../../data_platform/schema/render_schema_diagrams.py#L336-L421) | [`silver.dbml`](../../../data_platform/schema/generated/silver.dbml), [`gold.dbml`](../../../data_platform/schema/generated/gold.dbml), [`SCHEMA_INVENTORY.md`](../../../data_platform/schema/generated/SCHEMA_INVENTORY.md), [validation reports](../../evidence/edai1/spark/canonical-100gb-ab-20261213065156/validation_reports/) | [SC02](../../evidence/edai1/schema/rehearsal-5gb/screenshots/SC02_silver_erd_5gb.png), [SC03](../../evidence/edai1/schema/gold-erd-20261216/screenshots/SC03_gold_erd_dbeaver_20261216.png) |
+| Silver 12 and Gold and features 20 logical references, 31 validated | [`schema_relationships.yml`](../../../data_platform/contracts/relationships/schema_relationships.yml), [`validate_contract`](../../../data_platform/schema/render_schema_diagrams.py#L237-L295), [`render_dbml`](../../../data_platform/schema/render_schema_diagrams.py#L336-L421) | [`silver.dbml`](../../../data_platform/schema/generated/silver.dbml), [`gold.dbml`](../../../data_platform/schema/generated/gold.dbml), [`SCHEMA_INVENTORY.md`](../../../data_platform/schema/generated/SCHEMA_INVENTORY.md), [validation reports](../../evidence/edai1/spark/canonical-100gb-ab-20261213065156/validation_reports/) | [SC02](../../evidence/edai1/schema/gold-erd-20261216/screenshots/SC02_silver_erd_dbeaver_20261216.png), [SC03](../../evidence/edai1/schema/gold-erd-20261216/screenshots/SC03_gold_erd_dbeaver_20261216.png) |
 | Diagrams cannot drift from contract, schema or results | [`require_current_snapshot`](../../../data_platform/schema/render_schema_diagrams.py#L193-L226), [`render_all`](../../../data_platform/schema/render_schema_diagrams.py#L594-L619), `--check` in [`main`](../../../data_platform/schema/render_schema_diagrams.py) | `render_schema_diagrams --check` (exit 0, §12), [`02_render.json`](../../evidence/edai1/schema/gold-erd-20261216/raw/02_render.json) | none |
 | SCD2 dimension: 1,562,990 versions, 1,116,300 current, 0 violations in Trino | [`build_dim_merchant_scd2`](../../../data_platform/processing/spark/gold/dimension_builder.py#L53-L69), [`build_scd2_from_snapshots`](../../../data_platform/processing/spark/gold/scd2.py#L92-L133), [`lookup_as_of`](../../../data_platform/processing/spark/gold/scd2.py#L155-L181) | [`11_scd2_features.txt`](../../evidence/edai1/schema/canonical-100gb/raw/11_scd2_features.txt) | [SC05](../../evidence/edai1/schema/rehearsal-5gb/screenshots/SC05_scd2_physical_schema.png), [SC06 count](../../evidence/edai1/schema/canonical-100gb/screenshots/SC06_scd2_version_count_100gb.png), [SC06 history](../../evidence/edai1/schema/canonical-100gb/screenshots/SC06_scd2_merchant_history_100gb.png), [SC06 current](../../evidence/edai1/schema/canonical-100gb/screenshots/SC06_scd2_one_current_version_100gb.png), [SC06 intervals](../../evidence/edai1/schema/canonical-100gb/screenshots/SC06_scd2_non_overlapping_intervals_100gb.png) |
 | 13 SCD2 rules PASS, 0 interval violations | [`merchant_scd2_results`](../../../data_platform/quality/scd2_quality.py#L97-L173), [`as_of_resolution_result`](../../../data_platform/quality/scd2_quality.py#L176-L198), [`gold_dim_merchant_scd2.yml`](../../../data_platform/contracts/gold_dim_merchant_scd2.yml) | [`optimized-gold.json`](../../evidence/edai1/spark/canonical-100gb-ab-20261213065156/validation_reports/optimized-gold.json) | DataHub [DG06](../../evidence/edai1/datahub/canonical-100gb/screenshots/DG06_gold_scd2_non_overlapping_intervals_pass_100gb.png) |
@@ -519,7 +519,7 @@ To select a metastore:
 ## 13. Limitations and conclusion
 
 **Limitations:**
-- **Two screenshots come from the 5 GB rehearsal.** SC02 and SC05 show the 5 GB Silver ERD and the 5 GB SCD2 table; the 100 GB tables have the same columns.
+- **One screenshot comes from the 5 GB rehearsal.** SC05 shows the 5 GB SCD2 table; the 100 GB table has the same columns.
 - **Relationships are logical.** Delta Lake declares no primary or foreign key, and every observed column is physically nullable. The relationships hold for runs that pass the validators; a writer outside these builders could break them, and storage would not stop it.
 - **One builder-only reference.** `obt_transaction_enriched.transaction_id` to `fact_transactions` has no orphan rule. Its coverage rests on unique keys and a count-equality rule.
 - **Synthetic history.** `merchant_history` is generated at 30-day intervals. The SCD2 mechanism and its rules are real, but the attribute changes are synthetic.
