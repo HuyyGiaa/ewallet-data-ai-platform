@@ -1,0 +1,18 @@
+          Table           
+--------------------------
+ dim_account              
+ dim_date                 
+ dim_device               
+ dim_merchant_scd2        
+ dim_user                 
+ fact_balance_snapshot    
+ fact_login_events        
+ fact_transactions        
+ feat_account_behavior    
+ feat_device_behavior     
+ feat_merchant_behavior   
+ feat_user_90d            
+ feat_user_behavior       
+ obt_transaction_enriched 
+ opt_merchant_performance 
+(15 rows)
